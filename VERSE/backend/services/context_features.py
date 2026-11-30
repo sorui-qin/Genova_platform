@@ -90,7 +90,7 @@ def enqueue_context_validation(dataset, db, user_id, engines=None, *, context=No
         if state.get('queue_job_id'):
             active = db.scalar(select(JobTask).join(Job, Job.id == JobTask.job_id).where(
                 JobTask.queue_job_id == uuid.UUID(state['queue_job_id']), Job.owner_user_id == user_id,
-                JobTask.status.in_(['pending', 'queued', 'running'])))
+                JobTask.status.in_(['pending', 'queued', 'running', 'cancel_requested'])))
             if active is not None:
                 continue
         if engines is None and state.get('status') in {'failed', 'incompatible'}:

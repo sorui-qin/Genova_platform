@@ -34,7 +34,7 @@ from backend.utils import utcnow
 from backend.workflows.contracts import digest
 
 
-ACTIVE_JOB_STATUSES = {"pending", "queued", "running", "blocked"}
+ACTIVE_JOB_STATUSES = {"pending", "queued", "running", "blocked", "cancel_requested"}
 MAX_WORKFLOW_INTERACTIONS = 12
 RECENT_CONTEXT_INTERACTIONS = 6
 PLANNING_STALE_AFTER = timedelta(minutes=10)
@@ -575,7 +575,12 @@ def cancel_workflow(db: Session, *, workflow_id: uuid.UUID, owner_user_id: uuid.
 
     now = utcnow()
     steps = workflow_steps(db, run.id)
-    active = any(step.job_id and db.get(Job, step.job_id).status in ACTIVE_JOB_STATUSES for step in steps)
+    from backend.services.jobs import cancel_owned_job
+    active = False
+    for step in steps:
+        if step.job_id and db.get(Job, step.job_id).status in ACTIVE_JOB_STATUSES:
+            cancel_owned_job(db, owner_user_id, step.job_id)
+            active = active or db.get(Job, step.job_id).status in ACTIVE_JOB_STATUSES
     run.status = "cancel_requested" if active else "canceled"
     run.refinement_state = "closed"
     run.updated_at = now
@@ -704,8 +709,16 @@ def dispatch_postprocessing_proposal(db: Session, run: WorkflowRun, proposal: Ac
 def _advance_locked_workflow(db: Session, run: WorkflowRun) -> None:
     """Advance one already row-locked workflow by at most one submission."""
     if run.status == "cancel_requested":
-        if all(not step.job_id or db.get(Job, step.job_id).status not in ACTIVE_JOB_STATUSES for step in workflow_steps(db, run.id)):
+        from backend.services.jobs import cancel_owned_job
+        steps = workflow_steps(db, run.id)
+        for step in steps:
+            if step.job_id and db.get(Job, step.job_id).status in ACTIVE_JOB_STATUSES - {'cancel_requested'}:
+                cancel_owned_job(db, run.owner_user_id, step.job_id)
+        if all(not step.job_id or db.get(Job, step.job_id).status not in ACTIVE_JOB_STATUSES for step in steps):
             run.status = "canceled"
+            for step in steps:
+                if step.job_id and db.get(Job, step.job_id).status == 'canceled':
+                    step.status = 'canceled'
         return
     if run.status not in {"approved", "running"}:
         return
@@ -862,7 +875,7 @@ def lock_workflow_for_tick(db: Session, workflow_id: uuid.UUID) -> WorkflowRun |
     current = _workflow(db, workflow_id)
     if current and current.research_task_id:
         task = db.scalar(select(ResearchTask).where(ResearchTask.id == current.research_task_id).with_for_update(skip_locked=True).execution_options(populate_existing=True))
-        if task is None or task.pending_turn_id or (task.state != "allowed" and current.status != "cancel_requested"):
+        if current.status != "cancel_requested" and (task is None or task.pending_turn_id or task.state != "allowed"):
             return None
     return _workflow(db, workflow_id, lock=True, skip_locked=True)
 

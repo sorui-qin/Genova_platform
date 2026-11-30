@@ -142,7 +142,7 @@ def request_interaction_preview(job_id: uuid.UUID, query: Interaction2DQuery, db
     job, payload = interaction_preview_input(db, current_user, job_id, query)
     db.execute(select(Job.id).where(Job.id == job.id).with_for_update())
     state = interaction_preview_status(db, job, payload)
-    if state['status'] in ('succeeded', 'pending', 'queued', 'running'):
+    if state['status'] in ('succeeded', 'pending', 'queued', 'running', 'cancel_requested'):
         return state
     if payload['details']:
         from tarpass.interactions import write_diagram

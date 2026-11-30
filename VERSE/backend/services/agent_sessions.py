@@ -573,21 +573,52 @@ def approve_proposal(db, session, proposal_id, action_hash):
     return proposal
 
 
+def _session_computation_jobs(db, session):
+    # Context validation can be reused by independent sessions, so do not cancel it as a session-owned job.
+    job_ids = {session.preparation_job_id} if session.preparation_job_id else set()
+    for proposal in db.scalars(select(ActionProposal).where(ActionProposal.session_id == session.id,
+            ActionProposal.status == 'approved', ActionProposal.turn_id.in_(select(AgentTurn.id).where(
+                AgentTurn.research_task_id == session.research_task_id)))):
+        if proposal.execution.get('job_id'):
+            job_ids.add(uuid.UUID(proposal.execution['job_id']))
+    return list(db.scalars(select(Job).where(Job.id.in_(job_ids), Job.owner_user_id == session.owner_user_id,
+        Job.is_deleted.is_(False))))
+
+
+def cancel_session(db, session, *, initiating_turn_id=None):
+    from backend.services.jobs import cancel_owned_job
+    from backend.services.task_plans import stop
+    from backend.services.workflows import ACTIVE_JOB_STATUSES
+    stop(db, session, cancel=True)
+    for turn_id in list(db.scalars(select(AgentTurn.id).where(AgentTurn.session_id == session.id,
+            AgentTurn.status.in_(['queued', 'running'])))):
+        if turn_id != initiating_turn_id:
+            stop_turn(db, session, turn_id)
+    if session.active_workflow_id:
+        run = owned_workflow(db, session.active_workflow_id, session.owner_user_id, lock=True)
+        if run.status in {'awaiting_approval', 'approved', 'running', 'cancel_requested'}:
+            cancel_workflow(db, workflow_id=run.id, owner_user_id=session.owner_user_id)
+    for job in _session_computation_jobs(db, session):
+        if job.status in ACTIVE_JOB_STATUSES:
+            cancel_owned_job(db, session.owner_user_id, job.id)
+    session.phase = 'cancel_requested'
+    db.flush()
+    _reconcile_session(db, session)
+
+
 def _reconcile_session(db, session):
     now = utcnow()
     if session.phase == "cancel_requested":
         from backend.services.workflows import ACTIVE_JOB_STATUSES
-        job_ids = {session.preparation_job_id} if session.preparation_job_id else set()
-        for proposal in db.scalars(select(ActionProposal).where(ActionProposal.session_id == session.id, ActionProposal.status == "approved",
-                ActionProposal.turn_id.in_(select(AgentTurn.id).where(AgentTurn.research_task_id == session.research_task_id)))):
-            if proposal.execution.get("job_id"):
-                job_ids.add(uuid.UUID(proposal.execution["job_id"]))
+        if db.scalar(select(AgentTurn.id).where(AgentTurn.session_id == session.id,
+                AgentTurn.status.in_(['queued', 'running'])).limit(1)):
+            return
+        jobs = _session_computation_jobs(db, session)
         if session.active_workflow_id:
             run = owned_workflow(db, session.active_workflow_id, session.owner_user_id)
             if run.status in {"approved", "running", "cancel_requested"}:
                 return
-            job_ids.update(step.job_id for step in workflow_steps(db, run.id) if step.job_id)
-        if any(get_owned_job(db, session.owner_user_id, job_id).status in ACTIVE_JOB_STATUSES for job_id in job_ids):
+        if any(job.status in ACTIVE_JOB_STATUSES for job in jobs):
             return
         session.phase = "canceled"
         from backend.workflows.commands import emit
@@ -1107,6 +1138,25 @@ def _sync_session(db, session):
     now = utcnow()
     for turn in db.scalars(select(AgentTurn).where(AgentTurn.session_id == session.id, AgentTurn.status == "running", AgentTurn.lease_until < now)):
         interrupt_turn(db, session, turn)
+    if session.phase == 'cancel_requested':
+        _reconcile_session(db, session)
+        return
+    if session.phase in {'canceled', 'archived'}:
+        return
+    if session.active_workflow_id and session.phase in {'executing', 'analyzing', 'awaiting_workflow_approval', 'awaiting_postprocessing_approval'}:
+        run = db.get(WorkflowRun, session.active_workflow_id)
+        if run and run.status in {'cancel_requested', 'canceled'}:
+            # A workflow canceled through its own API must also stop its automatic continuation.
+            from backend.services.task_plans import stop
+            stop(db, session, cancel=True)
+            for turn_id in list(db.scalars(select(AgentTurn.id).where(AgentTurn.session_id == session.id,
+                    AgentTurn.research_task_id == session.research_task_id, AgentTurn.status.in_(['queued', 'running']),
+                    AgentTurn.audit['trigger'].as_string().in_(['task_plan', 'reading'])))):
+                stop_turn(db, session, turn_id)
+            session.phase = 'cancel_requested'
+            db.flush()
+            _reconcile_session(db, session)
+            return
     explicit_turn = db.scalar(select(AgentTurn.id).where(
         AgentTurn.session_id == session.id,
         AgentTurn.status.in_(["queued", "running"]),

@@ -18,7 +18,7 @@ from backend.models import AgentSession, AgentTurn, ActionProposal, CandidateSet
 from backend.services import agent_sessions as service
 from backend.services.jobs import DomainValidationError, validate_protein_context_for_generation, resolve_job_artifact
 from backend.services.results import ResultServiceError, load_tarpass_results, project_row
-from backend.services.workflows import WorkflowError, owned_workflow, cancel_workflow
+from backend.services.workflows import WorkflowError, owned_workflow
 from genova_runtime.pdb2pqr_compat import file_sha256
 from backend.utils import utcnow
 
@@ -299,11 +299,7 @@ async def approve(session_id: uuid.UUID, proposal_id: uuid.UUID, request: Propos
 def cancel(session_id: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     try:
         session = service.owned_session(db, session_id, user.id, lock=True)
-        if session.active_workflow_id:
-            run = owned_workflow(db, session.active_workflow_id, user.id)
-            if run.status in {"awaiting_approval", "approved", "running"}:
-                cancel_workflow(db, workflow_id=run.id, owner_user_id=user.id)
-        session.phase = "cancel_requested"
+        service.cancel_session(db, session)
         session.last_user_activity_at = utcnow()
         result = service.snapshot(db, session)
         db.commit()

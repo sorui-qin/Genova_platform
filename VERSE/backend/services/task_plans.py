@@ -452,7 +452,7 @@ def _advance(db, session):
         return True
     if state['phase'] == 'preparing':
         job = db.get(Job, session.preparation_job_id)
-        if job.status in {'pending', 'queued', 'running'}:
+        if job.status in {'pending', 'queued', 'running', 'cancel_requested'}:
             return True
         if job.status != 'succeeded':
             value['state'] = 'blocked'
@@ -488,7 +488,7 @@ def _advance(db, session):
         validation_id = session.assets.get('context_validation_job_id')
         if validation_id:
             validation = db.get(Job, uuid.UUID(validation_id))
-            if validation.status in {'pending', 'queued', 'running'}:
+            if validation.status in {'pending', 'queued', 'running', 'cancel_requested'}:
                 return True
             if validation.status != 'succeeded':
                 raise WorkflowError('CONTEXT_VALIDATION_FAILED', 'Prepared Context validation failed', 409)
@@ -627,13 +627,14 @@ def require_editable(db, session, turn):
 
 
 def stop(db, session, *, cancel=False):
-    task = db.get(ResearchTask, session.research_task_id)
-    if task and task.task_plan and task.task_plan['state'] in ACTIVE:
-        if cancel:
+    task = db.get(ResearchTask, session.research_task_id) if session.research_task_id else None
+    if task and task.task_plan:
+        state = task.task_plan['state']
+        if cancel and state not in {'completed', 'partial', 'canceled'}:
             value = deepcopy(task.task_plan)
             value['state'] = 'canceled'
             store(task, value)
-        else:
+        elif not cancel and state in ACTIVE:
             pause(db, session)
 
 

@@ -973,9 +973,11 @@ def create_protein_preparation_job(payload, db, user_id):
 
 
 def cancel_owned_job(db: Session, owner_user_id: uuid.UUID, job_id: uuid.UUID):
+    return cancel_authorized_job(db, get_owned_job(db, owner_user_id, job_id))
+
+
+def cancel_authorized_job(db: Session, job: Job):
     from backend.utils import utcnow
-    from backend.worker import _update_protein_preparation_context
-    job = get_owned_job(db, owner_user_id, job_id)
     if job.status in {"succeeded", "failed", "canceled", "partial_succeeded"}:
         return []
 
@@ -990,20 +992,13 @@ def cancel_owned_job(db: Session, owner_user_id: uuid.UUID, job_id: uuid.UUID):
     canceled = []
     for task in tasks:
         if task.status not in {"succeeded", "failed", "skipped", "canceled"}:
-            task.status = "canceled"
-            task.finished_at = now
-            task.updated_at = now
+            if task.status != 'cancel_requested':
+                task.status = 'cancel_requested'
+                task.updated_at = now
             canceled.append(task.queue_job_id)
-            if task.task_code == "protein_preparation" or task.task_code.startswith("context_compatibility_"):
-                # The worker ignores results of canceled tasks, so release the Context here.
-                try:
-                    _update_protein_preparation_context(db, task, status_value="failed",
-                        error_message="Protein preparation was canceled")
-                except ValueError:
-                    pass  # The Context was edited or re-prepared since; it no longer waits on this Job.
 
-    job.status = "canceled"
-    job.finished_at = now
+    job.status = "cancel_requested" if canceled else "canceled"
+    job.finished_at = None if canceled else now
     job.updated_at = now
     return canceled
 

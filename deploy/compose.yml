@@ -84,9 +84,9 @@ services:
         condition: service_healthy
     healthcheck:
       test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:18000/healthz', timeout=3)"]
-      interval: 5s
+      interval: 30s
       timeout: 5s
-      retries: 30
+      retries: 5
       start_period: 10s
     restart: unless-stopped
 
@@ -114,6 +114,7 @@ services:
       AGENT_PROXY_ALLOWED_URLS: ${AGENT_PROXY_ALLOWED_URLS:-}
       AUTO_CREATE_TABLES: '0'
       WORKFLOW_POLL_SECONDS: ${WORKFLOW_POLL_SECONDS:-1}
+      WORKFLOW_IDLE_POLL_SECONDS: ${WORKFLOW_IDLE_POLL_SECONDS:-5}
     volumes:
       - data:/app/data
     command: [python, -m, backend.workflow_worker]
@@ -134,6 +135,8 @@ services:
     restart: unless-stopped
 
   worker-protein-preparation:
+    init: true
+    stop_grace_period: 30s
     logging: *service-logging
     image: ${IMAGE_REPOSITORY:-genova}:protein-preparation-${PLATFORM_VERSION:?Set PLATFORM_VERSION}
     environment:
@@ -147,6 +150,8 @@ services:
     restart: unless-stopped
 
   worker-surfgen:
+    init: true
+    stop_grace_period: 30s
     logging: *service-logging
     image: ${IMAGE_REPOSITORY:-genova}:surfgen-${PLATFORM_VERSION:?Set PLATFORM_VERSION}
     gpus: all
@@ -162,6 +167,8 @@ services:
     restart: unless-stopped
 
   worker-ecloudgen:
+    init: true
+    stop_grace_period: 30s
     logging: *service-logging
     image: ${IMAGE_REPOSITORY:-genova}:ecloudgen-${PLATFORM_VERSION:?Set PLATFORM_VERSION}
     gpus: all
@@ -177,6 +184,8 @@ services:
     restart: unless-stopped
 
   worker-epso:
+    init: true
+    stop_grace_period: 30s
     logging: *service-logging
     image: ${IMAGE_REPOSITORY:-genova}:epso-${PLATFORM_VERSION:?Set PLATFORM_VERSION}
     gpus: all
@@ -192,6 +201,8 @@ services:
     restart: unless-stopped
 
   worker-delete:
+    init: true
+    stop_grace_period: 30s
     logging: *service-logging
     image: ${IMAGE_REPOSITORY:-genova}:delete-${PLATFORM_VERSION:?Set PLATFORM_VERSION}
     gpus: all
@@ -207,6 +218,8 @@ services:
     restart: unless-stopped
 
   worker-tarpass:
+    init: true
+    stop_grace_period: 30s
     logging: *service-logging
     image: ${IMAGE_REPOSITORY:-genova}:tarpass-${PLATFORM_VERSION:?Set PLATFORM_VERSION}
     gpus: all

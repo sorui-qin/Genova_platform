@@ -5,6 +5,10 @@ import os
 from pathlib import Path
 import json
 import logging
+import signal
+import subprocess
+import sys
+import tempfile
 import time
 import traceback
 import uuid
@@ -13,6 +17,7 @@ from typing import Dict
 import redis
 
 from genova_runtime.utils import utc_now_iso
+from genova_runtime.monitoring import heartbeat, work
 from genova_runtime.queue_delivery import acknowledge_message, queue_consumer, reserve_message
 
 
@@ -65,9 +70,6 @@ def execute_task(task: str, payload: Dict, dry_run: bool, cancel_check=None) -> 
 
 
 def execute_automatic_preparation(payload, cancel_check=None):
-    import signal
-    import subprocess
-    import sys
     from genova_runtime.automatic_preparation import PreparationFailure
     from genova_runtime.preparation_errors import describe_preparation_error
     compatibility = payload.get('operation') == 'prepare_context_inputs'
@@ -79,25 +81,21 @@ def execute_automatic_preparation(payload, cancel_check=None):
     timeout = int(os.environ.get('PROTEIN_PREPARATION_TIMEOUT_SECONDS', '14400'))
     if timeout <= 0:
         raise ValueError('PROTEIN_PREPARATION_TIMEOUT_SECONDS must be positive')
-    with (output / 'execution.log').open('w') as log:
-        process = subprocess.Popen([sys.executable, '-m', module, str(result_path)],
-            stdin=subprocess.PIPE, stdout=log, stderr=subprocess.STDOUT, text=True, start_new_session=True)
+    from genova_runtime.utils import managed_process
+    with (output / 'execution.log').open('w') as log, managed_process(
+            [sys.executable, '-m', module, str(result_path)], stdin=subprocess.PIPE,
+            stdout=log, stderr=subprocess.STDOUT, text=True) as process:
         process.stdin.write(json.dumps(payload))
         process.stdin.close()
         started = time.monotonic()
         reason = None
         while process.poll() is None:
+            heartbeat('busy')
             if cancel_check and cancel_check():
                 reason = 'CANCELED: protein preparation was canceled'
             elif time.monotonic() - started > timeout:
                 reason = f'PREPARATION_TIMEOUT: exceeded {timeout} seconds'
             if reason:
-                os.killpg(process.pid, signal.SIGTERM)
-                try:
-                    process.wait(timeout=10)
-                except subprocess.TimeoutExpired:
-                    os.killpg(process.pid, signal.SIGKILL)
-                    process.wait()
                 break
             time.sleep(0.25)
     if not reason and cancel_check and cancel_check():
@@ -127,6 +125,56 @@ def execute_automatic_preparation(payload, cancel_check=None):
     return envelope['result']
 
 
+def execute_managed_task(task, payload, cancel_check):
+    """Supervise adapters that do not already supervise their own generation rounds."""
+    from genova_runtime.utils import managed_process
+    with tempfile.TemporaryDirectory(prefix='genova-result-') as directory:
+        result_path = Path(directory) / 'result.json'
+        with managed_process([sys.executable, '-m', 'genova_runtime.queue_worker',
+                '--execute-child', task, str(result_path)], stdin=subprocess.PIPE, text=True) as process:
+            process.stdin.write(json.dumps(payload))
+            process.stdin.close()
+            while process.poll() is None:
+                heartbeat('busy')
+                if cancel_check():
+                    raise RuntimeError('CANCELED: the task was canceled')
+                time.sleep(0.25)
+        if not result_path.is_file():
+            raise RuntimeError(f'Task process exited with code {process.returncode}')
+        envelope = json.loads(result_path.read_text())
+        if process.returncode or envelope['status'] != 'succeeded':
+            error = RuntimeError(envelope.get('error', 'Task process failed'))
+            error.result = envelope.get('result')
+            raise error
+        return envelope['result']
+
+
+def execute_child(task, result_path):
+    try:
+        result = execute_task(task, json.load(sys.stdin), False)
+        envelope = {'status': 'succeeded', 'result': result}
+    except Exception as error:
+        envelope = {'status': 'failed', 'error': f'{error}\n{traceback.format_exc()}',
+                    'result': getattr(error, 'result', None)}
+    Path(result_path).write_text(json.dumps(envelope, allow_nan=False))
+
+
+def request_cancellation(receipt_root, queue_job_id):
+    """Persist the request independently from expiring Redis result keys."""
+    receipt_root.mkdir(parents=True, exist_ok=True)
+    marker = receipt_root / f'{queue_job_id}.cancel'
+    try:
+        with marker.open('x') as stream:
+            os.fsync(stream.fileno())
+    except FileExistsError:
+        return
+    directory = os.open(receipt_root, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        os.fsync(directory)
+    finally:
+        os.close(directory)
+
+
 def save_receipt(path: Path, receipt: dict) -> None:
     temporary = path.with_suffix(".tmp")
     with temporary.open("w") as stream:
@@ -151,7 +199,13 @@ def compact_receipt(path: Path, status: str, *, result=None, error=None) -> bool
         except BlockingIOError:
             return False
         receipt = json.loads(path.read_text())
-        if receipt.get('expired') or receipt.get('acknowledged') or not receipt.get('published'):
+        if receipt.get('expired') or receipt.get('acknowledged') or receipt.get('canceled'):
+            return False
+        if status == 'canceled' and path.with_suffix('.cancel').exists():
+            # The backend confirmed cancellation while holding this same lock.
+            save_receipt(path, {'acknowledged': True, 'fingerprint': receipt['fingerprint']})
+            return True
+        if not receipt.get('published'):
             return False
         if receipt['message']['status'] != status:
             return False
@@ -173,8 +227,8 @@ def process_message(client, args, job: dict, receipt_root: Path) -> None:
         raise ValueError("Queue task or payload is invalid")
     payload = {**job.get("payload", {}), "job_id": job_id}
     from genova_runtime.generation_rounds import GENERATION_POLICY
-    resumable = (args.task in {'surfgen', 'ecloudgen', 'delete'}
-                 and payload.get('generation_policy') == GENERATION_POLICY)
+    generation = args.task in {'surfgen', 'ecloudgen', 'delete'}
+    resumable = generation and payload.get('generation_policy') == GENERATION_POLICY
     result_queue = str(job.get("result_queue", args.result_queue))
     identity = {"task": args.task, "payload": payload, "dry_run": args.dry_run, "result_queue": result_queue}
     fingerprint = hashlib.sha256(json.dumps(identity, sort_keys=True, allow_nan=False).encode()).hexdigest()
@@ -186,9 +240,11 @@ def process_message(client, args, job: dict, receipt_root: Path) -> None:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             return
+        if path.with_suffix('.cancel').exists():
+            return
         if path.exists():
             receipt = json.loads(path.read_text())
-            if receipt.get("expired"):
+            if receipt.get("expired") or receipt.get('canceled'):
                 return
             if receipt["fingerprint"] != fingerprint:
                 raise ValueError("Queue job ID was reused with different execution inputs")
@@ -220,19 +276,22 @@ def process_message(client, args, job: dict, receipt_root: Path) -> None:
             status_key = f"{args.job_key_prefix}{job_id}"
 
             def canceled():
-                value = client.hget(status_key, "error") or ""
-                return (value.decode() if isinstance(value, bytes) else value).startswith("CANCELED:")
+                heartbeat('busy')
+                return path.with_suffix('.cancel').exists()
 
             start = time.perf_counter()
             try:
-                if resumable and canceled():
-                    raise RuntimeError("CANCELED: the generation task was canceled")
+                if canceled():
+                    raise RuntimeError("CANCELED: the task was canceled")
                 client.hset(status_key, mapping={**receipt["message"], "updated_at": utc_now_iso()})
-                can_cancel = (resumable or payload.get('operation') == 'prepare_context_inputs'
-                              or args.task == "protein_preparation" and
-                              (payload.get("prepared_spec", {}).get("preparation") or {}).get("strategy") == "generation_auto_v1")
-                result = execute_task(args.task, payload, dry_run=args.dry_run,
-                                      cancel_check=canceled if can_cancel else None)
+                supervised = (generation and (payload.get('generation_policy') or
+                    (Path(payload.get('output_dir', '')) / 'generation_rounds.json').is_file()))
+                if args.dry_run or supervised or args.task == 'protein_preparation' or payload.get('operation') == 'prepare_context_inputs':
+                    result = execute_task(args.task, payload, dry_run=args.dry_run, cancel_check=canceled)
+                else:
+                    result = execute_managed_task(args.task, payload, canceled)
+                if canceled():
+                    raise RuntimeError('CANCELED: the task was canceled')
                 if not args.dry_run:
                     from genova_runtime.artifact_json import finalize_artifacts
                     result = finalize_artifacts(result)
@@ -266,6 +325,10 @@ def process_message(client, args, job: dict, receipt_root: Path) -> None:
 
 
 def main() -> None:
+    # SIGTERM must unwind active managed subprocesses before Docker stops the worker.
+    def stop(signum, frame):
+        raise SystemExit(0)
+    signal.signal(signal.SIGTERM, stop)
     args = build_parser().parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s | %(levelname)s | %(message)s")
     logger = logging.getLogger(f"genova-worker-{args.task}")
@@ -278,29 +341,35 @@ def main() -> None:
     with queue_consumer(client, queue_name):
         # Recover durable results even if the input message was already popped.
         # ponytail: startup scans retained receipts; add a pending index if history makes startup slow.
-        for path in receipt_root.glob("*.json"):
-            receipt = json.loads(path.read_text())
-            if not receipt.get("expired") and not receipt.get('acknowledged') and receipt["task"] == args.task and receipt["dry_run"] == args.dry_run and not receipt["published"]:
-                process_message(client, args, receipt["job"], receipt_root)
+        with work():
+            for path in receipt_root.glob("*.json"):
+                receipt = json.loads(path.read_text())
+                if not receipt.get("expired") and not receipt.get('acknowledged') and not receipt.get('canceled') and receipt["task"] == args.task and receipt["dry_run"] == args.dry_run and not receipt["published"]:
+                    process_message(client, args, receipt["job"], receipt_root)
 
         while True:
-            raw = reserve_message(client, queue_name, args.poll_timeout)
-            if raw is None:
+            heartbeat('idle')
+            with work():
+                raw = reserve_message(client, queue_name, args.poll_timeout)
+                if raw is None:
+                    if args.once:
+                        break
+                    continue
+                try:
+                    job = json.loads(raw)
+                    if not isinstance(job, dict):
+                        raise ValueError("Queue message must be an object")
+                    process_message(client, args, job, receipt_root)
+                except (ValueError, KeyError, TypeError) as exc:
+                    client.lpush(args.dead_queue, raw)
+                    logger.error("Invalid job moved to dead queue: %s", exc)
+                acknowledge_message(client, queue_name, raw)
                 if args.once:
                     break
-                continue
-            try:
-                job = json.loads(raw)
-                if not isinstance(job, dict):
-                    raise ValueError("Queue message must be an object")
-                process_message(client, args, job, receipt_root)
-            except (ValueError, KeyError, TypeError) as exc:
-                client.lpush(args.dead_queue, raw)
-                logger.error("Invalid job moved to dead queue: %s", exc)
-            acknowledge_message(client, queue_name, raw)
-            if args.once:
-                break
 
 
 if __name__ == "__main__":
-    main()
+    if len(sys.argv) == 4 and sys.argv[1] == '--execute-child':
+        execute_child(sys.argv[2], sys.argv[3])
+    else:
+        main()

@@ -348,7 +348,7 @@ def _job_query(summary: bool):
 
 def _serialize_job(db: Session, job: Job, with_tasks: bool = False, summary: bool = False) -> schemas.JobOut:
     out = schemas.JobOut.model_validate(job)
-    active = job.status in {'pending', 'queued', 'running', 'blocked'}
+    active = job.status in {'pending', 'queued', 'running', 'blocked', 'cancel_requested'}
     automatic = (((job.params or {}).get('structure_context') or {}).get('capabilities') or {}).get('preparation_strategy') == 'generation_auto_v1' or (((job.params or {}).get('prepared_spec') or {}).get('preparation') or {}).get('strategy') == 'generation_auto_v1'
     if with_tasks or active and automatic:
         task_query = select(JobTask) if not summary else select(*[
@@ -776,7 +776,7 @@ def list_jobs(
     stmt = stmt.order_by(Job.created_at.desc(), Job.id.desc()).limit(limit).offset(offset)
     rows = db.execute(stmt).all()
     result = [schemas.JobListOut.model_validate(row) for row in rows]
-    active_ids = [row.id for row in rows if row.status in {'pending', 'queued', 'running', 'blocked'}]
+    active_ids = [row.id for row in rows if row.status in {'pending', 'queued', 'running', 'blocked', 'cancel_requested'}]
     if active_ids:
         automatic = select(Job).where(Job.id.in_(active_ids), or_(
             Job.params['structure_context']['capabilities']['preparation_strategy'].astext == 'generation_auto_v1',
@@ -816,7 +816,9 @@ def cancel_job(job_id: uuid.UUID, db: Session = Depends(get_db), current_user: U
     except ResourceNotFound as exc:
         raise HTTPException(status_code=404, detail=exc.message) from exc
     db.commit()
-    _skip_queued_runtime_work(canceled)
+    from backend.worker import process_cancellations
+    process_cancellations(canceled)
+    db.expire_all()
     _publish_job_event_safely(db, job_id, event="job.updated")
     job = db.get(Job, job_id)
     return {"job_id": str(job.id), "status": job.status, "ok": True}
@@ -832,22 +834,6 @@ def continue_generation_job(job_id: uuid.UUID, db: Session = Depends(get_db),
     db.commit()
     _publish_job_event_safely(db, job_id)
     return _serialize_job(db, job, with_tasks=True)
-
-
-def _skip_queued_runtime_work(queue_job_ids: list[uuid.UUID]) -> None:
-    # Runtime workers publish a stored "failed" status instead of executing, so queued work is dropped.
-    # ponytail: work already running keeps running; stopping it needs a kill signal in queue_worker.
-    if not queue_job_ids:
-        return
-    try:
-        with get_sync_redis_client().pipeline(transaction=False) as pipe:
-            for queue_job_id in queue_job_ids:
-                key = f"genova:job:{queue_job_id}"
-                pipe.hset(key, mapping={"status": "failed", "error": "CANCELED: the task was canceled before it ran"})
-                pipe.expire(key, 172800)
-            pipe.execute()
-    except Exception:
-        logger.exception("Failed to mark canceled tasks in the runtime queue")
 
 
 @router.post("/deletions/preview")

@@ -96,9 +96,9 @@ services:
       - "127.0.0.1:18000:18000"
     healthcheck:
       test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:18000/healthz', timeout=3)"]
-      interval: 5s
+      interval: 30s
       timeout: 5s
-      retries: 30
+      retries: 5
       start_period: 10s
     restart: unless-stopped
 
@@ -168,6 +168,7 @@ services:
       - AGENT_CONTEXT_MAX_INPUT_TOKENS=${AGENT_CONTEXT_MAX_INPUT_TOKENS:-131072}
       - AGENT_CONTEXT_BYTES=${AGENT_CONTEXT_BYTES:-2097152}
       - WORKFLOW_POLL_SECONDS=${WORKFLOW_POLL_SECONDS:-1}
+      - WORKFLOW_IDLE_POLL_SECONDS=${WORKFLOW_IDLE_POLL_SECONDS:-5}
     depends_on:
       backend-api:
         condition: service_healthy
@@ -193,6 +194,8 @@ services:
     restart: unless-stopped
 
   worker-surfgen:
+    init: true
+    stop_grace_period: 30s
     logging: *service-logging
     image: ${IMAGE_REPOSITORY:-genova}:surfgen-${PLATFORM_VERSION:-1.0.2}
     container_name: genova-worker-surfgen
@@ -220,6 +223,8 @@ services:
     restart: unless-stopped
 
   worker-ecloudgen:
+    init: true
+    stop_grace_period: 30s
     logging: *service-logging
     image: ${IMAGE_REPOSITORY:-genova}:ecloudgen-${PLATFORM_VERSION:-1.0.2}
     build:
@@ -243,6 +248,8 @@ services:
     restart: unless-stopped
 
   worker-epso:
+    init: true
+    stop_grace_period: 30s
     logging: *service-logging
     image: ${IMAGE_REPOSITORY:-genova}:epso-${PLATFORM_VERSION:-1.0.2}
     build:
@@ -267,6 +274,8 @@ services:
     restart: unless-stopped
 
   worker-tarpass:
+    init: true
+    stop_grace_period: 30s
     logging: *service-logging
     build:
       context: .
@@ -290,6 +299,8 @@ services:
     restart: unless-stopped
 
   worker-protein-preparation:
+    init: true
+    stop_grace_period: 30s
     logging: *service-logging
     build:
       context: .
@@ -317,6 +328,8 @@ services:
     restart: unless-stopped
 
   worker-delete:
+    init: true
+    stop_grace_period: 30s
     logging: *service-logging
     image: ${DELETE_IMAGE:-${IMAGE_REPOSITORY:-genova}:delete-${PLATFORM_VERSION:-1.0.2}}
     container_name: genova-worker-delete

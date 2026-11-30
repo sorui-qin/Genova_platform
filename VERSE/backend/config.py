@@ -73,6 +73,7 @@ class Settings:
         self.worker_idle_sleep_seconds = float(os.getenv("WORKER_IDLE_SLEEP_SECONDS", "0.5"))
         self.result_brpop_timeout = int(os.getenv("RESULT_BRPOP_TIMEOUT", "2"))
         self.workflow_poll_seconds = float(os.getenv("WORKFLOW_POLL_SECONDS", "1"))
+        self.workflow_idle_poll_seconds = float(os.getenv("WORKFLOW_IDLE_POLL_SECONDS", "5"))
 
         # Production must retain evidence across process restarts.
         production = self.environment in {"prod", "production"}

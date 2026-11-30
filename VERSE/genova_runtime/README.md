@@ -75,6 +75,7 @@ docker compose -f VERSE/docker-compose.yml exec -T worker-ecloudgen \
 消费者通过 `BLMOVE` 将消息移入对应的 `:processing` 列表，处理成功后才删除；结果消息在数据库提交后确认。
 每个队列使用共享 `DATA_ROOT` 文件锁保持单个活跃消费者，重启先按原顺序恢复未确认消息。
 后台重启会重新投递未完成任务的 Outbox；模型回执和结果事务锁保证重复投递不会重复推理或插入结果。
+取消请求先持久化到 JobTask 的 `cancel_requested` 状态，并通过共享执行目录传给 Worker，不依赖 Redis 状态键的过期时间。Worker 在执行锁内停止整个任务进程组；后台确认锁已释放后标记 `canceled`，保留无内容取消回执，防止延迟消息重复执行。
 Redis 使用 `redisdata` 持久卷及 AOF。更新队列实现时须同时更新 Dispatcher、后台进程和所有模型 Worker。
 
 成功结果格式：

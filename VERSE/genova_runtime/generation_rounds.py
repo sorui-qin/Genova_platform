@@ -8,7 +8,6 @@ import json
 import math
 import os
 import random
-import signal
 import subprocess
 import sys
 import time
@@ -285,10 +284,11 @@ def _run_locked(payload, engine, target, lock_fd, cancel_check):
         started = time.monotonic()
         previous_elapsed = state['elapsed_seconds']
         last_saved = started
-        with (directory / 'execution.log').open('w') as log:
-            process = subprocess.Popen([sys.executable, '-m', 'genova_runtime.generation_rounds',
-                engine, str(result_path)], stdin=subprocess.PIPE, stdout=log, stderr=subprocess.STDOUT,
-                text=True, start_new_session=True, pass_fds=(lock_fd,))
+        from genova_runtime.utils import managed_process
+        with (directory / 'execution.log').open('w') as log, managed_process(
+                [sys.executable, '-m', 'genova_runtime.generation_rounds', engine, str(result_path)],
+                stdin=subprocess.PIPE, stdout=log, stderr=subprocess.STDOUT,
+                text=True, pass_fds=(lock_fd,)) as process:
             process.stdin.write(json.dumps(current))
             process.stdin.close()
             reason = None
@@ -298,12 +298,6 @@ def _run_locked(payload, engine, target, lock_fd, cancel_check):
                 elif time.monotonic() - started >= remaining:
                     reason = 'time_budget_exhausted'
                 if reason:
-                    os.killpg(process.pid, signal.SIGTERM)
-                    try:
-                        process.wait(timeout=10)
-                    except subprocess.TimeoutExpired:
-                        os.killpg(process.pid, signal.SIGKILL)
-                        process.wait()
                     break
                 if time.monotonic() - last_saved >= 10:
                     state['elapsed_seconds'] = previous_elapsed + time.monotonic() - started

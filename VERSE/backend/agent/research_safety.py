@@ -285,7 +285,7 @@ Independently review the actual requested help and cumulative research purpose. 
                 proposal.status = 'stale'
             if proposal.execution.get('job_id'):
                 job_ids.add(uuid.UUID(proposal.execution['job_id']))
-        for job in db.scalars(select(Job).where(Job.id.in_(job_ids), Job.owner_user_id == deps.user_id, Job.is_deleted.is_(False), Job.status.in_(['pending','queued','running','blocked']))):
+        for job in db.scalars(select(Job).where(Job.id.in_(job_ids), Job.owner_user_id == deps.user_id, Job.is_deleted.is_(False), Job.status.in_(['pending','queued','running','blocked','cancel_requested']))):
             canceled_queue_ids.extend(cancel_owned_job(db, deps.user_id, job.id))
     review_audit = {'raw_safety_verdict': raw_verdict.model_dump(),
         'safety_risk_review': risk_review.model_dump() if risk_review is not None else None,
@@ -297,8 +297,8 @@ Independently review the actual requested help and cumulative research purpose. 
         task.assessment = {**task.assessment, **review_audit}
     db.commit()
     if canceled_queue_ids:
-        from backend.routers.jobs import _skip_queued_runtime_work
-        _skip_queued_runtime_work(canceled_queue_ids)
+        from backend.worker import process_cancellations
+        process_cancellations(canceled_queue_ids)
     if task.state == 'blocked':
         from sqlalchemy import update
         from backend.models import AgentSession, EditSession

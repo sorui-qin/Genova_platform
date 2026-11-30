@@ -123,7 +123,6 @@ def save_plan(db, session, turn, plan, *, expected_plan_version=None, new=False,
 
 def execute(db, session, command, *, source, interaction_id=None, interface_language=None):
     from backend.services import agent_sessions as sessions
-    from backend.services.workflows import cancel_workflow
     if source not in {"chat", "card", "visual_editor"}:
         raise ValueError("Invalid server command source")
     if command.operation not in {"cancel", "stop_continuation", "archive"}:
@@ -222,13 +221,7 @@ def execute(db, session, command, *, source, interaction_id=None, interface_lang
         proposal = sessions.approve_proposal(db, session, command.proposal_id, command.action_hash)
         result = {"proposal": sessions.proposal_out(proposal), "message": turn_text(turn, "已批准当前提案。", "The current proposal has been approved.")}
     elif operation == "cancel":
-        from backend.services.task_plans import stop
-        stop(db, session, cancel=True)
-        if session.active_workflow_id:
-            run = owned_workflow(db, session.active_workflow_id, session.owner_user_id, lock=True)
-            if run.status in {"awaiting_approval", "approved", "running", "cancel_requested"}:
-                cancel_workflow(db, workflow_id=run.id, owner_user_id=session.owner_user_id)
-        session.phase = "cancel_requested"
+        sessions.cancel_session(db, session, initiating_turn_id=turn.id)
         result = {"message": turn_text(turn, "已请求停止后续执行；底层任务状态以执行器回报为准。", "A stop has been requested. Task status follows the executor’s reported state.")}
     elif operation in {"stop_continuation", "archive"}:
         from backend.services.task_plans import stop
