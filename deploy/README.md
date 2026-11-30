@@ -51,17 +51,11 @@ openssl rand -hex 32
 `JWT_SECRET`。数据库与 Redis 的密码使用上述十六进制值，避免连接 URL 的转义问题。
 `IMAGE_REPOSITORY` 和 `PLATFORM_VERSION` 必须与发布者提供的镜像一致。
 默认网页端口为 `18001`，可通过 `WEB_PORT` 修改；数据库和 Redis 不暴露宿主机端口。
-注册和访客绑定不会授予管理员权限。账号本人注册后，使用用户 UUID 授权或撤销：
+普通注册和访客绑定不会授予后台管理权限。启用可选监控时，在安装命令中指定管理员邮箱即可。安装程序自动设置唯一的监控管理员账号、初始密码及与业务后端的专用授权，无需注册业务管理员、查询用户 UUID 或手动授权。已有数据库中的历史管理员标记仍保留。
 
-```bash
-docker compose --env-file .env -f compose.yml exec backend-api python -m backend.admin_users grant USER_UUID
-docker compose --env-file .env -f compose.yml exec backend-api python -m backend.admin_users revoke USER_UUID
-```
+账户恢复无需邮件服务。注册、访客转为正式账号以及重置密码后，平台会发放新的长期有效、仅可使用一次的恢复码，用户须复制或下载保存。已有正式账号登录后可在「设置 → 账户安全」中补发或更换恢复码（需要当前密码）；服务器只保存恢复码的哈希。升级时自动添加可空的恢复码字段，不改变已有账号和任务。忘记密码时，在登录页输入注册邮箱、恢复码与新密码即可完成重置。改密或重置后旧 HTTP Token 立即失效，已连接 WebSocket 在发送下一条事件前或最长约 5 秒内断开。
 
-仅允许操作已存在、启用的正式账号，原有管理员标记保留。
-
-忘记密码：填写 `.env` 中的 `PUBLIC_BASE_URL`（须含 `/genova`，如 `http://服务器地址:18001/genova`）与 `SMTP_*` 后，用户可在登录页自助领取重置邮件（链接 30 分钟内有效、仅可用一次，
-改密或重置后旧 HTTP Token 立即失效，已连接 WebSocket 在发送下一条事件前或最长约 5 秒内断开）。未配置邮件时，管理员确认用户身份后生成一次性链接并私下转交：
+如果用户没有恢复码且忘记密码，管理员须先核实账号归属，再生成 30 分钟内有效的一次性链接并私下转交。链接使用 `.env` 的 `PUBLIC_BASE_URL`（须含 `/genova`），与 ChatGPT 授权共用此配置。公网部署应使用 HTTPS。
 
 ```bash
 docker compose --env-file .env -f compose.yml exec backend-api python -m backend.password_reset user@example.com
@@ -85,6 +79,8 @@ docker compose --env-file .env -f compose.yml up -d --no-build --pull never --wa
 ```
 
 打开 `http://服务器地址:18001/genova/`。API、文件下载和 WebSocket 通过同一入口代理。
+
+**可选监控组件：** 普通安装默认不安装或启动监控服务。需要管理员监控的用户，可在 Genova 安装完成后按 [管理员监控安装说明](monitoring/README.md) 单独执行安装脚本并启用监控 Compose overlay。独立监控网站使用本机端口 18002，支持可选的 Tailscale 访问。一次管理员登录即可使用全部五个栏目；不安装监控也可正常使用平台。
 重启服务无需重新导入镜像或配置数据库。
 
 PostgreSQL 使用 `pgdata` 命名卷，上传文件和结果使用 `data` 命名卷；卷名由 Compose
@@ -101,15 +97,9 @@ Redis 使用 `redisdata` 卷和 AOF（`appendfsync always`）持久化队列。�
 如需保留现有 Redis 键，先在旧 Redis 启用 AOF，等待重写完成，再将其完整 `/data/`
 复制到新容器的 `redisdata` 卷后启动；不要直接用空卷替换仍有待处理消息的 Redis。
 
-DELETE 保留原模型采样行为：部分指定生长点可能无结果并持续重试，日志反复出现
-`Delete Can Not Generate in this mission`，期间占用共享 GPU 锁。本次在完整 `2VT4` 配体的
-指定生长点上观察到此情况。取消 Job 只更新平台状态；终止计算还需重新创建
-`worker-delete` 容器。请先取消该 Job，再仅重建 DELETE Worker：
-
-```bash
-docker compose --env-file .env -f compose.yml up -d --no-build --pull never \
-  --force-recreate --no-deps worker-delete
-```
+运行中的 Job 取消后先进入 `cancel_requested`，执行进程退出后才进入 `canceled`。
+取消指令由数据库持久化，模型 Worker 回收任务子进程组后释放资源，普通取消无需重建 Worker。
+升级到支持此行为的版本时，请先排空任务，并同时更新后端、所有模型 Worker 和前端镜像。
 
 ## 2. 发布者构建
 
@@ -147,7 +137,7 @@ docker compose --env-file deploy/.env -f deploy/compose.yml -f deploy/compose.bu
 应用镜像标签记录发布版本、源码 commit 和构建时间；发布应用代码应来自已确认的源码版本。
 离线包的 `image-manifest.jsonl` 记录镜像 ID、仓库 digest、架构及标签；本地新构建镜像在推送前可能没有仓库 digest。
 模型本身或权重更新需要由模型维护者提供新镜像。
-前端固定构建为 `/genova/`，由 Nginx 提供服务；修改代码后重新构建对应发布镜像。
+前端固定构建为 `/genova/`，由 Nginx 提供服务。前端镜像也包含单独构建的监控网页文件，供监控安装脚本使用。修改代码后重新构建对应发布镜像。
 
 **推送应用镜像：** 八个应用镜像共用一个仓库，以 `backend-1.0.2`、
 `frontend-1.0.2`、`protein-preparation-1.0.2`、`surfgen-1.0.2`、
@@ -161,7 +151,7 @@ docker compose --env-file deploy/.env -f deploy/compose.yml push \
 ```
 
 PostgreSQL 与 Redis 使用官方镜像，在线安装直接拉取。
-向接收方提供本目录的 `compose.yml`、`.env.example`、`README.md`、`DELETE.md`、`SURFGEN_COMPATIBILITY.md`，并告知镜像仓库地址和版本。
+向接收方提供本目录的 `compose.yml`、`.env.example`、`README.md`、`DELETE.md`、`SURFGEN_COMPATIBILITY.md` 及 `monitoring/`（若使用监控），并告知镜像仓库地址和版本。
 不要发送自己的 `.env`。
 
 **导出完整离线包：** 先确保官方镜像也在本地；导出参数使用本次版本和镜像仓库地址。
@@ -173,7 +163,7 @@ bash deploy/export.sh deploy/dist/genova-1.0.2-single-repo 1.0.2 "$IMAGE_REPOSIT
 
 第三个参数填写实际镜像仓库地址（本地构建默认是 `genova`），输出到新的版本目录。
 
-导出脚本包含十个去重后的运行镜像、部署文件、空密钥模板、镜像名称和 ID 清单及 SHA-256
+导出脚本包含十个去重后的运行镜像、部署文件、独立监控网页、空密钥模板、镜像名称和 ID 清单及 SHA-256
 校验文件。它不读取实例 `.env`、数据卷或业务数据；目标目录已存在时拒绝覆盖。
 镜像缺失或导出中断时不会产生完整发布目录。传送整个输出目录即可。
 

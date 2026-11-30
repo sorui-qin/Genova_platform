@@ -5,6 +5,12 @@ TarPass postprocessing on a shared authentication, dataset, job, and results pla
 
 [中文安装与迁移说明](README.zh-CN.md) · [Release maintenance](deploy/README.md)
 
+Genova's own platform code is licensed for non-commercial research and education,
+including internal deployment and modification. Commercial use and external
+redistribution require prior written permission. Third-party components retain
+their respective licenses. [Platform license](LICENSE) ·
+[Third-party licenses](deploy/THIRD_PARTY_LICENSES.md)
+
 ## 1. What is distributed
 
 The repository contains the frontend, backend, runtime adapters, protein preparation,
@@ -121,7 +127,7 @@ docker compose --env-file .env -f compose.yml exec -T worker-delete \
 docker compose --env-file .env -f compose.yml exec -T worker-tarpass gnina --version
 ```
 
-Create an account. Upload `VERSE/builtin_datasets/3cl.pdb` and
+Create an account and save its recovery code. Upload `VERSE/builtin_datasets/3cl.pdb` and
 `VERSE/builtin_datasets/3cl_ligand.sdf` from the checkout, prepare the protein,
 generate one SurfGen molecule, and run TarPass on its result. Also test DELETE
 with the built-in `2VT4` inputs. Check successful jobs, valid SMILES, and CSV/SDF
@@ -131,15 +137,10 @@ downloads. GPU detection alone does not establish full inference compatibility.
 docker compose --env-file .env -f compose.yml logs --tail=100
 ```
 
-DELETE can retry indefinitely for some selected growth sites, holding the GPU
-lock. Cancel the Job, then recreate only its worker to stop the actual computation:
-
-```bash
-docker compose --env-file .env -f compose.yml up -d --no-build --pull never \
-  --force-recreate --no-deps worker-delete
-```
-
-Cancellation alone updates job status; it does not terminate model execution.
+A canceled Job stays in `cancel_requested` until its execution has stopped.
+The updated workers terminate the job's subprocess group and release its
+resources; ordinary cancellation no longer requires recreating a worker.
+Upgrade the backend and all model workers together to use this behavior.
 
 ### GPU troubleshooting after a system upgrade
 

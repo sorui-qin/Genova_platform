@@ -3,6 +3,10 @@
 Genova 提供蛋白准备、SurfGen / ECloudGen 分子生成、DELETE / EPSO 先导优化及 TarPass 后处理，
 共用账号、数据集、任务队列和结果服务。[English](README.md)
 
+Genova 自有平台代码仅供非商业研究和教育使用，允许课题组内部部署和修改。
+商业使用和对外再分发需事先取得书面授权。第三方组件仍遵循各自的许可证。
+[平台许可证](LICENSE) · [第三方许可说明](deploy/THIRD_PARTY_LICENSES.md)（离线包中为同目录的 `THIRD_PARTY_LICENSES.md`）
+
 ## 1. 代码与镜像的分工
 
 仓库包含前端、后端、运行适配器、蛋白准备、内置样例和部署文件。SurfGen、ECloudGen、DELETE 的模型代码、权重和依赖由镜像提供，无需克隆模型源码；保留上游 [SurfGen 许可证](licenses/SurfGen.LICENSE)。
@@ -104,7 +108,7 @@ docker compose --env-file .env -f compose.yml exec -T worker-delete \
 docker compose --env-file .env -f compose.yml exec -T worker-tarpass gnina --version
 ```
 
-注册账号，上传仓库中的 `VERSE/builtin_datasets/3cl.pdb` 和 `3cl_ligand.sdf`，
+注册账号并保存账户恢复码，上传仓库中的 `VERSE/builtin_datasets/3cl.pdb` 和 `3cl_ligand.sdf`，
 完成蛋白准备，生成一个 SurfGen 分子，再对结果运行 TarPass。
 同时用内置 `2VT4` 输入测试 DELETE。确认任务成功、SMILES 有效、CSV/SDF 可下载。
 仅检测到 GPU 不代表所有推理任务兼容。
@@ -115,15 +119,10 @@ docker compose --env-file .env -f compose.yml exec -T worker-tarpass gnina --ver
 docker compose --env-file .env -f compose.yml logs --tail=100
 ```
 
-DELETE 已知限制：部分指定生长点可能持续重试，占用 GPU 锁。先取消该 Job，
-再重新创建 DELETE Worker，才会终止实际计算：
+取消 Job 后，运行中的任务先进入 `cancel_requested`，待执行进程停止后才标记为 `canceled`。
+新版 Worker 会结束任务的子进程组并释放资源，普通取消无需重建 Worker 容器。
+升级时同时更新后端及所有模型 Worker。
 
-```bash
-docker compose --env-file .env -f compose.yml up -d --no-build --pull never \
-  --force-recreate --no-deps worker-delete
-```
-
-仅取消 Job 会修改数据库状态，不会终止模型进程。
 
 ### GPU 排障：系统升级后容器无法使用 CUDA
 

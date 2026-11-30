@@ -56,6 +56,18 @@ docker compose --env-file .env -f compose.yml up -d --no-build --wait
 Open `http://localhost:18001/genova/`, or substitute the server address and
 configured port. API requests and WebSockets use the same web entry point.
 
+## Account recovery
+
+No mail service is required. Registration, conversion from a guest account, and password recovery issue a new long-lived, single-use recovery code. Save the code when it is displayed. Existing registered users can create or replace a code in Settings → Account security by confirming their current password. The server stores only its hash. Existing databases receive a nullable recovery-code field automatically; accounts and jobs are preserved.
+
+On the sign-in page, use the account email, saved recovery code, and new password to reset a forgotten password. A successful reset invalidates the old code and sign-in credentials and issues a new code. If the user has no recovery code and cannot sign in, an operator may issue a 30-minute, single-use reset link only after verifying account ownership:
+
+```bash
+docker compose --env-file .env -f compose.yml exec backend-api python -m backend.password_reset user@example.com
+```
+
+Set `PUBLIC_BASE_URL` to the platform address including `/genova` for complete administrator reset links and ChatGPT authorization. Use HTTPS for public deployments.
+
 ## Recover GPU access
 
 Compare `nvidia-smi` on the host and in the affected worker. If the host passes,
@@ -90,3 +102,5 @@ digests may be empty for locally built images until they are published.
 
 Maintainers rebuild with `compose.build.yml` and the model build inputs described
 in `README.md`. Those inputs are separate from the recipient's runtime needs.
+
+Optional monitoring: the default Genova installation neither installs nor starts the monitoring services. Users who want monitoring can run the independent installer and enable its Compose overlay after the platform is installed, following [the monitoring guide](monitoring/README.md). The administrator website uses local port 18002 with optional Tailscale access. The installer provisions its sole administrator and private business authorization. One sign-in covers all five tabs, including task management. No separate business administrator grant is needed. The platform remains usable without monitoring.

@@ -105,6 +105,7 @@ export default defineConfig(({ mode }) => {
     },
     server: {
       host: '0.0.0.0',
+      allowedHosts: ['cadd.zju.edu.cn'],
       port: 18001,
       strictPort: true,
       proxy: {
