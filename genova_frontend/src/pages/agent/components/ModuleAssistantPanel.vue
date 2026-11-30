@@ -1,5 +1,6 @@
 <template>
   <div class="flex min-h-full flex-col gap-4 text-sm">
+    <AgentApiNotice />
     <p v-if="context.selected_ids?.length" class="break-all font-mono text-xs">{{ L('选中分子', 'Selected molecule') }}: {{ context.selected_ids.join(', ') }}</p>
     <p v-if="loading" role="status">{{ L('加载对话…', 'Loading conversation…') }}</p>
     <Button v-if="error && !session" variant="outline" @click="initialize">{{ L('重新加载', 'Reload') }}</Button>
@@ -44,6 +45,7 @@ import { createPagePoller } from '@/utils/pagePolling'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import MarkdownIt from 'markdown-it'
+import AgentApiNotice from './AgentApiNotice.vue'
 import { Button } from '@/components/ui/button'
 import { toast } from '@/components/ui/toast/use-toast'
 import { getAgentSession, sendAgentSessionTurn, stopAgentSessionTurn, type AgentSessionState, type AgentSessionTurn } from '@/api/genovaBackend'

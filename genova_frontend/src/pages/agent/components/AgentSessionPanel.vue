@@ -10,6 +10,7 @@
         <Button v-if="compact" variant="ghost" size="sm" :disabled="busy" @click="create">{{ t('agent.session.newSession') }}</Button>
         <Button v-if="session" variant="ghost" size="icon" class="shrink-0 text-slate-400 hover:text-red-700" :aria-label="t('agent.session.deleteSession')" :title="t('agent.session.deleteSession')" :disabled="busy || computing || Boolean(turnRunning)" @click="removeSession"><Trash2 class="h-4 w-4" aria-hidden="true" /></Button>
       </header>
+      <AgentApiNotice />
       <StageNavigation v-if="session && !taskBlocked" :stages="stages" :blocker="stageBlocker" @select="selectStage" />
 
 
@@ -235,6 +236,7 @@ import { useWorkspaceState } from '@/composables/useWorkspace'
 import request from '@/utils/request'
 import { sessionPhaseLabel } from '@/utils/taskPresentation'
 import ClarificationForm from './ClarificationForm.vue'
+import AgentApiNotice from './AgentApiNotice.vue'
 import SessionNavigation from './SessionNavigation.vue'
 import AgentAttachmentPicker from './AgentAttachmentPicker.vue'
 import AgentContextPicker from './AgentContextPicker.vue'

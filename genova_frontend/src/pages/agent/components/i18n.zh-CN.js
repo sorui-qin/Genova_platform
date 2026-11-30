@@ -1,5 +1,10 @@
 export default {
   "agent": {
+    "apiSetup": {
+      "title": "尚未配置 Agent API",
+      "description": "使用 Agent 前，请先配置个人模型 API，或通过 ChatGPT OAuth 登录并保存模型配置。",
+      "configure": "配置 API"
+    },
     "inputSelection": {
       "confirm": "找到以下结构，是否使用？",
       "empty": "未找到匹配的原始结构",

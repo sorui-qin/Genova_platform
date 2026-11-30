@@ -136,6 +136,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onBeforeUnmount, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useQueryClient } from '@tanstack/vue-query'
 import { ArrowUpRight, ChevronDown, LoaderCircle } from 'lucide-vue-next'
 import { OpenAiIcon } from 'vue3-simple-icons'
 import AgentReasoningSettings from './AgentReasoningSettings.vue'
@@ -151,6 +152,7 @@ import type { AgentAPIProfile, AgentSettingsOut, AgentReasoningConfig } from '@/
 import { getAgentSettings, saveAgentSettings, testAgentSettings, deleteAgentSettings, startChatGPTLogin, completeChatGPTLogin, getChatGPTLoginStatus, getChatGPTModels, disconnectChatGPT } from '@/api/genovaBackend'
 
 const { t } = useI18n()
+const queryClient = useQueryClient()
 const open = ref(true)
 const form = ref<HTMLFormElement | null>(null)
 const baseUrl = ref('https://api.openai.com/v1')
@@ -265,6 +267,7 @@ async function submit(action: 'save' | 'test') {
     if (action === 'save') {
       const { data } = await saveAgentSettings(payload)
       apply(data)
+      void queryClient.invalidateQueries({ queryKey: ['agent-api-readiness'] })
       message.value = t('settings.agent_saved')
     } else {
       await testAgentSettings(payload)
@@ -313,6 +316,7 @@ async function loginChatGPT() {
       const { data: status } = await getChatGPTLoginStatus(data.attempt_id)
       if (!alive || sequence !== loginSequence) return
       if (status.status === 'succeeded') {
+        void queryClient.invalidateQueries({ queryKey: ['agent-api-readiness'] })
         const settings = (await getAgentSettings()).data
         if (!alive || sequence !== loginSequence) return
         profiles.value = settings.profiles
@@ -375,6 +379,7 @@ async function logoutChatGPT() {
   try {
     const id = selectedId.value
     const { data } = await disconnectChatGPT(id)
+    void queryClient.invalidateQueries({ queryKey: ['agent-api-readiness'] })
     const settings = (await getAgentSettings()).data
     profiles.value = settings.profiles
     chooseProfile(id)
@@ -390,6 +395,7 @@ async function clearConfig() {
   error.value = message.value = ''
   try {
     await deleteAgentSettings(selectedId.value)
+    void queryClient.invalidateQueries({ queryKey: ['agent-api-readiness'] })
     apply((await getAgentSettings()).data)
     message.value = t('settings.agent_cleared')
   } catch (e) {

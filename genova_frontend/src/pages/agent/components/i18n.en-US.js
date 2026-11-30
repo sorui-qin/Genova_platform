@@ -1,5 +1,10 @@
 export default {
   "agent": {
+    "apiSetup": {
+      "title": "Agent API not configured",
+      "description": "Before using the Agent, configure your own model API or sign in with ChatGPT OAuth and save a model configuration.",
+      "configure": "Configure API"
+    },
     "inputSelection": {
       "confirm": "Use one of these matching structures?",
       "empty": "No matching original structure found",
