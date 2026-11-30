@@ -182,6 +182,7 @@
 </template>
 
 <script setup lang="ts">
+import { createPagePoller } from '@/utils/pagePolling'
 import '@/assets/module-workbench.css'
 import WorkspacePanelTabs from '@/components/workbench/WorkspacePanelTabs.vue'
 
@@ -322,7 +323,7 @@ const conformerOptions = ref<Array<{ source_index: number }>>([])
 const selectedSourceIndex = ref<number | null>(null)
 const pendingOptimization = ref<{ jobId: string; resultId?: string; moleculeId?: string; pose?: 'original' | 'docked'; smiles?: string } | null>(null)
 const conformerLoading = ref(false)
-let timer: ReturnType<typeof setTimeout> | undefined
+const poller = createPagePoller(refresh, () => Boolean(selectedJob.value && ['pending', 'queued', 'running', 'cancel_requested'].includes(selectedJob.value.status)), 4000, () => props.mode === 'results' && Boolean(props.sourceJobId))
 let disposed = false
 let resultsRequest = 0
 
@@ -424,21 +425,22 @@ defineExpose({ assistantContext, applyAssistant })
 
 
 async function refresh() {
-  if (timer) clearTimeout(timer)
+  if (!poller.active()) return
+  poller.clear()
   const sourceId = props.sourceJobId
   const runId = selectedId.value
   try {
     const history = (await listBackendJobs({ source_job_id: sourceId, limit: 200 })).data
-    if (sourceId !== props.sourceJobId || runId !== selectedId.value || disposed) return
+    if (sourceId !== props.sourceJobId || runId !== selectedId.value || disposed || !poller.active()) return
     runs.value = history
     if (runId) {
       const job = (await getBackendJob(runId, { summary: true })).data
-      if (sourceId !== props.sourceJobId || runId !== selectedId.value || disposed) return
+      if (sourceId !== props.sourceJobId || runId !== selectedId.value || disposed || !poller.active()) return
       selectedJob.value = job
       if (selectedJob.value.status === 'succeeded') await loadRows()
-      if (!disposed && ['pending', 'queued', 'running'].includes(selectedJob.value.status)) timer = setTimeout(refresh, 4000)
+      poller.schedule()
     }
-  } catch (exc) { if (sourceId === props.sourceJobId && runId === selectedId.value && !disposed) error.value = message(exc) }
+  } catch (exc) { if (sourceId === props.sourceJobId && runId === selectedId.value && !disposed) { error.value = message(exc); poller.schedule(true) } }
 }
 async function selectRun() { resultsRequest++; busy.value = false; rows.value = []; total.value = 0; clusterSummary.value = null; editContext.value = null; selectedJob.value = null; await refresh() }
 async function start() {
@@ -480,7 +482,7 @@ async function loadRows() {
   rows.value = []; total.value = 0; scopeSummary.value = null; clusterSummary.value = null; editContext.value = null
   try {
     const response = await request.post(`/api/v1/jobs/${runId}/postprocessing/results`, { ...query(), offset: page.value * pageSize, limit: pageSize }, { signal: resultsController.signal })
-    if (requestId !== resultsRequest || runId !== selectedId.value || disposed) return
+    if (requestId !== resultsRequest || runId !== selectedId.value || disposed || !poller.active()) return
     rows.value = response.data.rows; total.value = response.data.total; scopeSummary.value = response.data.scope_summary || null
     clusterSummary.value = response.data.clustering || null; editContext.value = response.data.edit_context || null
   } catch (exc) { if (requestId === resultsRequest && runId === selectedId.value && !disposed && !resultsController?.signal.aborted) error.value = message(exc) }
@@ -589,7 +591,7 @@ watch(() => props.sourceJobId, async (id, _previous, onCleanup) => {
   if (props.mode === 'results') await refresh()
 }, { immediate: true })
 watch(columns, keys => { if (sortBy.value !== 'molecule_id' && !keys.includes(sortBy.value)) setSort('molecule_id', false) }, { deep: true })
-onBeforeUnmount(() => { disposed = true; if (timer) clearTimeout(timer) })
+onBeforeUnmount(() => { disposed = true; poller.dispose() })
 </script>
 
 <style scoped>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { createPagePoller } from '@/utils/pagePolling'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch, inject, watchEffect, defineAsyncComponent } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { saveAs } from 'file-saver';
@@ -81,7 +82,8 @@ const protonation = ref<'recompute' | 'preserve'>('recompute');
 const ph = ref(7.4);
 const featurePh = computed(() => prepared.value?.preparation.ph ?? 7.4);
 const conditionSeed = ref(42);
-let compatibilityTimer: ReturnType<typeof setTimeout> | undefined;
+const compatibilityPoller = createPagePoller(() => { if (savedContext.value) return pollCompatibility(savedContext.value.id); },
+    () => Boolean(savedContext.value && Object.values(savedContext.value.compatibility?.models || {}).some(row => row.status === 'pending')), 2000);
 const minimize = ref(false);
 const anchorKind = ref<BindingSite['anchor']['kind']>('source_components');
 const anchorComponents = ref<string[]>([]);
@@ -116,7 +118,8 @@ const referenceGeometry = ref<{ key: string; coordinates: number[][] } | null>(n
 const edit = ref<EditSession | null>(null);
 let draftTimer: ReturnType<typeof setTimeout> | undefined;
 let active = true;
-let timer: ReturnType<typeof setTimeout> | undefined;
+const preparationPoller = createPagePoller(() => { if (prepared.value?.execution?.job_id) return poll(prepared.value.id, prepared.value.execution.job_id); },
+    () => prepared.value?.status === 'processing', 1500);
 let baseline = '';
 let previewRevision = 0;
 let previewQueue = Promise.resolve();
@@ -459,11 +462,11 @@ async function prepare() {
     });
 }
 async function poll(id: string, jobId: string) {
-    if (!active) return;
+    if (!active || !preparationPoller.active()) return;
     pollError.value = '';
     try {
         const resource = (await getPreparedReceptor(id)).data;
-        if (!active) return;
+        if (!active || !preparationPoller.active() || prepared.value?.id !== id) return;
         if (resource.status === 'ready') {
             preparationJobStatus.value = 'succeeded';
             await loadPrepared(id);
@@ -483,16 +486,16 @@ async function poll(id: string, jobId: string) {
             return;
         }
         const job = (await getBackendJob(jobId)).data;
-        if (!active) return;
+        if (!active || !preparationPoller.active() || prepared.value?.id !== id) return;
         preparationJobStatus.value = job.status;
         if (['failed', 'canceled'].includes(job.status)) {
             errorInfo.value = job.tasks?.find(task => task.error_message)?.output_payload?.error_info;
             error.value = job.tasks?.find(task => task.error_message)?.error_message || L('准备任务已停止。', 'The preparation task has stopped.');
             return;
         }
-        timer = setTimeout(() => void poll(id, jobId), 1500);
+        preparationPoller.schedule();
     } catch (e: any) {
-        if (active) pollError.value = L('暂时无法获取准备状态：', 'Unable to retrieve preparation status: ') + (displayErrorMessage(e));
+        if (active) { pollError.value = L('暂时无法获取准备状态：', 'Unable to retrieve preparation status: ') + (displayErrorMessage(e)); preparationPoller.schedule(true); }
     }
 }
 // ponytail: a fixed limit; a record whose detail takes longer to arrive cannot be opened until the server sends it faster.
@@ -585,7 +588,7 @@ async function loadPrepared(id: string, reuse = false) {
         if (artifacts) selectDefaultLigand();
         await preview();
         if (!artifacts) {
-            if (resource.execution?.job_id && resource.status === 'processing') timer = setTimeout(() => void poll(id, resource.execution!.job_id), 1500);
+            if (resource.execution?.job_id && resource.status === 'processing') preparationPoller.schedule();
             return;
         }
         if (!embedded.value) await router.replace({ query: reuse ? { prepared_receptor_id: id } : { ...route.query, prepared_receptor_id: id } });
@@ -632,14 +635,14 @@ async function selectExternalReferenceSite() {
     if (externalCoordinates.value.length) ligandKey.value = externalLigandKey.value;
 }
 async function pollCompatibility(id: string) {
-    clearTimeout(compatibilityTimer);
+    compatibilityPoller.clear();
     if (!active) return;
     try {
         const context = (await getProteinContext(id)).data;
-        if (!active || savedContext.value?.id !== id) return;
+        if (!active || !compatibilityPoller.active() || savedContext.value?.id !== id) return;
         savedContext.value = context;
-        if (Object.values(context.compatibility?.models || {}).some(row => row.status === 'pending')) compatibilityTimer = setTimeout(() => void pollCompatibility(id), 2000);
-    } catch (e: any) { error.value = displayErrorMessage(e); }
+        compatibilityPoller.schedule();
+    } catch (e: any) { if (active && savedContext.value?.id === id) { error.value = displayErrorMessage(e); compatibilityPoller.schedule(true); } }
 }
 async function saveSite() {
     await guarded(async () => {
@@ -835,9 +838,8 @@ watch(changes, () => {
 watch([repair, protonation], () => { if (!repair.value || protonation.value === 'preserve') normalization.value = 'preserve'; });
 onUnmounted(() => {
     active = false;
-    clearTimeout(compatibilityTimer);
-    if (timer)
-        clearTimeout(timer);
+    compatibilityPoller.dispose();
+    preparationPoller.dispose();
     if (draftTimer)
         clearTimeout(draftTimer);
 });

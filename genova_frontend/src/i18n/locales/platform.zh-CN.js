@@ -762,6 +762,7 @@ export default {
     "succeeded": "已成功",
     "partialSucceeded": "部分成功",
     "failed": "已失败",
+    "cancelRequested": "正在取消",
     "canceled": "已取消",
     "skipped": "已跳过",
     "currentTasks": "当前任务数",

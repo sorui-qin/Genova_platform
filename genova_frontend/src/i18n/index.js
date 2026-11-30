@@ -74,7 +74,7 @@ export default i18n
 const statusKeys = {
   pending: 'pending', queued: 'queued', running: 'running', blocked: 'blocked',
   succeeded: 'succeeded', partial_succeeded: 'partialSucceeded', failed: 'failed',
-  canceled: 'canceled', skipped: 'skipped', ready: 'ready', draft: 'draft',
+  cancel_requested: 'cancelRequested', canceled: 'canceled', skipped: 'skipped', ready: 'ready', draft: 'draft',
   preparing: 'preparing', finished: 'finished', aborted: 'aborted',
   prefiltered: 'prefiltered', invalid: 'invalid', partial: 'partialSucceeded',
 }

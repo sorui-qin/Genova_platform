@@ -30,6 +30,7 @@
 </template>
 
 <script setup lang="ts">
+import { createPagePoller } from '@/utils/pagePolling'
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { translate } from '@/i18n'
 import request from '@/utils/request'
@@ -59,7 +60,7 @@ const recordIndex = ref(0), conformerTotal = ref(0)
 const selected = computed(() => records.value[recordIndex.value])
 const revision = ref(0)
 const interaction2d = ref<{ status: string; diagram?: any; error?: string }>({ status: 'not_requested' })
-let pollTimer: ReturnType<typeof setTimeout> | undefined
+let poller: ReturnType<typeof createPagePoller> | undefined
 let controller: AbortController | undefined
 let active = true, contextJob = '', selectionIdentity = '', artifactVersion = '', loadedProtein = '', loadedCandidate = '', loadedReference = ''
 let sceneWork = Promise.resolve()
@@ -105,19 +106,20 @@ async function request2d(retry = false) {
   const url = `/api/v1/jobs/${props.jobId}/postprocessing/interactions-2d`
   const params = { molecule_id: props.moleculeId, pose: props.pose }
   const stale = () => !active || !props.visible || current !== revision.value
-  clearTimeout(pollTimer)
+  poller?.dispose()
   interaction2d.value = { status: 'pending' }
   const fetchStatus = async (create: boolean) => {
     try {
       const response = create ? await request.post(url, params) : await request.get(url, { params })
       if (stale()) return
       interaction2d.value = response.data
-      if (['pending', 'queued', 'running'].includes(response.data.status)) pollTimer = setTimeout(() => { void fetchStatus(false) }, 1500)
+      if (['pending', 'queued', 'running', 'cancel_requested'].includes(response.data.status)) poller?.schedule()
       else if (!['succeeded', 'failed'].includes(response.data.status)) interaction2d.value = { status: 'failed', error: translate('platform.binding2dInputChanged') }
     } catch (exc: any) {
       if (!stale()) interaction2d.value = { status: 'failed', error: displayErrorMessage(exc, translate('platform.binding2dFailed')) }
     }
   }
+  poller = createPagePoller(() => fetchStatus(false), () => !stale() && ['pending', 'queued', 'running', 'cancel_requested'].includes(interaction2d.value.status), 1500)
   await fetchStatus(true)
 }
 const residueLabel = (key: string) => { const [chain, name, number, insertion] = key.split('|'); return `${chain || '∅'}:${name}${number}${insertion || ''}` }
@@ -138,7 +140,7 @@ async function moreConformers() {
 watch(() => [props.jobId, props.resultId, props.moleculeId, props.pose, props.visible, props.compare, props.ligandOnly], async () => {
   const current = ++revision.value
   controller?.abort(); controller = new AbortController()
-  clearTimeout(pollTimer)
+  poller?.dispose()
   if (!props.visible) return
   loading.value = true; sceneReady.value = false; error.value = ''; renderError.value = ''; warning.value = ''
   interaction2d.value = { status: 'not_requested' }
@@ -290,5 +292,5 @@ async function renderReference() {
 }
 watch(recordIndex, () => { if (!loading.value) { revision.value++; void loadConformer() } })
 watch(showReference, () => { void renderScene() })
-onBeforeUnmount(() => { active = false; revision.value++; controller?.abort(); clearTimeout(pollTimer); clearTexts(); window.removeEventListener('genova:auth-cleared', clearTexts) })
+onBeforeUnmount(() => { active = false; revision.value++; controller?.abort(); poller?.dispose(); clearTexts(); window.removeEventListener('genova:auth-cleared', clearTexts) })
 </script>

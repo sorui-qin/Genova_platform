@@ -13,8 +13,8 @@ export function listProteinContexts(params?: { limit?: number; offset?: number; 
   return request.get<ProteinContextListItem[]>('/api/v1/protein-contexts', { params: query, signal })
 }
 
-export function getProteinContext(contextId: string) {
-  return request.get<ProteinContext>(`/api/v1/protein-contexts/${contextId}`)
+export function getProteinContext(contextId: string, signal?: AbortSignal) {
+  return request.get<ProteinContext>(`/api/v1/protein-contexts/${contextId}`, { signal })
 }
 
 export function proteinSourceFiles<T extends { id: string; original_filename: string }>(dataset: { files: T[]; meta?: Record<string, any> }) {

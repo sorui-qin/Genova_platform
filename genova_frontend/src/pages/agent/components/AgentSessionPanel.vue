@@ -227,6 +227,7 @@
 </template>
 
 <script setup lang="ts">
+import { createPagePoller } from '@/utils/pagePolling'
 import { defaultPrefilters } from '@/utils/tarpassDefaults'
 import WorkspaceLayout from '@/components/workbench/WorkspaceLayout.vue'
 import { useElementSize } from '@vueuse/core'
@@ -567,7 +568,7 @@ const computing = computed(() => ['preparing', 'executing', 'cancel_requested'].
 const computationLabel = computed(() => session.value?.phase === 'cancel_requested' ? t('agent.session.stopping') : t(session.value?.preparation?.status === 'running' ? 'agent.session.taskRunning' : 'agent.session.taskSubmitted'))
 const stoppingTurn = ref(false)
 const turnRunning = computed(() => session.value?.turns.some(t => ['queued', 'running'].includes(t.status)))
-let timer: ReturnType<typeof setTimeout> | undefined, active = true, restoreGeneration = 0, refreshGeneration = 0, restoringView = false
+let active = true, restoreGeneration = 0, refreshGeneration = 0, restoringView = false
 const phaseLabel = (phase: string) => taskBlocked.value ? L('已拒绝','Refused') : phase === 'waiting_input' ? L('等待你的回答','Waiting for your answer') : phase === 'paused' ? L('任务已暂停','Task paused') : phase === 'analyzing' ? L('正在分析结果','Analyzing results') : phase === 'awaiting_postprocessing_approval' ? L('等待评价审批','Awaiting evaluation approval') : sessionPhaseLabel(phase)
 const markdown = new MarkdownIt({ html: false, linkify: true, breaks: true })
 const composer = ref<HTMLTextAreaElement | null>(null)
@@ -825,7 +826,16 @@ async function refresh() {
   mergeState(result.data)
   if (changed || (!spec.value && specAttempts < 3 && Date.now() >= specRetryAt)) await hydrate()
 }
-async function schedule() { try { await refresh() } catch (e) { if (currentOwner()) { refreshFailed = true; fail(e) } } finally { if (currentOwner()) timer = setTimeout(schedule, 4000) } }
+const poller = createPagePoller(pollSession, () => Boolean(session.value && (turnRunning.value || computing.value || refreshFailed ||
+  session.value.phase === 'analyzing' || (session.value.phase === 'ready_for_planning' && session.value.research_task_state === 'allowed') ||
+  (session.value.research_task_state !== 'blocked' && !['paused', 'waiting_input', 'blocked'].includes(session.value.task_plan?.state || '') &&
+    ['paused', 'continuing'].includes(latestTurn.value?.response.investigation_status || '')))),
+  4000, () => Boolean(session.value))
+async function pollSession() {
+  try { await refresh() } catch (e) { if (currentOwner()) { refreshFailed = true; fail(e) } }
+  finally { if (currentOwner()) poller.schedule(refreshFailed) }
+}
+watch([() => session.value?.id, turnRunning, computing, () => session.value?.phase], () => poller.schedule(refreshFailed))
 function closeLocalEditors() {
   if (deleteDirty.value && deleteEditId.value) { closeIntent.value='delete'; return false }
   if (reviewState.value.dirty && (reviewProposal.value || structureSelection.value)) { closeIntent.value='structure'; return false }
@@ -1378,6 +1388,7 @@ watch(message, () => { void nextTick(resizeComposer) })
 
 async function download(id: string, format: string) { await guarded(async () => { const result = await exportAgentCandidateSet(session.value!.id,id,format,exportPoses.value[id] || 'docked'); const url = URL.createObjectURL(result.data); const a = document.createElement('a'); a.href=url; a.download=`candidate-set-${id}.${format}`; a.click(); URL.revokeObjectURL(url); exportNote.value = format === 'sdf' ? t('agent.session.exportSummary', { exported: result.headers['x-exported-count'], skipped: result.headers['x-skipped-count'] }) : '' }) }
 function onJobEvent(event: MessageEvent) {
+  if (!poller.visible()) return
   try {
     const data = JSON.parse(event.data)
     if (data.event === 'job.updated' || data.event === 'ws.subscribed') { void refresh().catch(fail); return }
@@ -1441,9 +1452,9 @@ onMounted(async () => {
       }
     }
   })
-  if (currentOwner()) { initializing.value = false; timer = setTimeout(schedule, 4000) }
+  if (currentOwner()) { initializing.value = false; poller.schedule() }
 })
-onUnmounted(() => { active=false; uploadController?.abort(); restoreGeneration++; refreshGeneration++; websocket?.removeFunc('task_state', onJobEvent); clearTimeout(timer); window.removeEventListener('beforeunload', confirmUnload) })
+onUnmounted(() => { active=false; uploadController?.abort(); restoreGeneration++; refreshGeneration++; websocket?.removeFunc('task_state', onJobEvent); poller.dispose(); window.removeEventListener('beforeunload', confirmUnload) })
 </script>
 <style scoped>
 .agent-session:not(.compact-assistant) { background: #f5f7fb; }

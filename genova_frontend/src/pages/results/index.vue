@@ -53,6 +53,7 @@
   </div></AppFrame>
 </template>
 <script setup lang="ts">
+import { createPagePoller } from '@/utils/pagePolling'
 import { translate, statusLabel } from '@/i18n'
 
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
@@ -69,20 +70,19 @@ import { jobTitle, jobTypeLabel, jobContextLabel, resultRoutes, toolRoutes, stat
 import { listBackendJobs, getBackendJob, previewBackendJobDeletion, confirmBackendJobDeletion, type JobDeletionPreview, type BackendJobOut, type BackendJobListOut } from '@/api/genovaBackend'
 import { toast } from '@/components/ui/toast/use-toast'
 import { displayErrorMessage } from '@/utils/requestError'
-import { jobPollDelay } from '@/utils/jobListPoller'
 import { readStoredUserInfo } from '@/utils/guestSession'
 const router = useRouter(), route = useRoute()
 // Unknown or empty query parameters are removed from the address bar.
 useQueryCleanup(route, router, { job_id: nonEmptyQueryValue })
 const modules = computed<Record<string, string>>(() => ({ molecule_generation: translate('platform.deNovoGeneration'), molecule_postprocessing: translate('platform.postprocessing'), protein_preparation: translate('platform.proteinPreparation'), property_optimization: translate('platform.leadOptimization') }))
 const routes = resultRoutes, restoreRoutes = toolRoutes
-const statuses = ['pending', 'queued', 'running', 'blocked', 'succeeded', 'partial_succeeded', 'failed', 'canceled']
+const statuses = ['pending', 'queued', 'running', 'blocked', 'cancel_requested', 'succeeded', 'partial_succeeded', 'failed', 'canceled']
 const jobs = ref<BackendJobListOut[]>([]), selected = ref<BackendJobOut | null>(null)
 const { jobType, status, page, selectedIds, selectedId, detailsOpen, search } = useWorkspaceState('tasks', () => '', { jobType: '', status: '', page: 0, selectedIds: [] as string[], selectedId: '', detailsOpen: false, search: '' })
 const error = ref(''), loading = ref(false), hasMore = ref(false), deleting = ref(false), detailLoading = ref(false)
 const filteredJobs = computed(() => jobs.value)
 const summary = computed(() => selected.value ? { name: jobTitle(selected.value), stage: statusLabel(selected.value.status), context: jobContextLabel(selected.value), details: () => { detailsOpen.value = true } } : null)
-const canDelete = (job: BackendJobListOut) => !['pending', 'queued', 'running', 'blocked'].includes(job.status)
+const canDelete = (job: BackendJobListOut) => !['pending', 'queued', 'running', 'blocked', 'cancel_requested'].includes(job.status)
 const selectableJobs = computed(() => jobs.value.filter(canDelete))
 const allSelected = computed({
   get: () => selectableJobs.value.length > 0 && selectableJobs.value.every(job => selectedIds.value.includes(job.id)),
@@ -90,21 +90,21 @@ const allSelected = computed({
 })
 let searchTimer: ReturnType<typeof setTimeout> | undefined
 watch(search, () => { clearTimeout(searchTimer); searchTimer = setTimeout(reset, 250) })
-let timer: ReturnType<typeof setTimeout> | undefined, disposed = false, requestId = 0
-let detailRequestId = 0, failures = 0
+let disposed = false, requestId = 0
+const poller = createPagePoller(load, () => !deleting.value && (Boolean(error.value) || jobs.value.some(job => !canDelete(job))), 5000, () => !deleting.value)
+let detailRequestId = 0
 let controller: AbortController | undefined
 async function load() {
   const id = ++requestId
   const owner = readStoredUserInfo()?.id
   const detailRevision = ++detailRequestId
   controller?.abort(); controller = new AbortController()
-  if (timer) clearTimeout(timer)
+  poller.clear()
   loading.value = true; error.value = ''
   try {
     const result = (await listBackendJobs({ job_type: jobType.value || undefined, status: status.value || undefined,
       search: search.value.trim() || undefined, limit: 51, offset: page.value * 50, signal: controller.signal })).data
     if (disposed || id !== requestId || readStoredUserInfo()?.id !== owner) return
-    failures = 0
     hasMore.value = result.length > 50; jobs.value = result.slice(0, 50)
     selectedIds.value = selectedIds.value.filter(id => selectableJobs.value.some(job => job.id === id))
     loading.value = false
@@ -114,12 +114,11 @@ async function load() {
       if (disposed || id !== requestId || readStoredUserInfo()?.id !== owner) return
       if (detailRevision === detailRequestId && selected.value?.id === selectedJobId) selected.value = detail
     }
-    if (!deleting.value && jobs.value.some(job => !canDelete(job))) timer = setTimeout(load, 5000)
+    poller.schedule()
   } catch (exc: any) {
     if (!disposed && id === requestId && readStoredUserInfo()?.id === owner) {
       error.value = displayErrorMessage(exc)
-      failures++
-      if (!deleting.value) timer = setTimeout(load, jobPollDelay(failures))
+      poller.schedule(true)
     }
   }
   finally { if (id === requestId) loading.value = false }
@@ -179,9 +178,9 @@ async function showDetails(id: string) {
   finally { detailLoading.value = false }
 }
 watch(() => route.query.job_id, id => { if (id) void showDetails(String(id)) })
-function refreshOnConnection() { if (!disposed && !deleting.value) void load() }
+function refreshOnConnection() { if (poller.visible() && !deleting.value) void load() }
 onMounted(() => { window.addEventListener('online', refreshOnConnection); window.addEventListener('genova:connection-restored', refreshOnConnection); void load(); const id = String(route.query.job_id || selectedId.value); if (id && (route.query.job_id || detailsOpen.value)) void showDetails(id) })
-onBeforeUnmount(() => { window.removeEventListener('online', refreshOnConnection); window.removeEventListener('genova:connection-restored', refreshOnConnection); disposed = true; requestId++; controller?.abort(); clearTimeout(searchTimer); if (timer) clearTimeout(timer) })
+onBeforeUnmount(() => { window.removeEventListener('online', refreshOnConnection); window.removeEventListener('genova:connection-restored', refreshOnConnection); disposed = true; requestId++; controller?.abort(); clearTimeout(searchTimer); poller.dispose() })
 </script>
 <route lang="yaml">
 meta:

@@ -49,7 +49,6 @@ export async function check_pocket(pdb_file, delete_hets, center_dic, dim_dic) {
       if (het_atom_cnt[chain_name + ':' + residue_id] < 8) {
         continue
       }
-      console.log('ligand_name', ligand_name)
       if (ligand_name !== 'HOH') {
         // 判断坐标是否在口袋内
         if (x_c < x + dim_x / 2 && x_c > x - dim_x / 2 && y_c < y + dim_y / 2 && y_c > y - dim_y / 2 && z_c < z + dim_z / 2 && z_c > z - dim_z / 2) {
@@ -86,7 +85,6 @@ export async function parse_ligand(file) {
   try {
     const pdbText = await readPDBFile(file)
     const ligandNames = analyzePDB(pdbText)
-    console.log('配体名称:', ligandNames)
     return ligandNames
   } catch (error) {
     console.error('读取文件错误:', error)
@@ -97,7 +95,6 @@ export async function parse_ligand(file) {
 // 同步函数解析PDB文件中的配体名称
 export function parse_ligand_string(pdb_string) {
   const ligandNames = analyzePDB(pdb_string)
-  console.log('配体名称:', ligandNames)
   return ligandNames
 }
 

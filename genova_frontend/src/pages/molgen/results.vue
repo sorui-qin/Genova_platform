@@ -173,6 +173,7 @@
 </template>
 
 <script setup lang="ts">
+import { createPagePoller } from '@/utils/pagePolling'
 import { generationDeliverySummary, generationQuantityWarning } from '@/utils/taskPresentation'
 import '@/assets/module-workbench.css'
 import WorkspacePanelTabs from '@/components/workbench/WorkspacePanelTabs.vue'
@@ -278,7 +279,7 @@ const contextBadges = ref<string[]>([])
 const show3dDialog = ref(false)
 const { selectedRow, detailOpen, sortKey, sortDesc, currentPage, pageSize, searchQuery, appliedSearch } = useWorkspaceState('molgen-results', () => jobId.value, { selectedRow: null as MolGenRow | null, detailOpen: false, sortKey: 'smiles' as SortKey, sortDesc: false, currentPage: 1, pageSize: 20, searchQuery: '', appliedSearch: '' })
 const poseContainer = ref<HTMLElement | null>(null)
-let pollTimer: ReturnType<typeof setTimeout> | null = null
+const poller = createPagePoller(loadResults, () => ['pending', 'queued', 'running', 'blocked', 'cancel_requested'].includes(jobStatus.value), 2000, () => Boolean(jobId.value))
 
 
 const total = ref(0)
@@ -370,6 +371,7 @@ function uniqueStrings(values: Array<string | null | undefined>): string[] {
 }
 
 async function loadResults() {
+  if (!poller.active()) return
   if (!jobId.value) {
     errorMessage.value = translate('platform.missingJobIdInRouteQuery')
     return
@@ -387,10 +389,10 @@ async function loadResults() {
       listBackendJobResults(jobId.value, { limit: pageSize.value, offset: (currentPage.value - 1) * pageSize.value,
         search: appliedSearch.value, sort_by: sortKey.value, descending: sortDesc.value, signal: controller.signal }),
     ])
-    if (revision !== loadRevision) return
+    if (!poller.active() || revision !== loadRevision) return
     if (!metadata || metadata.data.id !== jobId.value || metadata.data.status !== jobResp.data.status) {
       const summary = await request.get(`/api/v1/jobs/${jobId.value}/results/summary`)
-      if (revision !== loadRevision) return
+      if (!poller.active() || revision !== loadRevision) return
       averages.value = summary.data
     }
     metadata = jobResp
@@ -432,12 +434,7 @@ async function loadResults() {
   }
 }
 
-function schedulePolling() {
-  if (pollTimer) clearTimeout(pollTimer)
-  pollTimer = null
-  if (!['pending', 'queued', 'running', 'blocked'].includes(jobStatus.value)) return
-  pollTimer = setTimeout(loadResults, 2000)
-}
+function schedulePolling() { poller.schedule(Boolean(errorMessage.value)) }
 
 async function continueGeneration() {
   if (!canContinue.value || continuing.value) return
@@ -488,7 +485,7 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   loadRevision++; controller?.abort(); clearTimeout(searchTimer); clearMoleculeRenderer()
-  if (pollTimer) clearTimeout(pollTimer)
+  poller.dispose()
 })
 </script>
 

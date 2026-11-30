@@ -762,6 +762,7 @@ export default {
     "succeeded": "Succeeded",
     "partialSucceeded": "Partially Succeeded",
     "failed": "Failed",
+    "cancelRequested": "Canceling",
     "canceled": "Canceled",
     "skipped": "Skipped",
     "currentTasks": "Current Tasks",

@@ -114,6 +114,7 @@ const route = useRoute()
 const { panelOpen } = useWorkspaceState('molgen-workspace', () => String(route.query.restore_job_id || route.query.edit_session_id || 'draft'), { panelOpen: true })
 const router = useRouter()
 const store = useProteinContextStore()
+const stopContextPolling = store.startPolling()
 store.clear()
 const viewer = ref<InstanceType<typeof protein3d_molstar> | null>(null)
 const engine = ref<'surfgen' | 'ecloudgen'>('surfgen')
@@ -346,7 +347,7 @@ async function initialize() {
 }
 
 onMounted(initialize)
-onBeforeUnmount(() => { active = false })
+onBeforeUnmount(() => { active = false; stopContextPolling() })
 </script>
 
 <route lang="yaml">

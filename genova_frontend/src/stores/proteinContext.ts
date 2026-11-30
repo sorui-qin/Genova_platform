@@ -2,6 +2,7 @@ import { getProteinContext } from '@/api/proteinContext'
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { type ProteinAnalysis, type ProteinContext } from '@/types/proteinContext'
+import { createPagePoller } from '@/utils/pagePolling'
 
 export const useProteinContextStore = defineStore(
   'protein-context',
@@ -12,23 +13,47 @@ export const useProteinContextStore = defineStore(
     const analysis = ref<ProteinAnalysis | null>(null)
     const context = ref<ProteinContext | null>(null)
     const returnPath = ref('/molgen')
-    let pollTimer: ReturnType<typeof setTimeout> | undefined
+    let poller: ReturnType<typeof createPagePoller> | undefined
+    let users = 0, revision = 0
+    let controller: AbortController | undefined
+    const pending = () => Boolean(context.value && Object.values(context.value.compatibility?.models || {}).some(row => row.status === 'pending'))
+
+    async function refresh() {
+      if (!poller?.visible() || !pending()) return
+      const id = contextId.value, current = ++revision
+      controller?.abort(); controller = new AbortController()
+      try {
+        const result = await getProteinContext(id, controller.signal)
+        if (current === revision && poller?.active() && contextId.value === id) setContext(result.data)
+      } catch {
+        if (current === revision && poller?.active()) poller.schedule(true)
+      }
+    }
+
+    function startPolling() {
+      if (!users++) {
+        poller = createPagePoller(refresh, pending, 2000)
+        poller.schedule()
+      }
+      return () => {
+        if (--users === 0) {
+          revision++; controller?.abort(); poller?.dispose(); poller = undefined
+        }
+      }
+    }
 
     function setContext(value: ProteinContext) {
-      clearTimeout(pollTimer)
+      revision++; controller?.abort(); poller?.clear()
       if (value.version !== 4 || value.status === 'archived') { clear(); return }
       context.value = value
       contextId.value = value.id
       proteinDatasetId.value = value.artifacts.effective_receptor.dataset_id
       proteinFileId.value = value.artifacts.effective_receptor.file_id
-      if (Object.values(value.compatibility?.models || {}).some(row => row.status === 'pending')) pollTimer = setTimeout(async () => {
-        try { const result = await getProteinContext(value.id); if (contextId.value === value.id) setContext(result.data) }
-        catch { if (context.value?.id === value.id) pollTimer = setTimeout(() => { if (context.value?.id === value.id) setContext(context.value) }, 5000) }
-      }, 2000)
+      poller?.schedule()
     }
 
     function clear() {
-      clearTimeout(pollTimer)
+      revision++; controller?.abort(); poller?.clear()
       proteinDatasetId.value = ''
       proteinFileId.value = ''
       contextId.value = ''
@@ -44,6 +69,7 @@ export const useProteinContextStore = defineStore(
       context,
       returnPath,
       setContext,
+      startPolling,
       clear,
     }
   },

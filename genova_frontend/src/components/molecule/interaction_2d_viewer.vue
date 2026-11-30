@@ -1,6 +1,6 @@
 <template>
   <div class="flex h-full min-h-0 flex-col gap-2 bg-white p-3 text-slate-800">
-    <p v-if="status === 'pending' || status === 'queued' || status === 'running'" role="status" class="p-4 text-sm">{{ t('platform.binding2dComputing') }}</p>
+    <p v-if="status === 'pending' || status === 'queued' || status === 'running' || status === 'cancel_requested'" role="status" class="p-4 text-sm">{{ t('platform.binding2dComputing') }}</p>
     <div v-else-if="error || renderError || status === 'failed'" role="alert" class="p-4 text-sm text-red-700">
       <p>{{ error || renderError }}</p>
       <button class="mt-2 rounded border px-3 py-1" @click="$emit('retry')">{{ t('common.retry') }}</button>

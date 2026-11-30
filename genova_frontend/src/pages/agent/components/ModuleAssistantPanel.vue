@@ -40,6 +40,7 @@
   </div>
 </template>
 <script setup lang="ts">
+import { createPagePoller } from '@/utils/pagePolling'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import MarkdownIt from 'markdown-it'
@@ -61,7 +62,8 @@ const { applied } = useWorkspaceState('module-assistant', () => `${props.module}
 const pending = ref<Record<string, any> | null>(null)
 const running = computed(() => session.value?.turns.find(turn => ['queued', 'running'].includes(turn.status)))
 const working = computed(() => loading.value || sending.value || applying.value || Boolean(running.value))
-let revision = 0, timer: ReturnType<typeof setTimeout> | undefined, disposed = false
+let revision = 0, disposed = false
+const poller = createPagePoller(refresh, () => Boolean(running.value), 1500, () => Boolean(session.value))
 function failure(exc: any) { return displayErrorMessage(exc, L('请求失败', 'Request failed')) }
 function display(value: any) { return value == null ? '—' : typeof value === 'object' ? JSON.stringify(value) : String(value) }
 function suggestions(turn: AgentSessionTurn): ModuleSuggestion[] {
@@ -71,25 +73,26 @@ function suggestions(turn: AgentSessionTurn): ModuleSuggestion[] {
 function actionLabel(suggestion: ModuleSuggestion) { return suggestion.target === 'view' ? L('应用到当前结果', 'Apply to current results') : props.jobId ? L('填入新任务草稿', 'Fill a new task draft') : L('填入当前草稿', 'Fill current draft') }
 async function initialize() {
   const current = ++revision
-  clearTimeout(timer); loading.value = true; sending.value = false; applying.value = false; session.value = null; pending.value = null; error.value = ''; conflict.value = ''
+  poller.clear(); loading.value = true; sending.value = false; applying.value = false; session.value = null; pending.value = null; error.value = ''; conflict.value = ''
   try {
     const response = await openModuleSession(props.module, props.jobId)
-    if (current !== revision || disposed) return
+    if (!poller.active() || current !== revision || disposed) return
     session.value = response.data
     schedule()
   } catch (exc) { if (current === revision && !disposed) error.value = failure(exc) }
   finally { if (current === revision) loading.value = false }
 }
-function schedule() { clearTimeout(timer); if (running.value && !disposed) timer = setTimeout(refresh, 1500) }
+function schedule(failed = false) { poller.schedule(failed) }
 async function refresh() {
   const id = session.value?.id, current = revision
-  if (!id) return
+  if (!id || !poller.active()) return
+  let failed = false
   try {
     const response = await getAgentSession(id)
-    if (current !== revision || disposed) return
+    if (!poller.active() || current !== revision || disposed) return
     session.value = response.data
-  } catch (exc) { if (current === revision && !disposed) error.value = failure(exc) }
-  finally { if (current === revision) schedule() }
+  } catch (exc) { failed = true; if (current === revision && !disposed) error.value = failure(exc) }
+  finally { if (current === revision) schedule(failed) }
 }
 async function submit() {
   if (working.value || pending.value || !message.value.trim()) return
@@ -111,7 +114,7 @@ async function sendPending() {
   sending.value = true; error.value = ''
   try {
     await sendAgentSessionTurn(id, pending.value)
-    if (current !== revision || disposed) return
+    if (!poller.active() || current !== revision || disposed) return
     pending.value = null; message.value = ''
     await refresh()
   } catch (exc) { if (current === revision && !disposed) error.value = failure(exc) }
@@ -153,5 +156,5 @@ async function bindToJob(jobId: string) {
 }
 defineExpose({ bindToJob })
 watch(() => `${props.module}:${props.jobId || ''}`, initialize, { immediate: true })
-onBeforeUnmount(() => { disposed = true; revision++; clearTimeout(timer) })
+onBeforeUnmount(() => { disposed = true; revision++; poller.dispose() })
 </script>

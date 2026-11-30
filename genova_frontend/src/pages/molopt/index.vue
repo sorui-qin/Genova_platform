@@ -261,6 +261,7 @@ const { pendingSubmission, confirmedJob, sendJob } = useJobSubmission(route.quer
 const { panelOpen, epsoAdvancedOpen } = useWorkspaceState('molopt-workspace', () => String(route.query.restore_job_id || route.query.edit_session_id || 'draft'), { panelOpen: true, epsoAdvancedOpen: false })
 const router = useRouter()
 const store = useProteinContextStore()
+const stopContextPolling = store.startPolling()
 store.clear()
 const viewer = ref<InstanceType<typeof protein3d_molstar> | null>(null)
 const ligandDatasetId = ref('')
@@ -659,7 +660,7 @@ onMounted(async () => {
     await loadContext(editSession.value.state.assets.protein_context_id)
   } catch (exception: any) { error.value = displayErrorMessage(exception, translate('platform.editorMessages.loadFailed')); restoreFailed.value = true }
 })
-onBeforeUnmount(() => { active = false })
+onBeforeUnmount(() => { active = false; stopContextPolling() })
 </script>
 
 <style scoped>

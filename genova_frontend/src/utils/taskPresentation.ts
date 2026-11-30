@@ -1,6 +1,6 @@
 import { translate } from '@/i18n'
 import type { BackendJobOut, BackendJobListOut } from '@/api/genovaBackend'
-export const activeJobStatuses = ['pending', 'queued', 'running', 'blocked']
+export const activeJobStatuses = ['pending', 'queued', 'running', 'blocked', 'cancel_requested']
 export const resultRoutes: Record<string, string> = { molecule_generation: '/molgen/results', property_optimization: '/molopt/results', molecule_postprocessing: '/postprocessing/results' }
 export const toolRoutes: Record<string, string> = { protein_preparation: '/protein-preparation', molecule_generation: '/molgen', property_optimization: '/molopt', molecule_postprocessing: '/postprocessing' }
 export function jobTitle(job: BackendJobListOut) { return job.params.job_name || job.params.name || `${jobTypeLabel(job.job_type)} · ${job.id.slice(0, 8)}` }
@@ -11,7 +11,7 @@ export function jobTypeLabel(type: string) {
 export function statusTone(status: string) {
   if (['succeeded', 'ready', 'results_ready', 'completed', 'approved', 'authorized'].includes(status)) return 'status-success'
   if (['failed', 'invalid', 'interrupted'].includes(status)) return 'status-failed'
-  if (['running', 'executing', 'preparing'].includes(status)) return 'status-active'
+  if (['running', 'executing', 'preparing', 'cancel_requested'].includes(status)) return 'status-active'
   if (['pending', 'queued', 'blocked', 'partial_succeeded', 'draft', 'awaiting_upload', 'awaiting_selection', 'awaiting_site', 'awaiting_preparation_approval', 'awaiting_workflow_approval', 'awaiting_postprocessing_approval', 'ready_for_planning'].includes(status)) return 'status-pending'
   return ''
 }

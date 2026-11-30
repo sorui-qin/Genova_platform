@@ -321,6 +321,7 @@
 </template>
 
 <script setup lang="ts">
+import { createPagePoller } from '@/utils/pagePolling'
 import { generationQuantityWarning } from '@/utils/taskPresentation'
 import { computed, defineAsyncComponent, onBeforeUnmount, ref, watch } from 'vue'
 import request from '@/utils/request'
@@ -403,7 +404,7 @@ const trajectoryDialog = ref(false)
 const trajectoryRows = ref<Array<Record<string, string>>>([])
 const requestRevision = ref(0)
 let controller: AbortController | undefined
-let pollTimer: ReturnType<typeof setTimeout> | undefined
+const poller = createPagePoller(load, () => ['pending', 'queued', 'running', 'blocked', 'cancel_requested'].includes(jobStatus.value), 2000, () => Boolean(props.jobId))
 let searchTimer: ReturnType<typeof setTimeout> | undefined
 
 const statusText = computed(() => jobStatus.value ? statusLabel(jobStatus.value) : translate('platform.loading'))
@@ -617,26 +618,25 @@ const taskCode = computed(() => {
     || tasks.find(task => task.task_code === props.jobType)?.task_code
     || (props.jobType === 'property_optimization' ? 'property_optimization' : 'molecule_generation')
 })
-function schedulePolling() {
-  if (pollTimer) clearTimeout(pollTimer)
-  pollTimer = undefined
-  if (!['pending', 'queued', 'running', 'blocked'].includes(jobStatus.value)) return
-  pollTimer = setTimeout(() => { void load() }, 2000)
-}
+function schedulePolling() { poller.schedule(Boolean(errorMessage.value)) }
 function normalizeResult(item: BackendSmallMoleculeResult): ResultRow {
   return { id: item.id, result_id: item.id, source_index: item.extra?.source_index, smiles: item.smiles || item.smiles_canonical, smiles_canonical: item.smiles_canonical, edit_preview: item.extra?.edit_preview, extra: item.extra || {} }
 }
-async function loadPostprocessing() {
+async function loadPostprocessing(revision: number) {
   if (!props.jobId) return
-  const response = await getBackendJob(props.jobId, { summary: true })
+  const response = await getBackendJob(props.jobId, { summary: true, signal: controller?.signal })
+  if (!poller.active() || revision !== requestRevision.value) return
   metadata.value = response.data
   jobStatus.value = response.data.status
   const sourceId = props.sourceJobId || response.data.params?.postprocessing?.source_job_id || ''
   resolvedSourceJobId.value = sourceId
-  if (sourceId) sourceJob.value = (await getBackendJob(sourceId, { summary: true })).data
+  if (sourceId) {
+    const source = await getBackendJob(sourceId, { summary: true, signal: controller?.signal })
+    if (poller.active() && revision === requestRevision.value) sourceJob.value = source.data
+  }
 }
 async function load() {
-  if (!props.jobId) return
+  if (!poller.active() || !props.jobId) return
   const revision = ++requestRevision.value
   controller?.abort()
   controller = new AbortController()
@@ -644,14 +644,14 @@ async function load() {
   errorMessage.value = ''
   try {
     if (isPostprocessing.value) {
-      await loadPostprocessing()
+      await loadPostprocessing(revision)
       return
     }
     const [jobResponse, resultResponse] = await Promise.all([
       getBackendJob(props.jobId, { summary: true, signal: controller.signal }),
       listBackendJobResults(props.jobId, { limit: pageSize.value, offset: (currentPage.value - 1) * pageSize.value, search: searchQuery.value.trim(), sort_by: 'smiles', descending: false, signal: controller.signal }),
     ])
-    if (revision !== requestRevision.value) return
+    if (!poller.active() || revision !== requestRevision.value) return
     metadata.value = jobResponse.data
     jobStatus.value = jobResponse.data.status
     const task = (jobResponse.data.tasks || []).find(item => item.task_code === 'surfgen_inference') || (jobResponse.data.tasks || []).find(item => item.task_code === props.jobType)
@@ -692,7 +692,7 @@ watch(searchQuery, () => {
 onBeforeUnmount(() => {
   requestRevision.value++
   controller?.abort()
-  clearTimeout(pollTimer)
+  poller.dispose()
   clearTimeout(searchTimer)
 })
 </script>
