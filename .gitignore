@@ -51,6 +51,7 @@ ECloudGen_official/
 *.csv
 
 # Tests and offline evaluations are maintained on the test branch.
+/VERSE/tests/
 /VERSE/backend/tests/
 /VERSE/backend/agent/test_*.py
 /VERSE/backend/agent/knowledge/tests/
@@ -62,4 +63,5 @@ ECloudGen_official/
 /VERSE/backend/agent/knowledge/fixtures.py
 /VERSE/tarpass/benchmark.py
 /genova_frontend/scripts/check-*.mjs
+/genova_frontend/scripts/test-*.mjs
 /genova_frontend/scripts/agent-smoke-backend.mjs
