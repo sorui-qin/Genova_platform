@@ -26,6 +26,7 @@
     "predev:force": "node scripts/start-backend.mjs",
     "dev:force": "node node_modules/vite/bin/vite.js --force",
     "build": "node node_modules/vite/bin/vite.js build --mode production",
+    "build:monitor": "node node_modules/vite/bin/vite.js build --config vite.monitor.config.ts",
     "build:dev": "node node_modules/vite/bin/vite.js build --mode development",
     "preview": "node node_modules/vite/bin/vite.js preview",
     "lint": "eslint .",

@@ -2,6 +2,7 @@ from uuid import UUID
 
 from fastapi import Depends, Header, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from backend.db import get_db
@@ -46,12 +47,18 @@ def get_current_user(
             user_id = UUID(str(payload.get("sub", "")))
             user = db.get(User, user_id)
             if access_matches_user(payload, user):
+                from backend.monitoring import record_activity
+                record_activity(user.id)
                 return user
+        except SQLAlchemyError as exc:
+            raise HTTPException(status_code=503, detail="Database unavailable") from exc
         except Exception:
             pass
 
     guest_user = _resolve_guest_user(db, x_guest_code)
     if guest_user is not None:
+        from backend.monitoring import record_activity
+        record_activity(guest_user.id)
         return guest_user
 
     raise unauthorized

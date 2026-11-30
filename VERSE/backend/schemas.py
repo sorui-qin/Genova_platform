@@ -80,14 +80,15 @@ class AdminMonitorStatsOut(BaseModel):
 
 class AdminMonitorJobOut(BaseModel):
     id: UUID
+    workflow_id: UUID | None = None
     owner_user_id: UUID
-    owner_email: EmailStr
+    owner_email: str
     owner_username: str
     job_type: str
     status: str
     priority: int
-    params: dict[str, Any]
-    summary: dict[str, Any]
+    job_name: str | None = None
+    task_counts: dict[str, int] = Field(default_factory=dict)
     is_deleted: bool
     deleted_at: datetime | None = None
     created_at: datetime

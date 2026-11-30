@@ -50,12 +50,13 @@
   </div>
 </template>
 <script setup lang="ts">
+import { createPagePoller } from '@/utils/pagePolling'
 import { computed, ref, provide, onMounted, watch, nextTick } from 'vue'
 import { useEventListener, useMediaQuery, useStorage } from '@vueuse/core'
 import { FocusScope } from 'radix-vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { Bot, PanelLeftClose, PanelLeftOpen, X, Database, FlaskConical, LayoutDashboard, ListChecks, Sparkles, SlidersHorizontal, Funnel, Shield, BookOpen, Wrench, ChevronDown, ChevronRight } from 'lucide-vue-next'
+import { Bot, PanelLeftClose, PanelLeftOpen, X, Database, FlaskConical, LayoutDashboard, ListChecks, Sparkles, SlidersHorizontal, Funnel, BookOpen, Wrench, ChevronDown, ChevronRight } from 'lucide-vue-next'
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import LanguageSwitcher from '@/components/common/LanguageSwitcher.vue'
@@ -68,14 +69,12 @@ import { statusLabel } from '@/i18n'
 import AlphaHelixIcon from './AlphaHelixIcon.vue'
 import TaskNotify from './task_notify.vue'
 import websocket from '@/utils/websocket'
-import { getCurrentUserApi } from '@/api/user'
 import { getBackendJob, type BackendJobOut } from '@/api/genovaBackend'
 
 const props = defineProps<{ task?: WorkspaceTask | null }>()
 const genovaIcon = `${import.meta.env.BASE_URL}genova-icon.svg`
 const { t } = useI18n()
 const route = useRoute(), router = useRouter()
-const isAdmin = ref(false)
 const headerTarget = ref<HTMLElement | null>(null), hasPageHeader = ref(false)
 provide(workspaceHeaderKey, { target: headerTarget, active: hasPageHeader })
 const childTask = ref<WorkspaceTask | null>(null), routeJob = ref<BackendJobOut | null>(null)
@@ -87,15 +86,15 @@ watch(() => String(route.query.job_id || route.query.restore_job_id || ''), asyn
   let stale = false
   routeJob.value = null
   if (!id) return
-  let timer: ReturnType<typeof setTimeout> | undefined
-  cleanup(() => { stale = true; clearTimeout(timer) })
+  const poller = createPagePoller(refresh, () => Boolean(routeJob.value && ['pending', 'queued', 'running', 'blocked', 'cancel_requested'].includes(routeJob.value.status)), 5000, () => !stale)
+  cleanup(() => { stale = true; poller.dispose() })
   async function refresh() {
     try {
       const job = (await getBackendJob(id, { summary: true })).data
-      if (stale) return
+      if (stale || !poller.active()) return
       routeJob.value = job
-      if (['pending', 'queued', 'running', 'blocked'].includes(job.status)) timer = setTimeout(refresh, 5000)
-    } catch { /* The page owns job-load errors. */ }
+      poller.schedule()
+    } catch { if (!stale) poller.schedule(true) /* The page owns job-load errors. */ }
   }
   await refresh()
 }, { immediate: true })
@@ -126,7 +125,6 @@ const primaryNav = computed(() => [
 const settingsNav = computed(() => [
   { title: t('platform.helpCenter'), to: '/help', icon: BookOpen },
   { title: t('platform.settings'), to: '/settings', icon: SlidersHorizontal },
-  ...(isAdmin.value ? [{ title: t('platform.adminMonitor'), to: '/admin-monitor', icon: Shield }] : []),
 ])
 const resultPage = computed(() => route.path !== '/results' && route.path.endsWith('/results'))
 const isActive = (item: { to: string }) => item.to === '/results' ? route.path === '/results' || resultPage.value : route.path === item.to || route.path.startsWith(item.to + '/')
@@ -134,10 +132,7 @@ const toolActive = computed(() => !resultPage.value && Object.values(toolRoutes)
 const toolsOpen = ref(true)
 watch(() => route.path, () => { if (toolActive.value) toolsOpen.value = true })
 const currentTitle = computed(() => (resultPage.value ? moduleNav.value : [...primaryNav.value.filter(item => item.key !== 'tools'), ...moduleNav.value, ...settingsNav.value]).find(isActive)?.title || t('platform.home'))
-onMounted(async () => {
-  websocket.setWs()
-  try { isAdmin.value = Boolean((await getCurrentUserApi()).data?.is_admin) } catch (error) { console.error('Failed to load user data:', error) }
-})
+onMounted(() => websocket.setWs())
 </script>
 <style scoped>
 .app-sidebar { display: flex; flex-direction: column; overflow-y: auto; border-right: 1px solid var(--border-default); background: var(--surface); }

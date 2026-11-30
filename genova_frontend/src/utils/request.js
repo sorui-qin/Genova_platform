@@ -1,5 +1,4 @@
 import axios from 'axios'
-import router from '../router'
 import { APP_BASE_PATH } from './appBase'
 // import { useRouter } from 'vue-router'
 import { useToast } from '@/components/ui/toast'
@@ -182,13 +181,7 @@ instance.interceptors.response.use(
           title: translate('platform.requestErrors.title'),
           description: translate(hasGuestCode ? 'platform.requestErrors.guestInvalid' : 'platform.requestErrors.signInAgain'),
         })
-        if (router.currentRoute.value.path.startsWith('/admin-monitor')) {
-          router.push('/login').finally(() => {
-            isHandling401 = false
-          })
-        } else {
-          isHandling401 = false
-        }
+        isHandling401 = false
       }
     } else if ([502, 404, 500].includes(status) && !(status === 404 && originalRequest.method === 'delete')) {
       // Deleting something already gone is not an error for the user; DELETE callers report other failures themselves.

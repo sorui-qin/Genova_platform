@@ -1,4 +1,5 @@
 import asyncio
+import logging
 import time
 from uuid import UUID
 
@@ -24,6 +25,36 @@ from backend.utils import utcnow
 
 
 app = FastAPI(title=settings.app_name)
+
+from backend.monitoring import RequestMetrics, ENABLED as MONITORING_ENABLED, flush_loop
+app.add_middleware(RequestMetrics)
+
+@app.on_event("startup")
+async def start_monitoring():
+    if MONITORING_ENABLED:
+        app.state.monitoring_task = asyncio.create_task(flush_loop())
+
+@app.on_event("shutdown")
+async def stop_monitoring():
+    task = getattr(app.state, "monitoring_task", None)
+    if task:
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+
+
+class HealthAccessFilter(logging.Filter):
+    def filter(self, record):
+        args = record.args
+        return not (isinstance(args, tuple) and len(args) == 5 and
+                    (args[1], str(args[2]).split('?', 1)[0], args[4]) in {
+                        ('GET', '/healthz', 200),
+                        ('GET', '/api/v1/telemetry/enabled', 200),
+                        ('POST', '/api/v1/telemetry/page-view', 204),
+                        ('GET', '/internal/genova-monitor/tasks', 200),
+                    })
+
+
+logging.getLogger('uvicorn.access').addFilter(HealthAccessFilter())
 
 
 from backend.services.jobs import DomainValidationError
@@ -220,7 +251,8 @@ def data_retention_policy(db=Depends(get_db), user=Depends(get_current_user)):
 
 async def _wait_for_disconnect(websocket: WebSocket) -> None:
     while True:
-        await websocket.receive()
+        if (await websocket.receive())['type'] == 'websocket.disconnect':
+            return
 
 
 BEARER_WS_PROTOCOL = "genova.bearer"
@@ -331,6 +363,7 @@ async def subscribe_ws(websocket: WebSocket) -> None:
         pass
     finally:
         disconnect_task.cancel()
+        await asyncio.gather(disconnect_task, return_exceptions=True)
         try:
             await pubsub.unsubscribe(channel)
         except Exception:
@@ -340,7 +373,8 @@ async def subscribe_ws(websocket: WebSocket) -> None:
 
 
 app.include_router(auth.router, prefix=settings.api_prefix)
-app.include_router(admin.router, prefix=settings.api_prefix)
+app.include_router(admin.router)
+app.include_router(admin.telemetry_router, prefix=settings.api_prefix)
 app.include_router(datasets.router, prefix=settings.api_prefix)
 app.include_router(protein_contexts.router, prefix=settings.api_prefix)
 app.include_router(prepared_receptors.router, prefix=settings.api_prefix)

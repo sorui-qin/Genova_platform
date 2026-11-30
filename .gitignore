@@ -30,6 +30,7 @@ VERSE/**/*.tar.gz
 SurfGen/
 
 genova_frontend/dist.tar.gz
+genova_frontend/dist-monitor/
 genova_frontend/stats.html
 genova_frontend/.env*
 genova_frontend/public/static/file/standalone/

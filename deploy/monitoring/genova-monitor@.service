@@ -1,0 +1,22 @@
+[Unit]
+Description=Genova local monitoring (%i)
+After=docker.service
+Wants=docker.service
+
+[Service]
+Type=simple
+EnvironmentFile=/etc/genova-monitor/%i.env
+Environment=DOCKER_HOST=unix:///var/run/docker.sock
+ExecStart=/usr/bin/python3 /usr/local/lib/genova-monitor/monitor.py --root /var/lib/genova-monitor/%i --project %i --web-url ${WEB_URL} --web-group genova-monitor-web
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=120
+UMask=0077
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=true
+ReadWritePaths=/var/lib/genova-monitor/%i
+
+[Install]
+WantedBy=multi-user.target

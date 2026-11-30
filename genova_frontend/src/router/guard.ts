@@ -1,11 +1,11 @@
 import type { Router } from 'vue-router'
-import { ref } from 'vue'
 import NProgress from 'nprogress'
 // @ts-ignore
 import 'nprogress/nprogress.css'
 import { useAuth } from '@/composables/useAuth'
 import { useToast } from '@/components/ui/toast'
 import { translate } from '@/i18n'
+import { recordPageView } from '@/utils/monitorTelemetry'
 import { AUTH_EPOCH_KEY, AUTH_SIGNIN_EPOCH_PREFIX, readStoredUserInfo, safeAuthRedirect } from '@/utils/guestSession'
 
 // 配置 NProgress
@@ -50,8 +50,6 @@ function setupAuthGuard(router: Router) {
   router.beforeEach(async (to) => {
     NProgress.start()
 
-    const if_authed = ref(false)
-    const protectedPrefixes = ['/admin-monitor']
     const rawGuestCode = Array.isArray(to.query.gc) ? to.query.gc[0] : to.query.gc
 
     document.body.scrollTop = 0
@@ -77,21 +75,17 @@ function setupAuthGuard(router: Router) {
       })
     }
 
-    if_authed.value = checkAuth()
-
-    if (!if_authed.value && protectedPrefixes.some(prefix => to.path.startsWith(prefix))) {
-      return {
-        path: '/login',
-        query: { redirect: safeAuthRedirect(to.fullPath) },
-      }
-    }
+    checkAuth()
 
     return true
   })
 
-  router.afterEach(() => {
+  router.afterEach((to, from, failure) => {
     // 完成进度条
     NProgress.done()
+    if (!failure && (to.path !== from.path || from.matched.length === 0)) {
+      recordPageView(to.matched[to.matched.length - 1]?.path || 'other')
+    }
   })
 
   router.onError(() => {
