@@ -22,11 +22,16 @@ class User(Base):
     is_active: Mapped[bool] = mapped_column(nullable=False, default=True)
     is_admin: Mapped[bool] = mapped_column(nullable=False, default=False)
     is_guest: Mapped[bool] = mapped_column(nullable=False, default=False)
+    recovery_code_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
     guest_code_hash: Mapped[str | None] = mapped_column(String(128), nullable=True)
     guest_code_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     guest_code_last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utcnow, onupdate=utcnow)
+
+    @property
+    def has_recovery_code(self) -> bool:
+        return not self.is_guest and self.recovery_code_hash is not None
 
 
 class AgentProxySettings(Base):

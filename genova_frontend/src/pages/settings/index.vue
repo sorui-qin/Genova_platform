@@ -67,6 +67,19 @@
                 </div>
               </div>
 
+              <div v-if="!isGuest">
+                <Label class="mb-2 block text-sm font-medium text-gray-700">{{ t('auth.recoveryCode') }}</Label>
+                <div class="flex flex-wrap items-center gap-3">
+                  <div class="flex-1 rounded-md border bg-gray-50 px-3 py-2 text-sm text-gray-900">
+                    {{ t(hasRecoveryCode ? 'settings.recovery_code_set' : 'settings.recovery_code_unset') }}
+                  </div>
+                  <Button variant="outline" size="sm" @click="setRecoveryDialogOpen(true)">
+                    {{ t(hasRecoveryCode ? 'settings.recovery_code_replace' : 'settings.recovery_code_generate') }}
+                  </Button>
+                </div>
+                <p class="mt-2 text-sm text-muted-foreground">{{ t('settings.recovery_code_description') }}</p>
+              </div>
+
             </div>
           </div>
 
@@ -137,6 +150,32 @@
       </DialogContent>
     </Dialog>
 
+    <Dialog v-if="!isGuest" :open="recoveryDialogOpen" @update:open="setRecoveryDialogOpen">
+      <DialogContent class="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>{{ t('auth.recoveryCode') }}</DialogTitle>
+          <DialogDescription>{{ t(recoveryCode ? 'settings.recovery_code_description' : 'settings.recovery_code_confirm') }}</DialogDescription>
+        </DialogHeader>
+        <div v-if="recoveryCode" class="space-y-4">
+          <RecoveryCodeDisplay :code="recoveryCode" :email="recoveryEmail" />
+          <Button class="w-full" @click="setRecoveryDialogOpen(false)">{{ t('auth.recoveryCodeDone') }}</Button>
+        </div>
+        <form v-else class="space-y-4" @submit.prevent="handleRecoveryCode">
+          <div class="space-y-2">
+            <Label for="recovery-current-password">{{ t('settings.current_password') }}</Label>
+            <Input id="recovery-current-password" v-model="recoveryPassword" type="password" autocomplete="current-password" maxlength="128" required :disabled="recoverySaving" />
+          </div>
+          <p v-if="recoveryError" role="alert" class="text-sm text-red-700">{{ recoveryError }}</p>
+          <DialogFooter>
+            <Button type="button" variant="outline" :disabled="recoverySaving" @click="setRecoveryDialogOpen(false)">{{ t('result.取消') }}</Button>
+            <Button type="submit" :disabled="recoverySaving">
+              {{ recoverySaving ? t('settings.password_saving') : t(hasRecoveryCode ? 'settings.recovery_code_replace' : 'settings.recovery_code_generate') }}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+
   </app_frame>
 </template>
 
@@ -158,6 +197,7 @@ import { Card } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import RecoveryCodeDisplay from '@/components/auth/RecoveryCodeDisplay.vue'
 import {
   Dialog,
   DialogContent,
@@ -167,9 +207,10 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 
-import { getCurrentUserApi, changePasswordApi } from '@/api/user.ts'
+import { getCurrentUserApi, changePasswordApi, replaceRecoveryCodeApi } from '@/api/user.ts'
 import { isCancel } from 'axios'
-import { isGuestUser } from '@/utils/guestSession'
+import { isGuestUser, readStoredUserInfo, persistUserInfo } from '@/utils/guestSession'
+import { displayErrorMessage } from '@/utils/requestError'
 import { toast } from '@/components/ui/toast/use-toast'
 
 const { t } = useI18n()
@@ -208,8 +249,25 @@ const state = reactive<UserState>({
 })
 
 const isGuest = ref(isGuestUser())
+const hasRecoveryCode = ref(readStoredUserInfo()?.has_recovery_code === true)
+const recoveryOwnerId = ref(readStoredUserInfo()?.id || '')
+const recoveryDialogOpen = ref(false)
+const recoverySaving = ref(false)
+const recoveryPassword = ref('')
+const recoveryCode = ref('')
+const recoveryEmail = ref('')
+const recoveryError = ref('')
+
 const refreshGuestStatus = () => {
-  isGuest.value = isGuestUser()
+  const user = readStoredUserInfo()
+  isGuest.value = user?.is_guest === true
+  hasRecoveryCode.value = user?.has_recovery_code === true
+  const owner = user?.id || ''
+  if (owner !== recoveryOwnerId.value) {
+    recoveryOwnerId.value = owner
+    recoveryDialogOpen.value = false
+    recoveryPassword.value = recoveryCode.value = recoveryEmail.value = recoveryError.value = ''
+  }
   if (isGuest.value) dialogOptions1.value.visible = false
 }
 const authEvents = ['storage', 'genova:auth-updated', 'genova:auth-cleared']
@@ -282,11 +340,47 @@ const handlePasswordChange = async () => {
   }
 }
 
+function setRecoveryDialogOpen(open: boolean) {
+  if (recoverySaving.value || isGuestUser()) return
+  recoveryDialogOpen.value = open
+  recoveryPassword.value = recoveryCode.value = recoveryEmail.value = recoveryError.value = ''
+}
+
+async function handleRecoveryCode() {
+  if (recoverySaving.value || isGuestUser()) return
+  recoveryError.value = ''
+  if (!recoveryPassword.value) {
+    recoveryError.value = t('validation.passwordRequired')
+    return
+  }
+  recoverySaving.value = true
+  try {
+    const { data } = await replaceRecoveryCodeApi(recoveryPassword.value)
+    const { recovery_code, ...user } = data
+    recoveryPassword.value = ''
+    recoveryCode.value = recovery_code
+    recoveryEmail.value = user.email
+    persistUserInfo(user)
+  } catch (error: any) {
+    if (isCancel(error)) {
+      recoveryDialogOpen.value = false
+      recoveryPassword.value = recoveryCode.value = recoveryEmail.value = ''
+      return
+    }
+    recoveryError.value = error.response?.data?.detail === 'RECOVERY_INVALID_INPUT'
+      ? t('auth.invalidInput')
+      : displayErrorMessage(error, t('settings.recovery_code_failed'))
+  } finally {
+    recoverySaving.value = false
+  }
+}
+
 const get_role = () => {
   getCurrentUserApi()
     .then((res: any) => {
       if (res.data) {
         isGuest.value = isGuestUser()
+        hasRecoveryCode.value = res.data.has_recovery_code === true
         state.email.value = res.data.email || ''
         state.name.value = res.data.username || ''
         state.team_name.value = ''

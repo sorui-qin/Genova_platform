@@ -51,13 +51,8 @@ class Settings:
         self.refresh_token_expire_days = int(os.getenv("REFRESH_TOKEN_EXPIRE_DAYS", "14"))
         self.guest_code_expire_days = int(os.getenv("GUEST_CODE_EXPIRE_DAYS", "7"))
 
-        # Password reset mail; links point at PUBLIC_BASE_URL, never at a request's Host header.
+        # Trusted platform address for administrator reset links and ChatGPT authorization.
         self.public_base_url = os.getenv("PUBLIC_BASE_URL", "").strip().rstrip("/")
-        self.smtp_host = os.getenv("SMTP_HOST", "").strip()
-        self.smtp_port = int(os.getenv("SMTP_PORT", "465"))
-        self.smtp_username = os.getenv("SMTP_USERNAME", "")
-        self.smtp_password = os.getenv("SMTP_PASSWORD", "")
-        self.smtp_from = os.getenv("SMTP_FROM", "").strip() or self.smtp_username
 
         self.data_root = Path(os.getenv("DATA_ROOT", "/app/data")).resolve()
         # Non-structure upload size per file, and each user's total uploaded dataset storage.

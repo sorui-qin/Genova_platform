@@ -2,8 +2,7 @@
   <div class="flex flex-col min-h-screen p-4">
     <div class="flex-1 flex items-center justify-center py-8">
       <main class="flex flex-col gap-3">
-        <!-- Success state - email sent confirmation -->
-        <div v-if="isEmailSent" class="flex items-center justify-start gap-3 mb-4">
+        <div v-if="recoveryCode" class="flex items-center justify-start gap-3 mb-4">
           <div class="flex items-center">
             <img :src="genovaIcon" :alt="t('brand.logoAlt') || 'Logo'" class="w-16 h-16 object-contain" />
           </div>
@@ -13,7 +12,7 @@
           </div>
         </div>
 
-        <Card v-if="isEmailSent" class="w-full max-w-md">
+        <Card v-if="recoveryCode" class="w-full max-w-md">
           <CardHeader class="text-center pb-4">
             <div class="mx-auto mb-3 w-12 h-12 bg-green-100 rounded-full flex items-center justify-center">
               <CheckCircle class="w-6 h-6 text-green-600" />
@@ -21,23 +20,15 @@
             <CardTitle class="text-xl">
               {{ t('auth.registrationSuccess') }}
             </CardTitle>
-            <CardDescription class="text-sm">
-              <div class="space-y-1">
-                <p>{{ t('auth.thankYouForRegistering') || 'Thank you for registering!' }}</p>
-                <p>
-                  {{ t('auth.pleaseCheck') || 'Please check' }}
-                  <span class="font-medium text-primary">{{ formData.email }}</span>
-                  {{ t('auth.toActivateAccount') || 'to activate your account' }}
-                </p>
-              </div>
-            </CardDescription>
+            <CardDescription class="break-all">{{ formData.email }}</CardDescription>
           </CardHeader>
-          <CardContent class="pt-0">
+          <CardContent class="space-y-4 pt-0">
+            <RecoveryCodeDisplay :code="recoveryCode" :email="formData.email" />
             <Button 
               class="w-full" 
-              @click="$router.push('/')"
+              @click="router.push('/login')"
             >
-              {{ t('auth.backToHome') || 'Back to Home' }}
+              {{ t('auth.recoveryCodeContinueLogin') }}
             </Button>
           </CardContent>
         </Card>
@@ -202,6 +193,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import RecoveryCodeDisplay from '@/components/auth/RecoveryCodeDisplay.vue'
 
 // Icons
 import { Loader2, CheckCircle } from 'lucide-vue-next'
@@ -223,7 +215,7 @@ const route = useRoute()
 const { toast } = useToast()
 
 // Reactive data
-const isEmailSent = ref(false)
+const recoveryCode = ref('')
 const isSubmitting = ref(false)
 
 // Form data
@@ -320,17 +312,12 @@ const onSubmit = async () => {
       username: formData.name.trim(),
       password: formData.password,
     }
-    await signupApi(params)
-
-    toast({
-      title: t('common.success') || '成功',
-      description: t('auth.registrationSuccessLogin') || '注册成功，请登录。',
-      duration: 5000
-    })
-    router.push('/login')
+    const { data } = await signupApi(params)
+    formData.email = data.email
+    formData.password = formData.confirmPassword = ''
+    recoveryCode.value = data.recovery_code
 
   } catch (error: any) {
-    console.error('Signup failed:', error)
     handleApiError(error)
   } finally {
     isSubmitting.value = false

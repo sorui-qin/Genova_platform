@@ -2,7 +2,7 @@ import logging
 import secrets
 from datetime import timedelta
 
-from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, Query, Request, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response, status
 from sqlalchemy import or_, select, update
 from sqlalchemy.orm import Session
 
@@ -11,7 +11,6 @@ from backend.config import settings
 from backend.db import get_db
 from backend.deps import get_current_user
 from backend.models import AuthRefreshToken, User
-from backend.password_reset import mail_enabled, reset_link, send_reset_mail
 from backend.realtime import get_sync_redis_client
 from backend.security import (
     create_access_token,
@@ -34,9 +33,9 @@ def _client_ip(request: Request) -> str:
     return request.client.host if request.client else "unknown"
 
 
-def _rate_count(key: str, window: int | None = None) -> int:
+def _rate_count(key: str, window: int | None = None, *, required: bool = False) -> int:
     """Read a fixed-window counter, or count this request when window is given."""
-    # ponytail: fixed window that fails open, so sign-in keeps working while Redis is down.
+    # Ordinary sign-in stays available during a Redis outage; recovery requires rate limiting.
     try:
         client = get_sync_redis_client()
         if window is None:
@@ -44,6 +43,9 @@ def _rate_count(key: str, window: int | None = None) -> int:
         with client.pipeline() as pipe:
             return pipe.incr(key).expire(key, window, nx=True).execute()[0]
     except Exception:
+        if required:
+            logger.warning("Account recovery rate limit unavailable", exc_info=True)
+            raise HTTPException(status_code=503, detail="Password recovery is temporarily unavailable")
         logger.warning("Rate limit check skipped", exc_info=True)
         return 0
 
@@ -78,6 +80,13 @@ def _generate_guest_code() -> str:
     return secrets.token_urlsafe(24)
 
 
+def _replace_recovery_code(user: User, response: Response) -> str:
+    code = secrets.token_urlsafe(24)
+    user.recovery_code_hash = hash_token(code)
+    response.headers["Cache-Control"] = "no-store"
+    return code
+
+
 def _issue_token_pair(
     db: Session,
     user: User,
@@ -105,8 +114,8 @@ def _issue_token_pair(
     )
 
 
-@router.post("/register", response_model=schemas.UserOut)
-def register(payload: schemas.RegisterRequest, request: Request, db: Session = Depends(get_db)):
+@router.post("/register", response_model=schemas.UserWithRecoveryCode)
+def register(payload: schemas.RegisterRequest, request: Request, response: Response, db: Session = Depends(get_db)):
     # bcrypt ignores bytes after 72, so longer passwords would match on their prefix.
     if len(payload.password.encode("utf-8")) > 72:
         raise HTTPException(status_code=400, detail="PASSWORD_TOO_LONG")
@@ -126,10 +135,11 @@ def register(payload: schemas.RegisterRequest, request: Request, db: Session = D
         is_active=True,
         is_admin=False,
     )
+    recovery_code = _replace_recovery_code(user, response)
     db.add(user)
     db.commit()
     db.refresh(user)
-    return user
+    return schemas.UserWithRecoveryCode(**schemas.UserOut.model_validate(user).model_dump(), recovery_code=recovery_code)
 
 
 @router.post("/guest", response_model=schemas.GuestSessionOut)
@@ -180,7 +190,8 @@ def login(
     failures = f"genova:rate:login:{_client_ip(request)}:{email}"
     if _rate_count(failures) >= 10:
         raise _too_many("Too many failed sign-in attempts; try again in 15 minutes")
-    user = db.scalar(select(User).where(User.email == email))
+    # Serialize token issuance with password changes and account recovery.
+    user = db.scalar(select(User).where(User.email == email).with_for_update())
     if user is None or not verify_password(payload.password, user.password_hash):
         _rate_count(failures, 900)
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid email or password")
@@ -258,19 +269,68 @@ def _reset_account(db: Session, token: str, *, lock: bool = False) -> User:
     return user
 
 
-@router.post("/forgot_password")
-def forgot_password(payload: schemas.ForgotPasswordRequest, request: Request, background: BackgroundTasks,
-                    db: Session = Depends(get_db)):
-    if not mail_enabled():
-        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="PASSWORD_RESET_EMAIL_DISABLED")
-    if _rate_count(f"genova:rate:forgot:{_client_ip(request)}", 3600) > 20:
-        raise _too_many("Too many reset requests from this address; try again later")
-    user = db.scalar(select(User).where(User.email == payload.email.strip().lower()))
-    # The reply never says whether the account exists; mail goes out after the response.
-    if (user is not None and user.is_active and not user.is_guest
-            and _rate_count(f"genova:password-reset:{user.id}", 60) <= 1):
-        background.add_task(send_reset_mail, user.email, reset_link(user))
-    return {"ok": True}
+@router.post("/recovery_code", response_model=schemas.UserWithRecoveryCode)
+def replace_recovery_code(
+    payload: schemas.ReplaceRecoveryCodeRequest, request: Request, response: Response,
+    db: Session = Depends(get_db), current_user: User = Depends(get_current_user),
+):
+    if current_user.is_guest:
+        raise HTTPException(status_code=400, detail="RECOVERY_ACCOUNT_UNAVAILABLE")
+    if _rate_count(f"genova:rate:recovery-code:{_client_ip(request)}:{current_user.id}", 900, required=True) > 10:
+        raise _too_many("Too many recovery requests; try again later")
+    user = db.scalar(select(User).where(User.id == current_user.id).with_for_update().execution_options(populate_existing=True))
+    if user is None or user.is_guest or not user.is_active:
+        raise HTTPException(status_code=400, detail="RECOVERY_ACCOUNT_UNAVAILABLE")
+    password = payload.current_password.get_secret_value()
+    if len(password.encode("utf-8")) > 72 or not verify_password(password, user.password_hash):
+        raise HTTPException(status_code=400, detail="PASSWORD_CURRENT_INCORRECT")
+    recovery_code = _replace_recovery_code(user, response)
+    user.updated_at = utcnow()
+    db.commit()
+    return schemas.UserWithRecoveryCode(**schemas.UserOut.model_validate(user).model_dump(), recovery_code=recovery_code)
+
+
+def _new_password(payload: schemas.ResetPasswordRequest | schemas.RecoverPasswordRequest) -> str:
+    password = payload.password.get_secret_value()
+    if password != payload.confirm_password.get_secret_value():
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Passwords do not match")
+    if len(password) < 8 or len(password.encode("utf-8")) > 72:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Password must be 8-72 bytes")
+    return password
+
+
+def _finish_password_reset(db: Session, user: User, password: str, request: Request, response: Response):
+    # The account row is locked by the caller. Changing both hashes makes either
+    # recovery method single-use and invalidates every previous sign-in.
+    user.password_hash = hash_password(password)
+    recovery_code = _replace_recovery_code(user, response)
+    user.updated_at = utcnow()
+    db.execute(update(AuthRefreshToken).where(
+        AuthRefreshToken.user_id == user.id,
+        AuthRefreshToken.revoked_at.is_(None),
+    ).values(revoked_at=utcnow()))
+    db.commit()
+    _rate_reset(f"genova:rate:login:{_client_ip(request)}:{user.email}")
+    return schemas.RecoveryCodeOut(recovery_code=recovery_code)
+
+
+@router.post("/recover_password", response_model=schemas.RecoveryCodeOut)
+def recover_password(
+    payload: schemas.RecoverPasswordRequest, request: Request, response: Response,
+    db: Session = Depends(get_db),
+):
+    email = payload.email.strip().lower()
+    ip = _client_ip(request)
+    if (_rate_count(f"genova:rate:recover:{ip}", 3600, required=True) > 100
+            or _rate_count(f"genova:rate:recover:{ip}:{hash_token(email)}", 900, required=True) > 10):
+        raise _too_many("Too many recovery attempts; try again later")
+    password = _new_password(payload)
+    user = db.scalar(select(User).where(User.email == email).with_for_update())
+    expected = user.recovery_code_hash if user is not None and user.is_active and not user.is_guest else None
+    matches = secrets.compare_digest(expected or "0" * 64, hash_token(payload.recovery_code.get_secret_value().strip()))
+    if expected is None or not matches:
+        raise HTTPException(status_code=400, detail="RECOVERY_CODE_INVALID")
+    return _finish_password_reset(db, user, password, request, response)
 
 
 @router.get("/reset_password")
@@ -279,25 +339,12 @@ def validate_reset_link(token: str = Query(max_length=2048), db: Session = Depen
     return {"ok": True}
 
 
-@router.post("/reset_password")
-def reset_password(payload: schemas.ResetPasswordRequest, request: Request, db: Session = Depends(get_db)):
-    password = payload.password.get_secret_value()
-    if password != payload.confirm_password.get_secret_value():
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Passwords do not match")
-    if len(password) < 8 or len(password.encode("utf-8")) > 72:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Password must be 8-72 bytes")
+@router.post("/reset_password", response_model=schemas.RecoveryCodeOut)
+def reset_password(payload: schemas.ResetPasswordRequest, request: Request, response: Response, db: Session = Depends(get_db)):
+    password = _new_password(payload)
     # The row lock makes a link single-use: a second request sees the new hash and fails.
     user = _reset_account(db, payload.token, lock=True)
-    user.password_hash = hash_password(password)
-    user.updated_at = utcnow()
-    db.execute(update(AuthRefreshToken).where(
-        AuthRefreshToken.user_id == user.id,
-        AuthRefreshToken.revoked_at.is_(None),
-    ).values(revoked_at=utcnow()))
-    db.commit()
-    # Let the new password sign in right away from the address that reset it.
-    _rate_reset(f"genova:rate:login:{_client_ip(request)}:{user.email}")
-    return {"ok": True}
+    return _finish_password_reset(db, user, password, request, response)
 
 
 @router.post("/logout")
@@ -316,9 +363,10 @@ def logout(payload: schemas.LogoutRequest, db: Session = Depends(get_db), curren
     return {"ok": True}
 
 
-@router.post("/claim", response_model=schemas.UserOut)
+@router.post("/claim", response_model=schemas.UserWithRecoveryCode)
 def claim_guest_account(
     payload: schemas.ClaimGuestRequest,
+    response: Response,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
@@ -347,12 +395,13 @@ def claim_guest_account(
     current_user.guest_code_hash = None
     current_user.guest_code_expires_at = None
     current_user.guest_code_last_used_at = None
+    recovery_code = _replace_recovery_code(current_user, response)
     current_user.updated_at = utcnow()
     db.execute(update(AuthRefreshToken).where(AuthRefreshToken.user_id == current_user.id,
         AuthRefreshToken.revoked_at.is_(None)).values(revoked_at=utcnow()))
     db.commit()
     db.refresh(current_user)
-    return current_user
+    return schemas.UserWithRecoveryCode(**schemas.UserOut.model_validate(current_user).model_dump(), recovery_code=recovery_code)
 
 
 @router.get("/me", response_model=schemas.UserOut)

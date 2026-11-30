@@ -44,8 +44,19 @@ class GuestSessionOut(TokenPair):
     username: str
 
 
-class ForgotPasswordRequest(BaseModel):
+class ReplaceRecoveryCodeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    current_password: SecretStr = Field(min_length=1, max_length=128)
+
+
+class RecoverPasswordRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     email: EmailStr
+    recovery_code: SecretStr = Field(min_length=1, max_length=128)
+    password: SecretStr = Field(max_length=128)
+    confirm_password: SecretStr = Field(max_length=128)
 
 
 class ResetPasswordRequest(BaseModel):
@@ -69,7 +80,17 @@ class UserOut(BaseModel):
     is_active: bool
     is_admin: bool
     is_guest: bool
+    has_recovery_code: bool
     created_at: datetime
+
+
+class UserWithRecoveryCode(UserOut):
+    recovery_code: str
+
+
+class RecoveryCodeOut(BaseModel):
+    recovery_code: str
+    ok: bool = True
 
 
 class AdminMonitorStatsOut(BaseModel):

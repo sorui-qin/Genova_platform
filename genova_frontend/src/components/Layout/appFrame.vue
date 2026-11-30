@@ -45,6 +45,7 @@
       </header>
       <TaskSummary v-if="summary" :task="summary" />
       <DataRetentionNotice />
+      <AccountRecoveryNotice />
       <main class="min-h-0 flex-1 overflow-auto overscroll-contain"><slot /></main>
     </div>
   </div>
@@ -62,6 +63,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import LanguageSwitcher from '@/components/common/LanguageSwitcher.vue'
 import DataRetentionNotice from '@/components/common/DataRetentionNotice.vue'
 import AccountMenu from '@/components/auth/AccountMenu.vue'
+import AccountRecoveryNotice from '@/components/auth/AccountRecoveryNotice.vue'
 import TaskSummary from '@/components/workbench/TaskSummary.vue'
 import { workspaceHeaderKey, workspaceTaskKey, type WorkspaceTask } from '@/composables/useWorkspace'
 import { jobTitle, jobContextLabel, toolRoutes } from '@/utils/taskPresentation'

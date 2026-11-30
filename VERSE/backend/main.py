@@ -69,6 +69,8 @@ async def domain_error(request, exc):
 async def validation_error(request, exc):
     if request.url.path == settings.api_prefix + "/auth/password":
         return JSONResponse(status_code=422, content={"detail": "PASSWORD_INVALID_INPUT"})
+    if request.url.path in {settings.api_prefix + "/auth/recovery_code", settings.api_prefix + "/auth/recover_password", settings.api_prefix + "/auth/reset_password"}:
+        return JSONResponse(status_code=422, content={"detail": "RECOVERY_INVALID_INPUT"})
     if request.url.path == settings.api_prefix + "/agent/settings/proxy":
         return JSONResponse(status_code=422, content={"detail": {
             "error_code": "AGENT_PROXY_INVALID", "error_source": "configuration", "recovery_action": "reconfigure_agent",
@@ -182,6 +184,7 @@ async def startup_event() -> None:
             conn.execute(text((Path(__file__).parent / 'migrations/20261104_task_plans.sql').read_text()))
     if inspect(engine).has_table("users"):
         with engine.begin() as conn:
+            conn.execute(text((Path(__file__).parent / "migrations/20261130_account_recovery.sql").read_text()))
             conn.execute(text((Path(__file__).parent / "migrations/20261125_job_submissions.sql").read_text()))
             conn.execute(text((Path(__file__).parent / "migrations/20261125_dataset_upload_attempts.sql").read_text()))
             for statement in (Path(__file__).parent / 'migrations/20261125_agent_work_preferences.sql').read_text().split(';'):

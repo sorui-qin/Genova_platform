@@ -11,8 +11,15 @@
           </div>
         </div>
         
-        <!-- Authenticated state - password reset form -->
-        <Card v-if="ifAuthed" class="w-full max-w-sm w-[400px]">
+        <Card v-if="newRecoveryCode" class="w-full max-w-md w-[400px]">
+          <CardHeader><CardTitle>{{ succInfo }}</CardTitle></CardHeader>
+          <CardContent class="space-y-4">
+            <RecoveryCodeDisplay :code="newRecoveryCode" />
+            <Button class="w-full" @click="router.push('/login')">{{ t('auth.recoveryCodeContinueLogin') }}</Button>
+          </CardContent>
+        </Card>
+        <!-- Administrator-issued link password reset form -->
+        <Card v-else-if="ifAuthed" class="w-full max-w-sm w-[400px]">
           <CardHeader>
             <CardTitle class="text-2xl">
               {{ pswdTitle }}
@@ -142,6 +149,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import RecoveryCodeDisplay from '@/components/auth/RecoveryCodeDisplay.vue'
 import { Loader2 } from 'lucide-vue-next'
 import { useToast } from '@/components/ui/toast'
 
@@ -165,6 +173,7 @@ const formData = reactive({
 const isSubmitting = ref(false)
 const isValidating = ref(true)
 const ifAuthed = ref(false)
+const newRecoveryCode = ref('')
 const showText = ref('message.验证中')
 const queryType = route.query.type as string
 const pswdTitle = computed(() => t(queryType === 'reset_password' ? 'auth.重置密码' : 'auth.设置密码'))
@@ -222,9 +231,7 @@ const validateForm = (): boolean => {
 }
 
 // Error handling
-const handleApiError = (error: any, context: string) => {
-  console.error(`${context} error:`, error)
-  
+const handleApiError = (error: any) => {
   // Clear previous errors
   failList.password = []
   failList.confirmPassword = []
@@ -344,7 +351,7 @@ const validateToken = async () => {
   } catch (error: any) {
     isValidating.value = false
     showText.value = 'message.验证失败'
-    handleApiError(error, 'Token validation')
+    handleApiError(error)
   }
 }
 
@@ -381,22 +388,12 @@ const onSubmit = async () => {
       confirm_password: formData.confirmPassword
     }
 
-    // Submit password reset
-    await resetPasswordUpdateApi(params)
-    
-    // Success notification
-    toast({
-      title: t('common.success') || '成功',
-      description: succInfo.value
-    })
-
-    // Redirect to login after 2 seconds
-    setTimeout(() => {
-      router.push('/login')
-    }, 1000)
+    const { data } = await resetPasswordUpdateApi(params)
+    newRecoveryCode.value = data.recovery_code
+    formData.password = formData.confirmPassword = ''
     
   } catch (error: any) {
-    handleApiError(error, 'Password reset')
+    handleApiError(error)
   } finally {
     isSubmitting.value = false
   }
