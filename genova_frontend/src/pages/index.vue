@@ -29,14 +29,14 @@
       </div>
     </section>
 
-    <!-- One list in order of use. -->
+    <!-- One list in order of use, numbered 01-04 as before. -->
     <section id="modules" class="border-t border-slate-200 bg-slate-50 px-6 py-20">
       <div class="mx-auto max-w-6xl">
         <h2 class="text-2xl font-bold tracking-tight sm:text-3xl">{{ $t('platform.howItWorks') }}</h2>
 
         <div class="mt-10 grid gap-4 md:grid-cols-2">
           <button
-            v-for="card in moduleCards"
+            v-for="(card, index) in moduleCards"
             :key="card.title"
             class="border border-slate-200 bg-white p-6 text-left transition hover:border-blue-200 hover:shadow-sm"
             @click="router.push(card.route)"
@@ -44,7 +44,8 @@
             <div class="mb-4 flex h-9 w-9 items-center justify-center border border-slate-200 bg-white">
               <component :is="card.icon" class="h-4 w-4 text-slate-700" />
             </div>
-            <div class="text-base font-semibold text-slate-900">{{ card.title }}</div>
+            <div class="text-sm font-bold text-blue-600">{{ String(index + 1).padStart(2, '0') }}</div>
+            <div class="mt-2 text-base font-semibold text-slate-900">{{ card.title }}</div>
             <div class="mt-1 text-sm leading-relaxed text-slate-500">{{ card.description }}</div>
             <div class="mt-4 flex flex-wrap gap-1.5">
               <span
