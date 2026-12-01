@@ -117,6 +117,7 @@
             <Button class="w-full" :disabled="submitting || (!pendingSubmission && !canSubmit)" @click="submit">
               {{ linkedEditor ? L('确认编辑并返回', 'Confirm edit and return') : submitting ? $t('platform.submitting') : pendingSubmission ? L('重试原提交', 'Retry original submission') : $t('platform.submitTask') }}
             </Button>
+            <p v-if="!store.context && !pendingSubmission" class="text-xs text-slate-500">{{ L('还需要：选择蛋白环境。', 'Still needed: select a protein context.') }}</p>
             <p v-if="error" class="text-sm text-rose-700">{{ error }}</p>
           </div>
         </div>
@@ -386,7 +387,7 @@ function syncDeleteState(next: DeleteEditState) {
 
 async function loadContext(contextId = String(route.query.protein_context_id || ''), ligandId = '') {
   if (!contextId) return
-  if (linkedEditor.value && contextId !== editSession.value?.state.assets.protein_context_id) { error.value = L('请返回会话更换 Context。', 'Return to the conversation to change the Context.'); return false }
+  if (linkedEditor.value && contextId !== editSession.value?.state.assets.protein_context_id) { error.value = L('请返回会话更换蛋白环境。', 'Return to the conversation to change the Context.'); return false }
   try {
     const context = (await getProteinContext(contextId)).data
     if (!active) return false
@@ -431,7 +432,7 @@ async function handleStaleContext(exception: any) {
     contextRefresh.value++
     await router.replace({ query: { ...route.query, protein_context_id: undefined } })
   }
-  error.value = L('所选 Protein Context 已失效，请重新选择。其他参数已保留。', 'The selected Protein Context is no longer available. Select another one; other parameters have been kept.')
+  error.value = L('所选蛋白环境已失效，请重新选择。其他参数已保留。', 'The selected Protein Context is no longer available. Select another one; other parameters have been kept.')
   return true
 }
 

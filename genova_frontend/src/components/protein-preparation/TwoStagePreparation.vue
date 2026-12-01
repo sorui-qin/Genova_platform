@@ -16,7 +16,7 @@ import { previewCif } from '@/utils/structurePreview';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import { type BindingSite, type ComponentManifest, type GenerationReference, isMetalComponent, type PreparedReceptor, type PreparedSpec, type ProteinContext, type ResidueRef, type SourceComponentReference } from '@/types/proteinContext';
+import { type BindingSite, type ComponentManifest, type GenerationReference, isMetalComponent, type PreparedReceptor, type PreparedSpec, type ProteinContext, isProteinContextReady, type ResidueRef, type SourceComponentReference } from '@/types/proteinContext';
 import WorkspaceLayout from '@/components/workbench/WorkspaceLayout.vue';
 import FeedbackState from '@/components/workbench/FeedbackState.vue';
 import { useWorkspaceState, workspaceTaskKey } from '@/composables/useWorkspace';
@@ -457,7 +457,7 @@ async function prepare() {
         const job = (await sendJob({ job_type: 'protein_preparation', prepared_receptor_id: prepared.value.id, params: {} })).data;
         prepared.value = { ...prepared.value, status: 'processing', execution: { job_id: job.id, status: 'queued' } };
         preparationJobStatus.value = job.status;
-        await router.replace({ query: { prepared_receptor_id: prepared.value.id } });
+        await router.replace({ query: { ...returnQuery(), prepared_receptor_id: prepared.value.id } });
         await poll(prepared.value.id, job.id);
     });
 }
@@ -591,7 +591,7 @@ async function loadPrepared(id: string, reuse = false) {
             if (resource.execution?.job_id && resource.status === 'processing') preparationPoller.schedule();
             return;
         }
-        if (!embedded.value) await router.replace({ query: reuse ? { prepared_receptor_id: id } : { ...route.query, prepared_receptor_id: id } });
+        if (!embedded.value) await router.replace({ query: reuse ? { ...returnQuery(), prepared_receptor_id: id } : { ...route.query, prepared_receptor_id: id } });
     });
 }
 function recenter(resizeBox = !boxSizeEdited.value) {
@@ -644,6 +644,21 @@ async function pollCompatibility(id: string) {
         compatibilityPoller.schedule();
     } catch (e: any) { if (active && savedContext.value?.id === id) { error.value = displayErrorMessage(e); compatibilityPoller.schedule(true); } }
 }
+// Opened from a design tool (?next=): go back there once the context saved here is usable for that model.
+// Model checks finish after saving and the tool page does not re-poll them, so the wait happens here.
+// This page is rebuilt on every query change, so the origin and the saved id travel in the address, not in component state.
+const returnQuery = () => ({ next: route.query.next, module: route.query.module });
+// Saved during this visit and the check for the tool we came from is still running: say that the page will go back by itself.
+const returning = computed(() => {
+    const context = savedContext.value, engine = String(route.query.module || '');
+    const models = context?.compatibility?.models || {};
+    return Boolean(context && context.id === route.query.saved_context_id && (engine ? models[engine]?.status === 'pending' : Object.values(models).some(row => row.status === 'pending')));
+});
+watch(savedContext, context => {
+    const next = String(route.query.next || ''), engine = String(route.query.module || '');
+    if (!context || context.id !== route.query.saved_context_id || !['/molgen', '/molopt'].includes(next) || !isProteinContextReady(context, engine || undefined)) return;
+    void router.replace({ path: next, query: { protein_context_id: context.id, engine: engine || undefined } });
+});
 async function saveSite() {
     await guarded(async () => {
         if (edit.value) {
@@ -656,7 +671,7 @@ async function saveSite() {
             await router.push({path: '/postprocessing', query: {source_job_id: String(route.query.postprocessing_source_job_id), protein_context_id: savedContext.value.id}});
             return;
         }
-        await router.replace({ query: { ...route.query, context_id: savedContext.value.id } });
+        await router.replace({ query: { ...route.query, context_id: savedContext.value.id, saved_context_id: route.query.next ? savedContext.value.id : undefined } });
         void pollCompatibility(savedContext.value.id);
     });
 }
@@ -936,9 +951,9 @@ onUnmounted(() => {
       </template>
       <template v-else-if="prepared?.artifacts && preparedManifest">
         <p class="text-sm">{{ L('已准备结构：', 'Prepared structure: ') }}{{ prepared.name }}</p>
-        <p class="text-xs">{{ L('Context 复用已准备的空受体，保存位点与参考配体。空受体保留蛋白和独立金属。', 'Context reuses the prepared apo receptor and records the site and reference ligand. The apo receptor retains protein and isolated metals.') }}</p>
+        <p class="text-xs">{{ L('蛋白环境复用已准备的空受体，保存位点与参考配体。空受体保留蛋白和独立金属。', 'Context reuses the prepared apo receptor and records the site and reference ligand. The apo receptor retains protein and isolated metals.') }}</p>
         <Button size="sm" variant="outline" @click="step = 1; preview()">{{ L('查看准备结构', 'View prepared structure') }}</Button>
-        <label class="block space-y-2 text-sm">{{ L('Context 名称', 'Context name') }}<Input v-model="name" :aria-label="L('Context 名称', 'Context name')" /></label>
+        <label class="block space-y-2 text-sm">{{ L('蛋白环境名称', 'Context name') }}<Input v-model="name" :aria-label="L('蛋白环境名称', 'Context name')" /></label>
         <ProteinReferenceSelector v-model:mode="referenceMode" v-model:ligand-key="ligandKey" :ligands="siteLigands" :external-ligand-key="externalLigandKey" :external-ligand-label="referenceLabel" />
         <ResidueSelectionList v-if="anchorKind === 'prepared_residues'" :residues="selectedResidueRows" :available-residues="availableResidues" @toggle="toggleResidue($event); recenter()" @clear="anchorResidues = []" />
         <div v-if="referenceMode === 'coordinates'" class="grid grid-cols-3 gap-2"><Input v-for="(_, i) in point" :key="i" v-model.number="point[i]" type="number" step="0.1" :aria-label="`Anchor ${'XYZ'[i]}`" @change="recenter()" /></div>
@@ -954,7 +969,8 @@ onUnmounted(() => {
           <p v-if="generationReference" class="mt-2 text-xs">{{ sourceReferenceSelected ? L('使用所选源配体', 'Using the selected source ligand') : referenceLabel || L('已绑定参考配体', 'Reference ligand bound') }} <button type="button" class="underline" @click="generationReference = null">{{ L('移除', 'Remove') }}</button></p>
           <Button v-if="externalLigandKey" type="button" size="sm" variant="outline" class="mt-2" :disabled="busy || !externalCoordinates.length" @click="ligandKey = externalLigandKey">{{ L('用此配体设置位点', 'Use this ligand to define the site') }}</Button>
         </details>
-        <Button v-if="!embedded" class="w-full" :disabled="!validSite" @click="saveSite">{{ L('保存 Context', 'Save context') }}</Button>
+        <Button v-if="!embedded" class="w-full" :disabled="!validSite" @click="saveSite">{{ L('保存蛋白环境', 'Save context') }}</Button>
+        <p v-if="returning" class="text-xs text-slate-500">{{ L('正在做模型检查，通过后会自动回到刚才的页面，可能需要几分钟。', 'Model checks are running. You will be taken back automatically once they pass; this can take a few minutes.') }}</p>
         <ProteinContextSummary v-if="savedContext" :context="savedContext" :source-manifest="manifest" :receptor-manifest="prepared.context_receptor_manifest || preparedManifest" :show-actions="!embedded" @updated="savedContext = $event; pollCompatibility($event.id)" />
       </template>
     </fieldset></div>
