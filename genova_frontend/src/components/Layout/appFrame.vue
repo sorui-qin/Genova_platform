@@ -5,7 +5,7 @@
       <FocusScope as-child :trapped="isMobile && mobileSidebarOpen" :loop="isMobile && mobileSidebarOpen" @mount-auto-focus.prevent @unmount-auto-focus.prevent>
         <aside id="app-sidebar" :role="isMobile && mobileSidebarOpen ? 'dialog' : undefined" :aria-modal="isMobile && mobileSidebarOpen ? true : undefined" :aria-label="t('platform.appNavigation')" class="app-sidebar" :class="isMobile ? mobileSidebarOpen ? 'fixed inset-y-0 left-0 z-50 w-56' : 'hidden' : 'relative h-full w-full'">
           <div class="flex h-14 shrink-0 items-center gap-2 px-4">
-            <RouterLink to="/" :aria-label="t('platform.home')" :title="t('platform.home')" class="flex min-w-0 flex-1 items-center gap-3">
+            <RouterLink to="/dashboard" :aria-label="t('platform.dashboard')" :title="t('platform.dashboard')" class="flex min-w-0 flex-1 items-center gap-3">
               <img :src="genovaIcon" alt="Genova" class="h-8 w-8 shrink-0 object-contain" />
               <span v-if="isSidebarExpanded" class="truncate text-lg font-semibold tracking-tight">Genova</span>
             </RouterLink>
@@ -57,7 +57,7 @@ import { useEventListener, useMediaQuery, useStorage } from '@vueuse/core'
 import { FocusScope } from 'radix-vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { Bot, PanelLeftClose, PanelLeftOpen, X, Database, FlaskConical, LayoutDashboard, ListChecks, Sparkles, SlidersHorizontal, Funnel, BookOpen, Wrench, ChevronDown, ChevronRight } from 'lucide-vue-next'
+import { Bot, PanelLeftClose, PanelLeftOpen, X, Database, FlaskConical, LayoutDashboard, ListChecks, Atom, SlidersHorizontal, Funnel, BookOpen, Wrench, ChevronDown, ChevronRight } from 'lucide-vue-next'
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import LanguageSwitcher from '@/components/common/LanguageSwitcher.vue'
@@ -113,7 +113,7 @@ watch([() => route.fullPath, isMobile], () => { mobileSidebarOpen.value = false 
 useEventListener('keydown', event => { if (event.key === 'Escape' && isMobile.value && mobileSidebarOpen.value) { event.preventDefault(); closeMobileSidebar() } })
 const moduleNav = computed(() => [
   { title: t('platform.proteinPreparation'), to: '/protein-preparation', icon: AlphaHelixIcon },
-  { title: t('platform.deNovoGeneration'), to: '/molgen', icon: Sparkles },
+  { title: t('platform.deNovoGeneration'), to: '/molgen', icon: Atom },
   { title: t('platform.leadOptimization'), to: '/molopt', icon: FlaskConical },
   { title: t('platform.postprocessingNav'), to: '/postprocessing', icon: Funnel },
 ])
