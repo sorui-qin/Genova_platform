@@ -1,6 +1,6 @@
 <template>
   <AppFrame>
-    <PageHeader :title="t('platform.continueWork')" :help="{ path: '/help', query: { article: 'workflow-overview' } }" :help-label="t('platform.operationGuide')">
+    <PageHeader :title="t('platform.dashboard')" :help="{ path: '/help', query: { article: 'workflow-overview' } }" :help-label="t('platform.operationGuide')">
       <Button variant="outline" as-child><RouterLink to="/agent"><Bot class="h-4 w-4" aria-hidden="true" />{{ t('platform.openAssistant') }}</RouterLink></Button>
       <DropdownMenu><DropdownMenuTrigger as-child><Button><Plus class="h-4 w-4" aria-hidden="true" />{{ t('platform.newTask') }}<ChevronDown class="h-4 w-4" aria-hidden="true" /></Button></DropdownMenuTrigger><DropdownMenuContent align="end" class="w-60"><DropdownMenuItem v-for="(path, type) in toolRoutes" :key="type" as-child><RouterLink :to="path">{{ jobTypeLabel(type) }}</RouterLink></DropdownMenuItem></DropdownMenuContent></DropdownMenu>
     </PageHeader>
@@ -15,10 +15,10 @@
         <div id="dashboard-tasks" role="tabpanel" :aria-labelledby="`tab-${tab}`" class="min-h-[320px]">
           <FeedbackState v-if="error" kind="error" :title="t('platform.taskLoadError')" :description="error"><Button variant="outline" @click="load">{{ t('platform.retry') }}</Button></FeedbackState>
           <FeedbackState v-else-if="loading && !jobs.length && !sessions.length" kind="loading" :title="t('platform.loading')" />
-          <FeedbackState v-else-if="!items.length" :title="tab === 'attention' ? t('platform.noAttention') : t('platform.noTasks')" :description="t(tab === 'attention' ? 'platform.noAttentionHint' : tab === 'running' ? 'platform.noRunningHint' : 'platform.noCompletedHint')"><Button variant="outline" as-child><RouterLink :to="tab === 'completed' ? '/results' : '/protein-preparation'">{{ t(tab === 'completed' ? 'platform.chooseTask' : 'platform.newTask') }}</RouterLink></Button></FeedbackState>
+          <FeedbackState v-else-if="!items.length" :title="tab === 'attention' ? t('platform.noAttention') : t('platform.noTasks')" :description="t(tab === 'attention' ? 'platform.noAttentionHint' : tab === 'running' ? 'platform.noRunningHint' : 'platform.noCompletedHint')"><Button variant="outline" as-child><RouterLink :to="tab === 'completed' ? '/results' : '/protein-preparation'">{{ t(tab === 'completed' ? 'platform.chooseTask' : 'platform.startWithPreparation') }}</RouterLink></Button></FeedbackState>
           <div v-else class="overflow-x-auto">
             <table class="w-full min-w-[620px] text-left text-sm"><thead class="bg-secondary text-xs text-muted-foreground"><tr><th class="w-[45%] px-6 py-3">{{ t('platform.task') }}</th><th class="px-4 py-3">{{ t('platform.stage') }}</th><th class="px-4 py-3">{{ t('platform.updated') }}</th><th class="px-6 py-3 text-right">{{ t('platform.details') }}</th></tr></thead>
-              <tbody><tr v-for="item in items" :key="item.id" class="border-t hover:bg-secondary"><td class="px-6 py-4"><div class="max-w-[560px] truncate font-medium" :title="item.name">{{ item.name }}</div><div class="mt-1 text-xs text-muted-foreground">{{ item.module }}</div></td><td class="px-4 py-4"><span class="status-badge" :class="statusTone(item.status)">{{ item.stage }}</span></td><td class="whitespace-nowrap px-4 py-4 text-xs text-muted-foreground">{{ item.updated ? new Date(item.updated).toLocaleString(locale) : '—' }}</td><td class="px-6 py-4 text-right"><Button variant="outline" size="sm" as-child><RouterLink :to="item.to">{{ item.action }}<ArrowUpRight class="h-4 w-4" aria-hidden="true" /></RouterLink></Button></td></tr></tbody>
+              <tbody><tr v-for="item in items" :key="item.id" class="border-t hover:bg-secondary" :class="{ 'bg-accent': item.id === route.query.job_id }"><td class="px-6 py-4"><div class="max-w-[560px] truncate font-medium" :title="item.name">{{ item.name }}</div><div class="mt-1 text-xs text-muted-foreground">{{ item.module }}</div></td><td class="px-4 py-4"><span class="status-badge" :class="statusTone(item.status)">{{ item.stage }}</span></td><td class="whitespace-nowrap px-4 py-4 text-xs text-muted-foreground">{{ item.updated ? new Date(item.updated).toLocaleString(locale) : '—' }}</td><td class="px-6 py-4 text-right"><Button variant="outline" size="sm" as-child><RouterLink :to="item.to">{{ item.action }}<ArrowUpRight class="h-4 w-4" aria-hidden="true" /></RouterLink></Button></td></tr></tbody>
             </table>
           </div>
         </div>
@@ -30,14 +30,14 @@
         <p v-else-if="!resources.length" class="py-3 text-sm text-muted-foreground">{{ t('platform.noResourcesHint') }}</p>
         <div v-else class="grid gap-4 md:grid-cols-2 xl:grid-cols-3"><article v-for="resource in resources" :key="resource.id" class="flex min-w-0 items-center gap-3 rounded-lg border p-3"><FileBox class="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden="true" /><div class="min-w-0 flex-1"><p class="truncate text-sm font-medium" :title="resource.name">{{ resource.name }}</p><p class="mt-1 text-xs text-muted-foreground">{{ new Date(resource.updated_at).toLocaleDateString(locale) }}</p></div><Button variant="ghost" size="sm" as-child><RouterLink :to="resource.to">{{ resource.reusable ? t('platform.reuseResource') : t('platform.openResource') }}</RouterLink></Button></article></div>
       </section>
-      <RouterLink to="/help" class="flex items-center gap-2 self-start text-sm text-muted-foreground hover:text-primary"><BookOpen class="h-4 w-4" aria-hidden="true" />{{ t('platform.usageGuide') }}<ArrowRight class="h-4 w-4" aria-hidden="true" /></RouterLink>
     </div>
   </AppFrame>
 </template>
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { ArrowRight, ArrowUpRight, Bot, BookOpen, ChevronDown, FileBox, Plus, RefreshCw } from 'lucide-vue-next'
+import { ArrowRight, ArrowUpRight, Bot, ChevronDown, FileBox, Plus, RefreshCw } from 'lucide-vue-next'
 import AppFrame from '@/components/Layout/appFrame.vue'
 import PageHeader from '@/components/workbench/PageHeader.vue'
 import FeedbackState from '@/components/workbench/FeedbackState.vue'
@@ -50,6 +50,7 @@ import { activeJobStatuses, resultRoutes, toolRoutes, jobTitle, jobTypeLabel, st
 import { useWorkspaceState } from '@/composables/useWorkspace'
 import { statusLabel } from '@/i18n'
 const { t, locale } = useI18n()
+const route = useRoute()
 const { tab } = useWorkspaceState('dashboard', () => '', { tab: 'attention' })
 const jobs = ref<BackendJobListOut[]>([]), sessions = ref<Array<{id: string; goal: string; phase: string}>>([]), datasets = ref<BackendDataset[]>([])
 const loading = ref(false), error = ref(''), resourcesLoading = ref(false), resourceError = ref('')
@@ -65,6 +66,15 @@ function itemForJob(job: BackendJobListOut) {
 const running = computed(() => jobs.value.filter(j => activeJobStatuses.includes(j.status) && j.status !== 'blocked').map(itemForJob))
 const completed = computed(() => jobs.value.filter(j => ['succeeded', 'partial_succeeded'].includes(j.status)).map(itemForJob))
 const tabs = computed(() => [{ key: 'attention', label: t('platform.needsAttention'), count: attention.value.length }, { key: 'running', label: t('platform.running'), count: running.value.length }, { key: 'completed', label: t('platform.recentlyCompleted'), count: completed.value.length }])
+// Arriving from a submission (?job_id=...): show the tab that holds that job, and follow it when it moves
+// (running -> failed or done). A tab the user picks meanwhile is kept until the job moves again.
+let focusedJob = ''
+watch([() => String(route.query.job_id || ''), jobs], ([id]) => {
+  if (!id) return
+  const has = (list: Array<{ id: string }>) => list.some(item => item.id === id)
+  const key = has(running.value) ? 'running' : has(attention.value) ? 'attention' : has(completed.value) ? 'completed' : ''
+  if (key && focusedJob !== id + key) { tab.value = key; focusedJob = id + key }
+}, { immediate: true })
 const items = computed(() => (tab.value === 'attention' ? attention.value : tab.value === 'running' ? running.value : completed.value).slice(0, 12))
 const resources = computed(() => datasets.value.slice(0, 6).map(d => {
   const reusable = d.files.some(f => /\.(pdb|cif|mmcif)$/i.test(f.original_filename))
@@ -96,6 +106,8 @@ async function loadResources() {
 onMounted(() => {
   loading.value = true
   subscription = subscribeJobList({ update: applyJobs, error: e => { if (!disposed) { loading.value = false; error.value = requestErrorMessage(e) } } })
+  // A job submitted a moment ago is not in the shared 10 s list yet: fetch now so it shows at once.
+  if (route.query.job_id) void subscription.refresh()
   void loadResources()
 })
 onUnmounted(() => { disposed = true; subscription?.stop() })
