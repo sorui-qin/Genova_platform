@@ -18,5 +18,5 @@ const props = defineProps<{ context?: Record<string, any>; prepared?: Record<str
 defineEmits<{open: []; plan: []}>()
 const { locale } = useI18n()
 const L = (zh: string, en: string) => locale.value.startsWith('zh') ? zh : en
-const referenceLabel = computed(() => { const ref = props.context?.generation_reference; return ref?.label || ref?.name || ref?.residue_name || ref?.source?.original_filename || L('使用 Context 中已确认的配体', 'Confirmed ligand from the Context') })
+const referenceLabel = computed(() => { const ref = props.context?.generation_reference; return ref?.label || ref?.name || ref?.residue_name || ref?.source?.original_filename || L('使用蛋白环境中已确认的配体', 'Confirmed ligand from the Context') })
 </script>

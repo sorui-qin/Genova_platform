@@ -468,7 +468,7 @@ async function start() {
       if (explicitContextId.value === detail.protein_context_id) {
         contextOverride.value = ''; contextNeedsReselect.value = true; contextRefresh.value++
       }
-      error.value = L('所选 Protein Context 已失效，请重新选择。其他参数已保留。', 'The selected Protein Context is no longer available. Select another one; other parameters have been kept.')
+      error.value = L('所选蛋白环境已失效，请重新选择。其他参数已保留。', 'The selected Protein Context is no longer available. Select another one; other parameters have been kept.')
     } else error.value = message(exc)
   }
   finally { busy.value = false }

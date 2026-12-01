@@ -3,7 +3,7 @@ import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useMediaQuery } from '@vueuse/core'
-import { ArrowLeft, ArrowRight, BookOpen, ChevronDown, ChevronRight, ExternalLink, FlaskConical, Search, Sparkles, X } from 'lucide-vue-next'
+import { ArrowLeft, ArrowRight, BookOpen, ChevronDown, ChevronRight, ExternalLink, FlaskConical, Search, Atom, X } from 'lucide-vue-next'
 import AppFrame from '@/components/Layout/appFrame.vue'
 import HelpEntryCard from '@/components/help/HelpEntryCard.vue'
 import { getHelpCatalog, type HelpCatalog, type HelpEntry, type HelpLanguage } from '@/api/help'
@@ -188,7 +188,7 @@ onMounted(load)
               <p class="mt-2 text-sm text-slate-500">{{ copy.modelHint }}</p>
               <div class="mt-5 grid gap-4 sm:grid-cols-2">
                 <RouterLink v-for="(entry, index) in modelEntries" :key="entry.id" :to="linkTo(entry.id)" class="model-card group rounded-2xl border border-slate-200 bg-white p-5 transition-all hover:-translate-y-0.5 hover:border-blue-300 hover:shadow-md motion-reduce:transform-none">
-                  <div class="mb-5 flex items-center justify-between"><span class="rounded-xl p-2.5" :class="index < 2 ? 'bg-blue-50 text-blue-600' : 'bg-teal-50 text-teal-700'"><Sparkles v-if="index < 2" class="h-5 w-5" aria-hidden="true" /><FlaskConical v-else class="h-5 w-5" aria-hidden="true" /></span><span class="text-[10px] font-semibold tracking-widest text-slate-400">{{ index < 2 ? copy.deNovo : copy.optimize }}</span></div>
+                  <div class="mb-5 flex items-center justify-between"><span class="rounded-xl p-2.5" :class="index < 2 ? 'bg-blue-50 text-blue-600' : 'bg-teal-50 text-teal-700'"><Atom v-if="index < 2" class="h-5 w-5" aria-hidden="true" /><FlaskConical v-else class="h-5 w-5" aria-hidden="true" /></span><span class="text-[10px] font-semibold tracking-widest text-slate-400">{{ index < 2 ? copy.deNovo : copy.optimize }}</span></div>
                   <h3 class="text-lg font-semibold text-slate-900">{{ textFor(entry).title }}</h3>
                   <p class="mt-2 text-sm leading-6 text-slate-600">{{ textFor(entry).summary }}</p>
                   <span class="mt-5 inline-flex items-center gap-2 text-xs font-semibold text-blue-700">{{ copy.browse }}<ArrowRight class="h-3.5 w-3.5 transition-transform group-hover:translate-x-1" aria-hidden="true" /></span>

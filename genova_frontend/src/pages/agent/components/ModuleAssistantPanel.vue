@@ -35,7 +35,7 @@
     <p v-if="session?.research_task_state === 'blocked'" role="status" class="text-slate-600">{{ L('当前研究任务已阻断。若要开展独立的正常研究，请在主会话中发起新任务。', 'This research task is blocked. Start a new task in the main conversation for independent legitimate research.') }}</p>
     <Button v-if="pending" variant="outline" :disabled="working" @click="sendPending">{{ L('重试发送', 'Retry sending') }}</Button>
     <form class="sticky bottom-0 mt-auto space-y-2 bg-white pt-3" @submit.prevent="submit">
-      <textarea v-model="message" rows="3" maxlength="4000" class="w-full resize-y rounded-lg border p-3" :aria-label="L('向智能体提问', 'Ask the assistant')" :placeholder="L('解释结果、比较指标或建议参数…', 'Explain results, compare metrics or suggest parameters…')" :disabled="Boolean(pending)" />
+      <textarea v-model="message" rows="3" maxlength="4000" class="w-full resize-y rounded-lg border p-3" :aria-label="L('向助手提问', 'Ask the assistant')" :placeholder="L('解释结果、比较指标或建议参数…', 'Explain results, compare metrics or suggest parameters…')" :disabled="Boolean(pending)" />
       <div class="flex gap-2"><Button type="submit" :disabled="!session || working || Boolean(pending) || !message.trim()">{{ L('发送', 'Send') }}</Button><Button v-if="running" type="button" variant="outline" @click="stop">{{ L('停止', 'Stop') }}</Button></div>
     </form>
   </div>

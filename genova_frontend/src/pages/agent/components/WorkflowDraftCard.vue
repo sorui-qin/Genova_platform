@@ -2,7 +2,7 @@
   <section class="space-y-3 rounded-lg border bg-white p-3" data-testid="workflow-draft-card">
     <header class="flex items-center justify-between gap-2"><h3 class="font-semibold">{{ t('agent.ui.newDraft') }}</h3><span class="text-xs text-slate-500">{{ engine }}</span></header>
     <div v-if="!contextId" role="status" class="space-y-2 rounded border border-amber-200 bg-amber-50 p-2 text-sm text-amber-900">
-      <p>{{ L('请先选择并准备蛋白，生成 Protein Context 后再提交方案。','Select and prepare a protein to create a Protein Context before submitting this plan.') }}</p>
+      <p>{{ L('请先选择并准备蛋白，生成蛋白环境后再提交方案。','Select and prepare a protein to create a Protein Context before submitting this plan.') }}</p>
       <Button size="sm" variant="outline" :disabled="busy" @click="emit('openContext')">{{ L('选择或准备蛋白','Select or prepare protein') }}</Button>
     </div>
     <div class="grid grid-cols-2 gap-2">

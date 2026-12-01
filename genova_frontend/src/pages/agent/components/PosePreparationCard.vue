@@ -17,7 +17,7 @@
         <dd class="mt-1 break-all font-mono text-xs">{{ draft.seed_dataset_id || '—' }}</dd>
       </div>
       <div>
-        <dt class="text-xs text-slate-500">{{ L('Protein Context','Protein Context') }}</dt>
+        <dt class="text-xs text-slate-500">{{ L('蛋白环境','Protein Context') }}</dt>
         <dd class="mt-1 break-all font-mono text-xs">{{ effective.protein_context_id || contextId || '—' }}</dd>
       </div>
       <div>
