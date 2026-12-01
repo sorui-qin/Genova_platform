@@ -2,7 +2,7 @@
   <AppFrame>
     <WorkspaceLayout v-model:open="detailOpen" :title="$t('platform.resultDetails')" class="module-workbench workbench-results" resizable :initial-left="70">
     <div class="flex h-full min-h-0 flex-col overflow-hidden">
-      <PageHeader :title="jobName || $t('platform.generationResults')" :help="{ path: '/help', query: { article: 'exports' } }" :help-label="$t('platform.operationGuide')"><Button variant="outline" @click="auxiliaryTab = 'assistant'; assistantOpened = true; detailOpen = true">{{ L('助手', 'Assistant') }}</Button><template #breadcrumb>
+      <PageHeader :title="jobName || $t('platform.generationResults')" :help="{ path: '/help', query: { article: 'exports' } }" :help-label="$t('platform.operationGuide')"><Button variant="outline" @click="auxiliaryTab = 'assistant'; assistantOpened = true; detailOpen = true">{{ L('助手', 'Assistant') }}</Button><Button v-if="jobStatus === 'succeeded' && artifactKey" as-child><router-link :to="{ path: '/postprocessing', query: { source_job_id: jobId } }">{{ $t('platform.openInPostprocessing') }}</router-link></Button><template #breadcrumb>
           <nav class="flex items-center space-x-1.5 text-xs">
             <router-link to="/molgen" class="font-medium text-blue-600 transition-colors hover:text-blue-700 hover:underline">
               {{ $t('platform.deNovoGeneration') }}
@@ -14,8 +14,6 @@
             >
               {{ $t('platform.results') }}
             </router-link>
-            <ChevronRight class="h-3 w-3 text-slate-400" />
-            <span class="max-w-44 truncate font-medium text-slate-700" :title="jobName">{{ jobName }}</span>
           </nav>
       </template></PageHeader>
 
@@ -28,7 +26,7 @@
           </div>
           <div class="h-4 w-px bg-slate-200" />
           <div class="flex items-center gap-2 px-3 py-2">
-            <Sparkles class="h-3.5 w-3.5 shrink-0 text-blue-600" />
+            <Atom class="h-3.5 w-3.5 shrink-0 text-blue-600" />
             <span class="font-semibold capitalize text-slate-900">{{ engineLabel }}</span>
             <span class="text-slate-500">{{ $t('platform.engine') }}</span>
           </div>
@@ -70,7 +68,6 @@
         </p>
         <p v-if="quantityWarning" role="status" class="border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">{{ quantityWarning }}</p>
         <p v-else-if="deliverySummary" role="status" class="px-3 py-2 text-sm text-slate-700">{{ deliverySummary }}</p>
-        <router-link v-if="jobStatus === 'succeeded' && artifactKey" :to="{ path: '/postprocessing', query: { source_job_id: jobId } }" class="inline-block border border-slate-200 px-4 py-2 text-blue-700">{{ $t('platform.openInPostprocessing') }}</router-link>
 
         <PreparationErrorDetails v-if="preparationError" :error="preparationError" class="border border-red-200 bg-red-50 px-3 py-2" />
         <div v-if="errorMessage" class="border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
@@ -193,7 +190,7 @@ import { defineAsyncComponent, computed, onBeforeUnmount, onMounted, ref, watch 
 import { clearMoleculeRenderer } from '@/utils/moleculeRenderer'
 import request from '@/utils/request'
 import { useRoute } from 'vue-router'
-import { ArrowDownUp, Box, CheckCircle2, ChevronRight, Sparkles, Settings2 } from 'lucide-vue-next'
+import { ArrowDownUp, Box, CheckCircle2, ChevronRight, Atom, Settings2 } from 'lucide-vue-next'
 import { toast } from '@/components/ui/toast/use-toast'
 
 import PageHeader from '@/components/workbench/PageHeader.vue'

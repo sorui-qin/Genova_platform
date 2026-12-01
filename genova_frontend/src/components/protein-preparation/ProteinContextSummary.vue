@@ -130,6 +130,18 @@ async function downloadReport(row: typeof rows.value[number]) {
         <dt class="text-slate-500">{{ L('中心', 'Center') }}</dt><dd class="break-words tabular-nums text-slate-700">{{ contextBox(context).center.map(format).join(', ') }} Å</dd>
         <dt class="text-slate-500">{{ L('范围', 'Size') }}</dt><dd class="break-words tabular-nums text-slate-700">{{ contextBox(context).size.map(format).join(' × ') }} Å</dd>
       </dl>
+      <section v-if="showActions" class="space-y-2 border-t border-slate-100 pt-3" :aria-label="L('下一步', 'Next step')">
+        <h4 class="text-xs font-semibold text-slate-800">{{ L('下一步', 'Next step') }}</h4>
+        <div v-for="group in [{ path: '/molgen', name: L('从头生成', 'De novo generation'), icon: FlaskConical }, { path: '/molopt', name: L('先导优化', 'Lead optimization'), icon: Dna }]" :key="group.path" class="rounded-lg border border-slate-200 p-3">
+          <h5 class="mb-2 flex items-center gap-2 text-xs font-medium text-slate-700"><component :is="group.icon" class="size-4 text-slate-500" />{{ group.name }}</h5>
+          <div class="grid grid-cols-2 gap-2">
+            <template v-for="row in rows.filter(row => row.path === group.path)" :key="row.id">
+              <RouterLink v-if="isProteinContextReady(context, row.id)" :to="{ path: row.path, query: { protein_context_id: context.id, engine: row.id } }" class="inline-flex min-h-9 items-center justify-center gap-1 rounded-md border border-violet-200 bg-violet-50 px-2 py-2 text-xs font-medium text-violet-800 transition-colors hover:border-violet-300 hover:bg-violet-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500">{{ row.name }}<ArrowUpRight class="size-3.5" /></RouterLink>
+              <button v-else type="button" disabled class="flex min-h-9 flex-col items-center justify-center gap-0.5 rounded-md border border-slate-200 bg-slate-50 px-2 py-2 text-xs text-slate-400" :title="statusText(row.status)"><span>{{ row.name }}</span><span>{{ statusText(row.status) }}</span></button>
+            </template>
+          </div>
+        </div>
+      </section>
       <section class="border-t border-slate-100 pt-3" :aria-label="L('模型兼容性', 'Model compatibility')">
         <div class="mb-2 flex items-center justify-between gap-2"><h4 class="text-xs font-semibold text-slate-800">{{ L('模型兼容性', 'Model compatibility') }}</h4><span class="text-xs text-slate-500">{{ available }} / {{ models.length }} {{ L('可用', 'available') }}</span></div>
         <div v-for="row in rows" :key="row.id" class="flex items-center justify-between gap-2 rounded-md px-2 py-2" :class="engine === row.id ? 'bg-slate-50' : ''">
@@ -137,7 +149,7 @@ async function downloadReport(row: typeof rows.value[number]) {
           <Button v-if="['failed', 'incompatible', 'unchecked'].includes(row.status)" size="sm" variant="outline" :disabled="retrying" @click="retry(row.id)">{{ L('重试', 'Retry') }}</Button>
           <span class="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs" :class="statusClass(row.status)"><LoaderCircle v-if="row.status === 'pending'" class="size-3 animate-spin" /><Check v-else-if="['full', 'limited'].includes(row.status)" class="size-3" /><CircleAlert v-else-if="['incompatible', 'failed'].includes(row.status)" class="size-3" />{{ statusText(row.status) }}</span>
         </div>
-        <p v-if="!context.capabilities.input_preparation" class="mt-2 text-xs text-amber-800">{{ L('请重新保存 Context，验证模型输入。', 'Save the Context again to validate model inputs.') }}</p>
+        <p v-if="!context.capabilities.input_preparation" class="mt-2 text-xs text-amber-800">{{ L('请重新保存蛋白环境，验证模型输入。', 'Save the Context again to validate model inputs.') }}</p>
         <div v-for="(group, index) in groups" :key="index" class="mt-3 space-y-2 rounded-lg border p-3 text-xs" :class="group[0].status === 'limited' ? 'border-amber-100 bg-amber-50/60 text-amber-900' : 'border-rose-100 bg-rose-50/60 text-rose-900'">
           <p class="font-semibold">{{ group.map(row => row.name).join(' / ') }}</p>
           <p class="break-words leading-relaxed">{{ errorSummary(group[0]) }}</p>
@@ -156,18 +168,6 @@ async function downloadReport(row: typeof rows.value[number]) {
         <p v-if="context.compatibility?.models.tarpass" class="mt-3 text-xs text-slate-500">TarPass · {{ L('评价时验证', 'Validated during evaluation') }}</p>
         <p v-if="retryError" role="alert" class="text-xs text-rose-700">{{ retryError }}</p>
         <p v-if="downloadError" role="alert" class="mt-2 text-xs text-rose-700">{{ downloadError }}</p>
-      </section>
-      <section v-if="showActions" class="space-y-2 border-t border-slate-100 pt-3" :aria-label="L('下一步', 'Next step')">
-        <h4 class="text-xs font-semibold text-slate-800">{{ L('下一步', 'Next step') }}</h4>
-        <div v-for="group in [{ path: '/molgen', name: L('从头生成', 'De novo generation'), icon: FlaskConical }, { path: '/molopt', name: L('先导优化', 'Lead optimization'), icon: Dna }]" :key="group.path" class="rounded-lg border border-slate-200 p-3">
-          <h5 class="mb-2 flex items-center gap-2 text-xs font-medium text-slate-700"><component :is="group.icon" class="size-4 text-slate-500" />{{ group.name }}</h5>
-          <div class="grid grid-cols-2 gap-2">
-            <template v-for="row in rows.filter(row => row.path === group.path)" :key="row.id">
-              <RouterLink v-if="isProteinContextReady(context, row.id)" :to="{ path: row.path, query: { protein_context_id: context.id, engine: row.id } }" class="inline-flex min-h-9 items-center justify-center gap-1 rounded-md border border-violet-200 bg-violet-50 px-2 py-2 text-xs font-medium text-violet-800 transition-colors hover:border-violet-300 hover:bg-violet-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500">{{ row.name }}<ArrowUpRight class="size-3.5" /></RouterLink>
-              <button v-else type="button" disabled class="flex min-h-9 flex-col items-center justify-center gap-0.5 rounded-md border border-slate-200 bg-slate-50 px-2 py-2 text-xs text-slate-400" :title="statusText(row.status)"><span>{{ row.name }}</span><span>{{ statusText(row.status) }}</span></button>
-            </template>
-          </div>
-        </div>
       </section>
       <Button v-if="editable" size="sm" variant="outline" @click="$emit('edit')">{{ L('编辑结构与位点', 'Edit structure and site') }}</Button>
     </div>

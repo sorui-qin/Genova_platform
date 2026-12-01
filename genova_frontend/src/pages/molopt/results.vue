@@ -2,7 +2,7 @@
   <AppFrame>
     <WorkspaceLayout v-model:open="detailOpen" :title="$t('platform.resultDetails')" class="module-workbench workbench-results" resizable :initial-left="70">
     <div class="flex h-full min-h-0 flex-col overflow-hidden">
-      <PageHeader :title="jobName || $t('platform.leadOptimizationResults')" :help="{ path: '/help', query: { article: 'exports' } }" :help-label="$t('platform.operationGuide')"><Button variant="outline" @click="auxiliaryTab = 'assistant'; assistantOpened = true; detailOpen = true">{{ L('助手', 'Assistant') }}</Button><template #breadcrumb>
+      <PageHeader :title="jobName || $t('platform.leadOptimizationResults')" :help="{ path: '/help', query: { article: 'exports' } }" :help-label="$t('platform.operationGuide')"><Button variant="outline" @click="auxiliaryTab = 'assistant'; assistantOpened = true; detailOpen = true">{{ L('助手', 'Assistant') }}</Button><Button v-if="canPostprocess" as-child><router-link :to="{ path: '/postprocessing', query: { source_job_id: jobId } }">{{ $t('platform.openInPostprocessing') }}</router-link></Button><template #breadcrumb>
         <nav class="flex items-center space-x-1.5 text-xs">
           <router-link to="/molopt" class="font-medium text-blue-600 hover:underline">{{ $t('platform.leadOptimization') }}</router-link>
           <ChevronRight class="h-3 w-3 text-slate-400" />
@@ -17,7 +17,6 @@
           <span class="text-slate-500">{{ $t('platform.molecules') }}</span>
         </div>
         <div class="flex flex-wrap gap-2">
-          <Button v-if="canPostprocess" size="sm" variant="outline" as-child><router-link :to="{ path: '/postprocessing', query: { source_job_id: jobId } }">{{ $t('platform.openInPostprocessing') }}</router-link></Button>
           <Button size="sm" :disabled="loading || !hasCsv" @click="downloadArtifact('output_csv', 'results.csv')">
             {{ $t('platform.downloadCsv') }}
           </Button>
