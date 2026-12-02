@@ -6,7 +6,7 @@
       <RouterLink v-if="help" :to="help" class="inline-flex items-center gap-1 text-xs text-primary hover:underline"><CircleHelp class="h-4 w-4" aria-hidden="true" />{{ helpLabel || $t('platform.modelHelp') }}</RouterLink>
       <nav v-if="flowAt >= 0" class="flow-track" :aria-label="zh ? '设计流程' : 'Design flow'">
         <div class="flow-thumb" :style="{ transform: `translateX(${thumbAt * 100}%)` }" />
-        <RouterLink v-for="(item, i) in flowSteps" :key="i" :to="item.to" class="flow-cell" :class="{ current: i === flowAt }" :aria-current="i === flowAt ? 'step' : undefined">{{ item.label }}</RouterLink>
+        <RouterLink v-for="(item, i) in flowSteps" :key="i" :to="i === flowAt ? route.fullPath : item.to" class="flow-cell" :class="{ current: i === flowAt }" :aria-current="i === flowAt ? 'step' : undefined">{{ item.label }}</RouterLink>
       </nav>
       <div v-if="$slots.breadcrumb" class="page-header-breadcrumb text-muted-foreground"><slot name="breadcrumb" /></div>
     </div>
@@ -28,12 +28,13 @@ import { workspaceHeaderKey } from '@/composables/useWorkspace'
 defineProps<{ title: string; help?: RouteLocationRaw; helpLabel?: string }>()
 const header = inject(workspaceHeaderKey)!
 // Flow track on the four tool pages only: the same three steps as on the workbench, the thumb on this page's step.
+// The current step links to the address as it is: a bare path would drop the query and reset what the user has selected.
 const route = useRoute(), { t, locale } = useI18n()
 const zh = computed(() => locale.value.startsWith('zh'))
 const flowAt = computed(() => ({ '/protein-preparation': 0, '/molgen': 1, '/molopt': 1, '/postprocessing': 2 } as Record<string, number>)[route.path] ?? -1)
 const flowSteps = computed(() => [
   { to: '/protein-preparation', label: t('platform.proteinPreparation') },
-  { to: flowAt.value === 1 ? route.path : '/molgen', label: zh.value ? '生成或优化' : 'Generate or optimise' },
+  { to: '/molgen', label: zh.value ? '生成或优化' : 'Generate or optimise' },
   { to: '/postprocessing', label: t('platform.postprocessing') },
 ])
 const thumbAt = ref(lastFlowAt >= 0 ? lastFlowAt : flowAt.value)
