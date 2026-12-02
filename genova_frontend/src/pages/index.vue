@@ -34,29 +34,20 @@
       <div class="mx-auto max-w-6xl">
         <h2 class="text-2xl font-bold tracking-tight sm:text-3xl">{{ $t('platform.howItWorks') }}</h2>
 
-        <div class="mt-10 grid gap-4 md:grid-cols-2">
-          <button
+        <!-- No boxes: a large pale number, then the agreed title, description and keywords. A step lifts a little under the pointer; it is not a link. -->
+        <div class="mt-10 grid gap-x-12 md:grid-cols-2">
+          <div
             v-for="(card, index) in moduleCards"
             :key="card.title"
-            class="border border-slate-200 bg-white p-6 text-left transition hover:border-blue-200 hover:shadow-sm"
-            @click="router.push(card.route)"
+            class="flow-step group grid grid-cols-[96px_1fr] gap-2 border-t border-slate-200 px-4 py-8"
           >
-            <div class="mb-4 flex h-9 w-9 items-center justify-center border border-slate-200 bg-white">
-              <component :is="card.icon" class="h-4 w-4 text-slate-700" />
+            <div class="text-[56px] font-bold leading-none text-slate-300 transition-colors duration-200 group-hover:text-blue-600">{{ String(index + 1).padStart(2, '0') }}</div>
+            <div>
+              <div class="text-xl font-bold text-slate-900">{{ card.title }}</div>
+              <div class="mt-2 text-sm leading-relaxed text-slate-500">{{ card.description }}</div>
+              <div class="mt-3 text-xs text-slate-500">{{ card.chips.join(' · ') }}</div>
             </div>
-            <div class="text-sm font-bold text-blue-600">{{ String(index + 1).padStart(2, '0') }}</div>
-            <div class="mt-2 text-base font-semibold text-slate-900">{{ card.title }}</div>
-            <div class="mt-1 text-sm leading-relaxed text-slate-500">{{ card.description }}</div>
-            <div class="mt-4 flex flex-wrap gap-1.5">
-              <span
-                v-for="chip in card.chips"
-                :key="chip"
-                class="bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-500"
-              >
-                {{ chip }}
-              </span>
-            </div>
-          </button>
+          </div>
         </div>
       </div>
     </section>
@@ -120,6 +111,9 @@ const moduleCards = computed(() => [
 section {
   scroll-margin-top: 80px;
 }
+.flow-step { transition: transform .2s ease, box-shadow .2s ease, background-color .2s ease; }
+.flow-step:hover { transform: translateY(-4px); background-color: #fff; box-shadow: 0 12px 28px rgba(15, 23, 42, .08); }
+@media (prefers-reduced-motion: reduce) { .flow-step { transition: none; } .flow-step:hover { transform: none; } }
 </style>
 
 <route lang="yaml">
