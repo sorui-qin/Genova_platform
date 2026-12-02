@@ -54,12 +54,12 @@ import { useWorkspaceState } from '@/composables/useWorkspace'
 import { randomUUID } from '@/utils/uuid'
 import { displayErrorMessage, systemErrorMessage } from '@/utils/requestError'
 
-const props = defineProps<{ module: AssistantModule; jobId?: string; context: ModuleContext; apply: (suggestion: ModuleSuggestion) => Promise<void> | void }>()
+const props = defineProps<{ module: AssistantModule; jobId?: string; context: ModuleContext; apply: (suggestion: ModuleSuggestion) => Promise<void> | void; draft?: string }>()
 const { locale, t } = useI18n()
 const L = (zh: string, en: string) => locale.value.startsWith('zh') ? zh : en
 const markdown = new MarkdownIt({ html: false, linkify: false })
 const session = ref<AgentSessionState | null>(null), loading = ref(false), sending = ref(false), applying = ref(false)
-const error = ref(''), message = ref(''), conflict = ref('')
+const error = ref(''), message = ref(props.draft || ''), conflict = ref('')
 const { applied } = useWorkspaceState('module-assistant', () => `${props.module}:${props.jobId || 'draft'}`, { applied: [] as string[] })
 const pending = ref<Record<string, any> | null>(null)
 const running = computed(() => session.value?.turns.find(turn => ['queued', 'running'].includes(turn.status)))

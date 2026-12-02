@@ -27,13 +27,26 @@
       </div>
       <template #auxiliary>
         <FeedbackState v-if="detailLoading" kind="loading" :title="$t('platform.loading')" />
+        <div v-else-if="selected && assistFor === selected.id && assistModule" class="flex h-full min-h-[400px] flex-col gap-3">
+          <div><Button variant="outline" size="sm" @click="assistFor = ''"><ArrowLeft class="h-4 w-4" aria-hidden="true" />{{ L('返回任务状态', 'Back to task status') }}</Button></div>
+          <ModuleAssistantPanel :key="selected.id" class="min-h-0 flex-1" :module="assistModule" :job-id="selected.id" :context="assistContext" :apply="applyAssistant" :draft="L('这个任务失败了，请帮我分析原因，并告诉我该怎么改。', 'This job failed. Please help me find the cause and tell me what to change.')" />
+        </div>
         <div v-else-if="selected" class="space-y-4">
           <h2 class="break-words">{{ jobTitle(selected) }}</h2><span class="status-badge" :class="statusTone(selected.status)">{{ statusLabel(selected.status) }}</span>
           <dl class="space-y-3 text-sm"><div><dt class="text-xs text-muted-foreground">{{ $t('platform.module') }}</dt><dd class="mt-1">{{ jobTypeLabel(selected.job_type) }}</dd></div><div><dt class="text-xs text-muted-foreground">{{ $t('platform.task') }} ID</dt><dd class="mt-1 break-all font-mono text-xs">{{ selected.id }}</dd></div></dl>
           <Button v-if="routes[selected.job_type] && ['succeeded', 'partial_succeeded'].includes(selected.status)" as-child class="w-full"><RouterLink :to="{path: routes[selected.job_type], query: {job_id: selected.id}}">{{ $t('platform.viewResults') }}</RouterLink></Button>
-          <Button v-if="restoreRoutes[selected.job_type]" variant="outline" as-child class="w-full"><RouterLink :to="{ path: restoreRoutes[selected.job_type], query: { restore_job_id: selected.id } }">{{ $t('platform.restoreTaskParameters') }}</RouterLink></Button>
+          <template v-if="failure">
+            <div class="rounded-lg border p-3"><p class="text-sm font-semibold">{{ L('失败原因', 'Why it failed') }}</p><p class="mt-1 text-sm">{{ L(...failure.reason) }}</p><p v-if="failure.kind !== 'unknown'" class="mt-1 text-xs text-muted-foreground">{{ L(...failure.note) }}</p></div>
+            <div class="space-y-2"><p class="text-sm font-semibold">{{ L('接下来可以', 'What you can do') }}</p>
+              <Button v-if="restoreRoutes[selected.job_type]" as-child class="w-full"><RouterLink :to="{ path: restoreRoutes[selected.job_type], query: { restore_job_id: selected.id } }">{{ failure.kind === 'platform' ? L('稍后原样重新提交', 'Submit again later, unchanged') : L('修改参数重新提交', 'Change parameters and resubmit') }}</RouterLink></Button>
+              <Button v-if="failure.kind !== 'input'" variant="outline" class="w-full" @click="copyError">{{ L('复制报错信息', 'Copy the error text') }}</Button>
+              <Button v-if="failure.kind !== 'platform' && assistModule" variant="outline" class="w-full" @click="assistFor = selected.id">{{ L('智能助手协助解决', 'Ask the assistant for help') }}</Button>
+              <p v-if="failure.kind !== 'input'" class="text-xs text-muted-foreground">{{ failure.kind === 'platform' ? L('也可以在重新提交前换一个模型；多次重试仍失败，可把报错信息发给管理员。', 'You can also pick another model before resubmitting; if it keeps failing, send the error text to the administrator.') : L(...failure.note) }}</p>
+            </div>
+          </template>
+          <Button v-else-if="restoreRoutes[selected.job_type]" variant="outline" as-child class="w-full"><RouterLink :to="{ path: restoreRoutes[selected.job_type], query: { restore_job_id: selected.id } }">{{ $t('platform.restoreTaskParameters') }}</RouterLink></Button>
           <button v-if="selected.params.postprocessing?.source_job_id" class="text-sm text-primary" @click="showSource(selected.params.postprocessing.source_job_id)">{{ $t('platform.sourceGeneration') }}</button>
-          <div v-for="task in selected.tasks || []" :key="task.id" class="space-y-2 border-t pt-4 text-sm"><p>{{ jobTypeLabel(task.task_code) }}</p><span class="status-badge" :class="statusTone(task.status)">{{ statusLabel(task.status) }}</span><pre v-if="task.error_message" class="max-h-64 overflow-auto whitespace-pre-wrap break-words text-xs text-destructive">{{ task.error_message }}</pre></div>
+          <div v-for="task in selected.tasks || []" :key="task.id" class="space-y-2 border-t pt-4 text-sm"><p>{{ jobTypeLabel(task.task_code) }}</p><span class="status-badge" :class="statusTone(task.status)">{{ statusLabel(task.status) }}</span><details v-if="task.error_message" class="rounded-lg border px-3 py-2"><summary class="cursor-pointer text-sm">{{ L('技术详情（原始报错）', 'Technical details (raw error)') }}</summary><pre class="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-words text-xs text-destructive">{{ task.error_message }}</pre></details></div>
         </div>
       </template>
     </WorkspaceLayout>
@@ -71,6 +84,13 @@ import { listBackendJobs, getBackendJob, previewBackendJobDeletion, confirmBacke
 import { toast } from '@/components/ui/toast/use-toast'
 import { displayErrorMessage } from '@/utils/requestError'
 import { readStoredUserInfo } from '@/utils/guestSession'
+import { ArrowLeft } from 'lucide-vue-next'
+import { useI18n } from 'vue-i18n'
+import ModuleAssistantPanel from '@/pages/agent/components/ModuleAssistantPanel.vue'
+import { useModuleSuggestion } from '@/composables/useModuleSuggestion'
+import type { AssistantModule, ModuleContext, ModuleSuggestion } from '@/api/moduleAssistant'
+import { describeFailure } from '@/utils/jobFailure'
+import { copyText } from '@/utils/clipboard'
 const router = useRouter(), route = useRoute()
 // Unknown or empty query parameters are removed from the address bar.
 useQueryCleanup(route, router, { job_id: nonEmptyQueryValue })
@@ -81,6 +101,24 @@ const jobs = ref<BackendJobListOut[]>([]), selected = ref<BackendJobOut | null>(
 const { jobType, status, page, selectedIds, selectedId, detailsOpen, search } = useWorkspaceState('tasks', () => '', { jobType: '', status: '', page: 0, selectedIds: [] as string[], selectedId: '', detailsOpen: false, search: '' })
 const error = ref(''), loading = ref(false), hasMore = ref(false), deleting = ref(false), detailLoading = ref(false)
 const filteredJobs = computed(() => jobs.value)
+// Failed job: the cause in plain words (read from the raw error text) and what the user can do next.
+const { locale: i18nLocale } = useI18n()
+const L = (zh: string, en: string) => i18nLocale.value.startsWith('zh') ? zh : en
+const errorText = computed(() => (selected.value?.tasks || []).map(task => task.error_message || '').filter(Boolean).join('\n\n'))
+const failure = computed(() => selected.value?.status === 'failed' ? describeFailure(errorText.value) : null)
+async function copyError() {
+  try { await copyText(errorText.value || `${selected.value?.id} failed`); toast({ title: L('报错信息已复制', 'Error text copied') }) }
+  catch { toast({ title: L('复制失败，请展开技术详情后手动复制', 'Copy failed; open the technical details and copy by hand'), variant: 'destructive' }) }
+}
+// The assistant can be bound to a generation or optimisation job; it opens inside this panel with the failed job attached.
+const assistFor = ref('')
+const assistModule = computed(() => (({ molecule_generation: 'molecule_generation', property_optimization: 'property_optimization' }) as Record<string, AssistantModule>)[selected.value?.job_type || ''])
+const assistContext = computed<ModuleContext>(() => {
+  const params: any = selected.value?.params || {}, form = params[selected.value?.job_type || ''] || {}
+  return { engine: form.engine || (assistModule.value === 'property_optimization' ? 'delete' : 'surfgen'), protein_context_id: params.protein_context_id || undefined, form }
+})
+const draftGeneration = useModuleSuggestion('molecule_generation'), draftOptimization = useModuleSuggestion('property_optimization')
+async function applyAssistant(suggestion: ModuleSuggestion) { if (selected.value) await (assistModule.value === 'property_optimization' ? draftOptimization : draftGeneration).openDraft(router, selected.value.id, suggestion) }
 const summary = computed(() => selected.value ? { name: jobTitle(selected.value), stage: statusLabel(selected.value.status), context: jobContextLabel(selected.value), details: () => { detailsOpen.value = true } } : null)
 const canDelete = (job: BackendJobListOut) => !['pending', 'queued', 'running', 'blocked', 'cancel_requested'].includes(job.status)
 const selectableJobs = computed(() => jobs.value.filter(canDelete))
