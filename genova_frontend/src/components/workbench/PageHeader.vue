@@ -46,9 +46,9 @@ onBeforeUnmount(() => { header.active.value = false })
 .page-header { display: flex; min-width: 0; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
 .page-header-copy { display: flex; flex: 1 1 auto; min-width: 0; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
 .page-header-breadcrumb { flex: 1 1 240px; min-width: 0; font-size: 12px; line-height: 18px; }
-.flow-track { position: relative; display: grid; grid-template-columns: repeat(3, 1fr); padding: 3px; border: 1px solid var(--border-default); border-radius: 9999px; background: var(--surface-secondary); }
+.flow-track { position: relative; display: grid; min-width: 0; grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 3px; border: 1px solid var(--border-default); border-radius: 9999px; background: var(--surface-secondary); }
 .flow-thumb { position: absolute; top: 3px; bottom: 3px; left: 3px; width: calc((100% - 6px) / 3); border-radius: 9999px; border: 1px solid var(--action-primary); background: var(--surface); transition: transform .45s ease; }
-.flow-cell { position: relative; display: flex; height: 28px; align-items: center; justify-content: center; padding: 0 14px; border-radius: 9999px; font-size: 13px; font-weight: 600; white-space: nowrap; transition: color .45s ease; }
+.flow-cell { position: relative; display: flex; min-height: 28px; align-items: center; justify-content: center; padding: 2px 14px; border-radius: 9999px; font-size: 13px; font-weight: 600; line-height: 16px; text-align: center; transition: color .45s ease; }
 .flow-cell.current { color: var(--action-primary); }
 @media (prefers-reduced-motion: reduce) { .flow-thumb, .flow-cell { transition: none; } }
 h1 { max-width: 100%; font-size: 20px; font-weight: 600; line-height: 28px; overflow-wrap: break-word; text-wrap: balance; }
