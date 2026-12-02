@@ -16,7 +16,7 @@
 
       <div ref="conversation" class="conversation-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain" aria-live="polite" @scroll="onScroll">
         <div class="mx-auto max-w-[880px] space-y-7 pb-5 text-[15px] leading-relaxed">
-        <div v-if="!session?.turns.length" class="conversation-empty"><p>{{ t('agent.session.empty') }}</p></div>
+        <div v-if="!session?.turns.length" class="conversation-empty"><div class="assistant-mark"><Sparkles class="h-6 w-6" aria-hidden="true" /></div><h2>{{ L('从一个研究目标开始', 'Start with a research goal') }}</h2><p>{{ t('agent.session.empty') }}</p></div>
         <Button v-if="session && session.turns.length >= 50" :disabled="busy" variant="outline" @click="loadHistory">{{ t('agent.session.loadEarlier') }}</Button>
         <article v-for="turn in session?.turns || []" :key="turn.id" :data-turn-id="turn.id" class="space-y-3">
           <div v-if="!turn.trigger && (!turn.source || turn.source === 'chat')" class="user-message ml-auto max-w-[85%] rounded-2xl bg-slate-100 px-4 py-3">
@@ -256,7 +256,7 @@ import TaskPlanCard from './TaskPlanCard.vue'
 import TarPassFilterEditor from '@/components/molecule/TarPassFilterEditor.vue'
 import { useTarPassMetrics, expandFilters, filterDrafts, validFilters, type MetricFilterDraft } from '@/components/molecule/useTarPassMetrics'
 import { candidateResultRoute, clarificationMessage, clarificationRequirements, isStructuralRequirement, proposalTurnId, requirementKind, validRequirementAnswer } from './sessionPresentation'
-import { ArrowLeft, Check, CircleStop, ClipboardCheck, Files, FileText, Layers3, LoaderCircle, PanelLeft, PanelRight, Paperclip, RotateCcw, SquarePen, Trash2, Upload, X } from 'lucide-vue-next'
+import { ArrowLeft, Check, CircleStop, ClipboardCheck, Files, FileText, Layers3, LoaderCircle, PanelLeft, PanelRight, Paperclip, RotateCcw, Sparkles, SquarePen, Trash2, Upload, X } from 'lucide-vue-next'
 import { workflowCommand, openWorkflowEditor, saveWorkflowEditor, saveWorkflowEditorDraft, getWorkflowEditor, cancelWorkflowEditor } from "@/api/workflowCommands"
 import { uploadProteinDataset, ensureProteinFile, getProteinContext } from '@/api/proteinContext'
 import { useI18n } from 'vue-i18n'
@@ -1471,6 +1471,8 @@ onUnmounted(() => { active=false; uploadController?.abort(); restoreGeneration++
 .agent-workspace :deep(.workspace-auxiliary > header h2) { font-size: 14px; }
 .agent-workspace :deep(.workspace-auxiliary > div) { background: #fbfcfe; padding: 20px; }
 .conversation-empty { display: flex; min-height: 300px; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 40px 24px; text-align: center; }
+.assistant-mark { display: grid; width: 56px; height: 56px; place-items: center; border: 1px solid #dce6f5; border-radius: 18px; color: var(--action-primary); background: #eff4fd; }
+.conversation-empty h2 { margin-top: 8px; font-size: 22px; font-weight: 600; letter-spacing: -.03em; }
 .conversation-empty p { max-width: 340px; font-size: 14px; line-height: 1.8; color: var(--text-secondary); }
 .user-message { border-bottom-right-radius: 5px; background: #edf2fa; color: #243b5b; }
 .assistant-response { color: #33435b; line-height: 1.85; }

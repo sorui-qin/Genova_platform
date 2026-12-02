@@ -37,6 +37,7 @@
         <p v-else-if="!resources.length" class="py-3 text-sm text-muted-foreground">{{ t('platform.noResourcesHint') }}</p>
         <div v-else class="grid gap-4 md:grid-cols-2 xl:grid-cols-3"><article v-for="resource in resources" :key="resource.id" class="flex min-w-0 items-center gap-3 rounded-lg border p-3"><FileBox class="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden="true" /><div class="min-w-0 flex-1"><p class="truncate text-sm font-medium" :title="resource.name">{{ resource.name }}</p><p class="mt-1 text-xs text-muted-foreground">{{ new Date(resource.updated_at).toLocaleDateString(locale) }}</p></div><Button variant="ghost" size="sm" as-child><RouterLink :to="resource.to">{{ resource.reusable ? t('platform.reuseResource') : t('platform.openResource') }}</RouterLink></Button></article></div>
       </section>
+      <RouterLink to="/help" class="flex items-center gap-2 self-start text-sm text-muted-foreground hover:text-primary"><BookOpen class="h-4 w-4" aria-hidden="true" />{{ t('platform.usageGuide') }}<ArrowRight class="h-4 w-4" aria-hidden="true" /></RouterLink>
     </div>
   </AppFrame>
 </template>
@@ -44,7 +45,7 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { ArrowRight, ArrowUpRight, Bot, ChevronDown, FileBox, Plus, RefreshCw } from 'lucide-vue-next'
+import { ArrowRight, ArrowUpRight, Bot, BookOpen, ChevronDown, FileBox, Plus, RefreshCw } from 'lucide-vue-next'
 import AppFrame from '@/components/Layout/appFrame.vue'
 import PageHeader from '@/components/workbench/PageHeader.vue'
 import FeedbackState from '@/components/workbench/FeedbackState.vue'

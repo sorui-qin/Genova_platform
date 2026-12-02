@@ -14,6 +14,8 @@
             >
               {{ $t('platform.results') }}
             </router-link>
+            <ChevronRight class="h-3 w-3 text-slate-400" />
+            <span class="max-w-44 truncate font-medium text-slate-700" :title="jobName">{{ jobName }}</span>
           </nav>
       </template></PageHeader>
 

@@ -5,7 +5,7 @@
       <FocusScope as-child :trapped="isMobile && mobileSidebarOpen" :loop="isMobile && mobileSidebarOpen" @mount-auto-focus.prevent @unmount-auto-focus.prevent>
         <aside id="app-sidebar" :role="isMobile && mobileSidebarOpen ? 'dialog' : undefined" :aria-modal="isMobile && mobileSidebarOpen ? true : undefined" :aria-label="t('platform.appNavigation')" class="app-sidebar" :class="isMobile ? mobileSidebarOpen ? 'fixed inset-y-0 left-0 z-50 w-56' : 'hidden' : 'relative h-full w-full'">
           <div class="flex h-14 shrink-0 items-center gap-2 px-4">
-            <RouterLink to="/dashboard" :aria-label="t('platform.dashboard')" :title="t('platform.dashboard')" class="flex min-w-0 flex-1 items-center gap-3">
+            <RouterLink to="/" :aria-label="t('platform.home')" :title="t('platform.home')" class="flex min-w-0 flex-1 items-center gap-3">
               <img :src="genovaIcon" alt="Genova" class="h-8 w-8 shrink-0 object-contain" />
               <span v-if="isSidebarExpanded" class="truncate text-lg font-semibold tracking-tight">Genova</span>
             </RouterLink>

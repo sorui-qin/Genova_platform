@@ -158,7 +158,8 @@ const isAuthenticated = ref(false)
 
 const navItems = computed(() => [
   { label: translate('platform.overview'), target: 'overview' },
-  { label: translate('platform.howItWorks'), target: 'modules' },
+  { label: translate('platform.modules'), target: 'modules' },
+  { label: translate('platform.workflows'), target: 'workflows' },
   { label: translate('platform.usageGuide'), target: 'guide' },
 ])
 
