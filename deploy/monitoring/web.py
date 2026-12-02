@@ -194,7 +194,7 @@ class Accounts:
 
 
 class BusinessAPI:
-    """Only the two private task-management routes use the local service credential."""
+    """Only the private task-management routes use the local service credential."""
 
     def __init__(self, credential_path, actor_id, port=18000):
         self.credential_path = credential_path
@@ -234,7 +234,9 @@ class BusinessAPI:
             except ValueError:
                 raise ApiError(503, "business_unavailable", "Invalid response from Genova API") from None
             detail = result.get("detail") if isinstance(result, dict) else None
-            if (response.status == 503 and detail == "Monitoring service not configured") or (method == "GET" and response.status in (404, 405)):
+            if (response.status == 503 and detail == "Monitoring service not configured") or (
+                method == "GET" and (response.status == 405 or (response.status == 404 and detail == "Not Found"))
+            ):
                 raise ApiError(503, "business_authorization_unavailable", "Monitoring authorization is unavailable")
             if response.status >= 500:
                 raise ApiError(503, "business_unavailable", "Genova API or database unavailable")
@@ -248,6 +250,12 @@ class BusinessAPI:
 
     def tasks(self, params):
         return self.request("GET", "/tasks?" + urlencode(params))
+
+    def task_failures(self, job_id):
+        return self.request("GET", f"/tasks/{job_id}/failures")
+
+    def failure_logs(self, job_id, task_id):
+        return self.request("GET", f"/tasks/{job_id}/failures/{task_id}/logs")
 
     def cancel(self, operation):
         return self.request("POST", "/operations", operation)
@@ -293,7 +301,7 @@ def operation_payload(data):
             raise ValueError
         if operation in ("cancel_job", "cancel_workflow"):
             target = str(uuid.UUID(target))
-        elif operation not in ("start_service", "restart_service"):
+        elif operation not in ("start_service", "restart_service", "check_cuda_service"):
             raise ValueError
         return {"id": str(uuid.UUID(data["id"])), "operation": operation, "target": target, "reason": reason.strip(), "confirmed": True}
     except (KeyError, ValueError, TypeError, AttributeError):
@@ -322,6 +330,12 @@ class MonitorWeb:
                     "offset": integer(query.get("offset", "0"), 0, 1_000_000_000),
                 }
                 return self.business.tasks(params)
+            match = re.fullmatch(r"tasks/([0-9a-fA-F-]{36})/failures", path)
+            if match:
+                return self.business.task_failures(str(uuid.UUID(match.group(1))))
+            match = re.fullmatch(r"tasks/([0-9a-fA-F-]{36})/failures/([0-9a-fA-F-]{36})/logs", path)
+            if match:
+                return self.business.failure_logs(str(uuid.UUID(match.group(1))), str(uuid.UUID(match.group(2))))
             if path == "series":
                 return self.rpc("series", hours=integer(query.get("hours", "24"), 1, 336))
             if path in ("overview", "alerts", "operations", "settings"):

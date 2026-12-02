@@ -1,28 +1,25 @@
-# Genova 镜像分发
+# Genova 镜像发布与维护
 
-English installation instructions: [README.en.md](README.en.md).
+**[在线平台](http://cadd.zju.edu.cn/genova/) · [Docker 镜像（Zenodo）](https://zenodo.org/records/24141476) · [English installation guide](README.en.md)**
 
-本部署包用于全新安装，包含前端、API、后台任务服务、PostgreSQL、Redis、
-蛋白准备、SurfGen、ECloudGen、DELETE 和 TarPass。现有源码开发部署继续使用 `VERSE/docker-compose.yml`。
+Genova 将蛋白准备、分子生成或优化及候选分子评价整合为端到端的分子设计平台。研究人员可以直接使用在线平台，也可以自行部署。
 
-## 分子生成高级设置
+本地安装优先下载 Zenodo 离线镜像包，并使用包内配套的镜像、Compose 和配置模板完成部署。
+本文件同时记录接收方安装、维护者构建与历史版本的更新事项。
+Zenodo 的发布包是固定版本快照；当前源码及以下维护记录可能包含后续更新。
 
-SurfGen / DELETE 开放搜索宽度（500）、最大生长步数（50）和随机种子（分别为 2020 / 2023）；元素概率阈值（0.3）、成键概率阈值（0.4）锁定为只读展示，后端拒绝修改。ECloudGen 开放解码噪声（0.1）、逆温度（2）、电子云数、每云解码次数和随机种子（默认 42，不可留空）。电子云数根据目标分子数估算，每云解码次数默认 100，两者可自定义；修改目标数量时重新计算。预算倍数在界面隐藏，内部默认 3。生成数量始终显示在高级设置之外；EPSO 仅展示可编辑设置及说明。
-
-参数随 Job 保存并用于任务恢复。ECloudGen 修改噪声或逆温度后，原产量校准只用于初始预算估算；仍按实际产量补采样，受总预算限制。每云最多解码指定次数，batch 32，末批按剩余次数执行；保留全局去重。
-
-开发环境更新后重启 `backend-api`、`worker-surfgen`、`worker-ecloudgen`；DELETE 必须通过现有 `deploy/delete.Dockerfile` 重新构建并重新创建 `worker-delete`，以加载采样参数补丁。发布构建会将 runtime 与模型补丁包含在最终镜像中。
+源码开发部署使用 `VERSE/docker-compose.yml`，与发布安装入口分开。
 
 ## 分发与迁移边界
 
-接收方使用 `deploy/compose.yml`，只需同一发布版本的八个应用镜像及 PostgreSQL、Redis 两个官方镜像，
+接收方使用发布包内的 `compose.yml`，只需同一发布版本的八个应用镜像及 PostgreSQL、Redis 两个官方镜像，
 共十个运行镜像。API、后台服务与 Dispatcher 共用 backend 镜像。
 模型代码、权重及运行工具已包含在最终镜像中，无需携带旧版本镜像、本机模型源码或构建缓存。
 Docker 拉取或导出最终镜像时会包含所需层；共享历史层不意味着必须保留历史镜像标签。
 
 `compose.build.yml` 和各 Dockerfile 的旧基础镜像仅属于维护者重新构建的前提，不是接收方运行前提。
 当前维护者构建仍有本地模型源码和基础镜像依赖，尚不等于完整的独立源码构建包。
-分发使用下面的在线拉取或离线导出流程，不在接收方执行构建。
+预构建镜像通过 Zenodo 离线包分发；仅在维护者另行提供镜像仓库时使用在线拉取。不在接收方执行构建。
 
 迁移已有实例时，还需单独备份和恢复 PostgreSQL、共享 `data` 以及原密钥配置；仅迁移镜像不会迁移用户、任务与结果。
 恢复已有加密与认证数据时应保留相关原密钥。密钥通过私密渠道转移，不放入通用分发包。
@@ -37,7 +34,20 @@ DELETE 沿用已验证的 CUDA 11.3 / PyTorch 1.10.1 环境；其他 GPU 模块�
 SurfGen 当前仅完成 RTX 4070 实机验收，RTX 5060 / 50 系列不能据此认定兼容；环境核查与诊断命令见
 [SurfGen GPU 兼容性检查](SURFGEN_COMPATIBILITY.md)。
 
-在本目录执行。先生成独立配置，已有 `.env` 时不要覆盖：
+### 下载并导入 Zenodo 发布包
+
+从 [Zenodo](https://zenodo.org/records/24141476) 下载并解压完整发布包，
+进入包含 `compose.yml`、`.env.example`、`SHA256SUMS` 和 `images.tar.gz` 的目录。
+先校验文件并导入全部镜像：
+
+```bash
+sha256sum -c SHA256SUMS
+docker image load -i images.tar.gz
+```
+
+### 配置实例
+
+仍在解压后的安装目录执行。先生成独立配置，已有 `.env` 时不要覆盖：
 
 ```bash
 test ! -e .env && cp .env.example .env
@@ -49,19 +59,25 @@ openssl rand -hex 32
 
 将三次生成的值分别填入 `.env` 的 `POSTGRES_PASSWORD`、`REDIS_PASSWORD`、
 `JWT_SECRET`。数据库与 Redis 的密码使用上述十六进制值，避免连接 URL 的转义问题。
-`IMAGE_REPOSITORY` 和 `PLATFORM_VERSION` 必须与发布者提供的镜像一致。
+`IMAGE_REPOSITORY` 和 `PLATFORM_VERSION` 保持包内模板的值，不混用其他发布版本的配置。已有实例迁移时保留原密钥。
 默认网页端口为 `18001`，可通过 `WEB_PORT` 修改；数据库和 Redis 不暴露宿主机端口。
-普通注册和访客绑定不会授予后台管理权限。启用可选监控时，在安装命令中指定管理员邮箱即可。安装程序自动设置唯一的监控管理员账号、初始密码及与业务后端的专用授权，无需注册业务管理员、查询用户 UUID 或手动授权。已有数据库中的历史管理员标记仍保留。
+### 启动服务
 
-账户恢复无需邮件服务。注册、访客转为正式账号以及重置密码后，平台会发放新的长期有效、仅可使用一次的恢复码，用户须复制或下载保存。已有正式账号登录后可在「设置 → 账户安全」中补发或更换恢复码（需要当前密码）；服务器只保存恢复码的哈希。升级时自动添加可空的恢复码字段，不改变已有账号和任务。忘记密码时，在登录页输入注册邮箱、恢复码与新密码即可完成重置。改密或重置后旧 HTTP Token 立即失效，已连接 WebSocket 在发送下一条事件前或最长约 5 秒内断开。
-
-如果用户没有恢复码且忘记密码，管理员须先核实账号归属，再生成 30 分钟内有效的一次性链接并私下转交。链接使用 `.env` 的 `PUBLIC_BASE_URL`（须含 `/genova`），与 ChatGPT 授权共用此配置。公网部署应使用 HTTPS。
+使用已导入的离线镜像启动，不访问镜像仓库：
 
 ```bash
-docker compose --env-file .env -f compose.yml exec backend-api python -m backend.password_reset user@example.com
+docker compose --env-file .env -f compose.yml config --quiet
+docker compose --env-file .env -f compose.yml up -d --no-build --pull never --wait
+docker compose --env-file .env -f compose.yml ps
 ```
 
-**通过镜像仓库安装：**
+打开 [http://localhost:18001/genova/](http://localhost:18001/genova/)，远程访问时替换为服务器地址。
+API、文件下载和 WebSocket 通过同一入口代理。
+
+### 备选方式：通过镜像仓库安装
+
+仅当维护者额外提供了镜像仓库及与镜像版本匹配的部署配置时，才使用此方式。
+Zenodo 是公开镜像的主要分发渠道，不假定存在公共 Docker Registry。
 
 ```bash
 docker compose --env-file .env -f compose.yml config --quiet
@@ -69,25 +85,28 @@ docker compose --env-file .env -f compose.yml pull
 docker compose --env-file .env -f compose.yml up -d --no-build --wait
 ```
 
-**通过离线包安装：** 保持包内文件不变，先校验，再导入。
+### 账户与监控（按发布版本）
+
+普通注册和访客绑定不会授予后台管理权限。对包含可选监控组件的版本，启用监控时在安装命令中指定管理员邮箱即可。安装程序自动设置唯一的监控管理员账号、初始密码及与业务后端的专用授权，无需注册业务管理员、查询用户 UUID 或手动授权。已有数据库中的历史管理员标记仍保留。
+
+支持账户恢复码的版本无需邮件服务。注册、访客转为正式账号以及重置密码后，平台会发放新的长期有效、仅可使用一次的恢复码，用户须复制或下载保存。已有正式账号登录后可在「设置 → 账户安全」中补发或更换恢复码（需要当前密码）；服务器只保存恢复码的哈希。升级时自动添加可空的恢复码字段，不改变已有账号和任务。忘记密码时，在登录页输入注册邮箱、恢复码与新密码即可完成重置。改密或重置后旧 HTTP Token 立即失效，已连接 WebSocket 在发送下一条事件前或最长约 5 秒内断开。
+
+如果用户没有恢复码且忘记密码，管理员须先核实账号归属，再生成 30 分钟内有效的一次性链接并私下转交。链接使用 `.env` 的 `PUBLIC_BASE_URL`（须含 `/genova`），与 ChatGPT 授权共用此配置。公网部署应使用 HTTPS。
 
 ```bash
-sha256sum -c SHA256SUMS
-docker image load -i images.tar.gz
-docker compose --env-file .env -f compose.yml config --quiet
-docker compose --env-file .env -f compose.yml up -d --no-build --pull never --wait
+docker compose --env-file .env -f compose.yml exec backend-api python -m backend.password_reset user@example.com
 ```
 
-打开 `http://服务器地址:18001/genova/`。API、文件下载和 WebSocket 通过同一入口代理。
-
-**可选监控组件：** 普通安装默认不安装或启动监控服务。需要管理员监控的用户，可在 Genova 安装完成后按 [管理员监控安装说明](monitoring/README.md) 单独执行安装脚本并启用监控 Compose overlay。独立监控网站使用本机端口 18002，支持可选的 Tailscale 访问。一次管理员登录即可使用全部五个栏目；不安装监控也可正常使用平台。
+**可选监控组件：** 普通安装不需要监控服务。对包含监控组件的发布版本，需要监控的用户可在 Genova 安装完成后按 [管理员监控安装说明](monitoring/README.md) 单独执行安装脚本并启用监控 Compose overlay。独立监控网站使用本机端口 18002，支持可选的 Tailscale 访问。一次管理员登录即可使用全部五个栏目；不安装监控也可正常使用平台。
 重启服务无需重新导入镜像或配置数据库。
+
+### 数据持久化与升级
 
 PostgreSQL 使用 `pgdata` 命名卷，上传文件和结果使用 `data` 命名卷；卷名由 Compose
 项目名隔离。API 首次启动时自动建表并初始化内置数据集，后台服务等待初始化完成。
 所有处理文件的容器均使用 `/app/data`，内置数据集固定为 `/app/builtin_datasets`。
-单卡默认 GPU 0：`SURFGEN_CUDA_VISIBLE_DEVICES` 控制 SurfGen/ECloudGen/TarPass，
-`DELETE_CUDA_VISIBLE_DEVICES` 控制 DELETE。四者共用 GPU 文件锁，串行执行 GPU 阶段。
+单卡默认 GPU 0：`SURFGEN_CUDA_VISIBLE_DEVICES` 控制 SurfGen/ECloudGen/EPSO/TarPass，
+`DELETE_CUDA_VISIBLE_DEVICES` 控制 DELETE。各模型服务共用 GPU 文件锁，串行执行 GPU 阶段。
 保留安装目录名称及项目名，避免启动到另一组空卷。不要使用 `down -v` 删除需要保留的数据。
 Redis 使用 `redisdata` 卷和 AOF（`appendfsync always`）持久化队列。消息处理成功后才确认，
 进程重启恢复未确认消息；后台重启会重新投递未完成任务的 Outbox，已保存的模型回执避免重复推理。
@@ -103,12 +122,12 @@ Redis 使用 `redisdata` 卷和 AOF（`appendfsync always`）持久化队列。�
 
 ## 2. 发布者构建
 
-以下命令在完整源码仓库根目录执行。先按上节创建 `deploy/.env`，设置本次版本及镜像仓库地址，
-例如 `IMAGE_REPOSITORY=ghcr.io/your-org/genova`、`PLATFORM_VERSION=1.0.2`。
-本地验证可以保持默认仓库名 `genova`。版本发布后不覆盖同名标签。
+以下命令在完整源码仓库根目录执行。按模板创建 `deploy/.env`，填入本次发布的 `IMAGE_REPOSITORY` 和 `PLATFORM_VERSION`。
+本地构建可使用仓库名 `genova`。版本发布后不覆盖同名标签。
+接收方不必执行本节的构建步骤。
 
-平台仓库不再包含 SurfGen/DELETE 模型源码。正常部署直接拉取最终镜像。
-维护者更新 SurfGen adapter 时，先拉取已发布镜像作为基础：
+平台仓库不再包含 SurfGen/DELETE 模型源码。正常部署使用 Zenodo 最终镜像。
+维护者更新 SurfGen adapter 时，将已验证的 SurfGen 镜像作为构建基础；如果该镜像位于维护者的仓库中，可按以下示例获取：
 
 ```bash
 export SURFGEN_BASE_IMAGE='你的镜像仓库域名/你的命名空间/genova:surfgen-1.0.2'
@@ -139,9 +158,10 @@ docker compose --env-file deploy/.env -f deploy/compose.yml -f deploy/compose.bu
 模型本身或权重更新需要由模型维护者提供新镜像。
 前端固定构建为 `/genova/`，由 Nginx 提供服务。前端镜像也包含单独构建的监控网页文件，供监控安装脚本使用。修改代码后重新构建对应发布镜像。
 
-**推送应用镜像：** 八个应用镜像共用一个仓库，以 `backend-1.0.2`、
-`frontend-1.0.2`、`protein-preparation-1.0.2`、`surfgen-1.0.2`、
-`ecloudgen-1.0.2`、`epso-1.0.2`、`delete-1.0.2`、`tarpass-1.0.2` 标签区分。先登录仓库。
+**可选：推送应用镜像到维护者仓库。** 八个应用镜像共用一个仓库，分别以
+`backend-${PLATFORM_VERSION}`、`frontend-${PLATFORM_VERSION}`、`protein-preparation-${PLATFORM_VERSION}`、
+`surfgen-${PLATFORM_VERSION}`、`ecloudgen-${PLATFORM_VERSION}`、`epso-${PLATFORM_VERSION}`、
+`delete-${PLATFORM_VERSION}`、`tarpass-${PLATFORM_VERSION}` 标签区分。仓库推送不是 Zenodo 发布的前提。
 
 使用新配置构建的镜像已经具有目标标签，可直接推送：
 
@@ -154,18 +174,20 @@ PostgreSQL 与 Redis 使用官方镜像，在线安装直接拉取。
 向接收方提供本目录的 `compose.yml`、`.env.example`、`README.md`、`DELETE.md`、`SURFGEN_COMPATIBILITY.md` 及 `monitoring/`（若使用监控），并告知镜像仓库地址和版本。
 不要发送自己的 `.env`。
 
-**导出完整离线包：** 先确保官方镜像也在本地；导出参数使用本次版本和镜像仓库地址。
+**导出完整离线包：** 先确保官方镜像也在本地，并在当前 Shell 设置与发布配置一致的 `PLATFORM_VERSION`、`IMAGE_REPOSITORY`。
 
 ```bash
 docker compose --env-file deploy/.env -f deploy/compose.yml pull postgres redis
-bash deploy/export.sh deploy/dist/genova-1.0.2-single-repo 1.0.2 "$IMAGE_REPOSITORY"
+bash deploy/export.sh "deploy/dist/genova-${PLATFORM_VERSION}" "$PLATFORM_VERSION" "$IMAGE_REPOSITORY"
 ```
 
 第三个参数填写实际镜像仓库地址（本地构建默认是 `genova`），输出到新的版本目录。
 
 导出脚本包含十个去重后的运行镜像、部署文件、独立监控网页、空密钥模板、镜像名称和 ID 清单及 SHA-256
 校验文件。它不读取实例 `.env`、数据卷或业务数据；目标目录已存在时拒绝覆盖。
-镜像缺失或导出中断时不会产生完整发布目录。传送整个输出目录即可。
+镜像缺失或导出中断时不会产生完整发布目录。
+对外发布前核对镜像清单、校验文件、适用的许可证及其他发布材料，再将完整目录打包上传至 Zenodo。
+公开发布入口为 [Zenodo record 24141476](https://zenodo.org/records/24141476)。
 
 ## 3. 验证与维护
 
@@ -199,16 +221,29 @@ docker compose --env-file .env -f compose.yml exec -T worker-tarpass python -c \
   < generated.sdf
 ```
 
-升级前等待任务完成，修改 `.env` 中版本，拉取或导入对应镜像，再运行 `up -d --no-build`。
-本次提供全新安装，不提供跨版本数据库迁移或历史实例备份恢复。
+升级前等待任务完成并备份业务数据，导入新版本镜像、使用配套 Compose 和配置，保留实例密钥及 Compose 项目名，再启动服务。
+同版本主机迁移参考中文安装指南；当前不提供自动跨版本数据库迁移流程。
 
 容器报告 NVML 或 CUDA 初始化错误时，先对照宿主机和同镜像临时容器，再决定是否重新创建受影响的 Worker。离线包内在同目录的 `README.zh-CN.md` 查看排查命令、恢复验证和 2026-11-24 的 EPSO / TarPass 案例。 [源码仓库 GPU 排障](../README.zh-CN.md#gpu-排障系统升级后容器无法使用-cuda)
 
-## Genova 更名部署
+## 历史版本与开发记录
+
+以下记录保留维护过程中的配置、实现变化和升级注意事项，不作为 Zenodo 固定发布包的默认参数或当前配置模板。
+实际安装与升级以对应版本的文档、源码和配置为准。
+
+### 分子生成高级设置
+
+SurfGen / DELETE 开放搜索宽度（500）、最大生长步数（50）和随机种子（分别为 2020 / 2023）；元素概率阈值（0.3）、成键概率阈值（0.4）锁定为只读展示，后端拒绝修改。ECloudGen 开放解码噪声（0.1）、逆温度（2）、电子云数、每云解码次数和随机种子（默认 42，不可留空）。电子云数根据目标分子数估算，每云解码次数默认 100，两者可自定义；修改目标数量时重新计算。预算倍数在界面隐藏，内部默认 3。生成数量始终显示在高级设置之外；EPSO 仅展示可编辑设置及说明。
+
+参数随 Job 保存并用于任务恢复。ECloudGen 修改噪声或逆温度后，原产量校准只用于初始预算估算；仍按实际产量补采样，受总预算限制。每云最多解码指定次数，batch 32，末批按剩余次数执行；保留全局去重。
+
+开发环境更新后重启 `backend-api`、`worker-surfgen`、`worker-ecloudgen`；DELETE 必须通过现有 `deploy/delete.Dockerfile` 重新构建并重新创建 `worker-delete`，以加载采样参数补丁。发布构建会将 runtime 与模型补丁包含在最终镜像中。
+
+### Genova 更名部署
 
 升级前先排空运行任务并备份数据库、共享数据与密钥配置；保留上一版完整镜像供回退。镜像更新与业务数据迁移分别进行。
 
-### EPSO Worker
+#### EPSO Worker
 
 `worker-epso` 和 `worker-ecloudgen` 分别消费自己的队列。EPSO 使用独立镜像，构建时复用同版本 ECloudGen 的模型环境和权重，以及 TarPass 的配体准备和 GNINA 环境。 [EPSO 镜像与部署](EPSO.md#参数来源与部署)
 
@@ -222,7 +257,7 @@ SurfGen 和 ECloudGen 的基础镜像只作为多阶段构建的环境来源；�
 CSV → TarPass 流程及验证命令见 [EPSO.md](EPSO.md)。
 
 
-## Agent 多轮预算与继续处理（c7bc945 后增量）
+### Agent 多轮预算与继续处理（c7bc945 后增量）
 
 开发和发布环境均使用 `.env.example` 中的 `AGENT_*` 配置：单请求输出 8192、回合累计输出 32768、16 次模型请求、24 次工具尝试、240 秒活跃期限、300 秒租约；历史目标 24000 估算词元、输入硬上限 32768、最终字节保护 512000。租约必须至少比期限多 60 秒。
 
@@ -244,7 +279,7 @@ docker compose --env-file .env -f compose.yml logs --since 5m backend-api workfl
 
 “继续处理”恢复的是未完成 Agent 回合：每任务链最多两次、每账户每小时十次；原账单与检查点保留，重新校验权限/版本/输入，规划身份跨恢复保持一致。它不会替代审批或自动重新提交已运行的科学任务。
 
-## LLM API 多配置迁移
+### LLM API 多配置迁移
 
 已有实例升级时，使用包含本次改动的 backend/frontend 镜像，在重启服务前执行迁移（当前目录为 `deploy`）：
 
@@ -257,7 +292,7 @@ docker compose --env-file .env -f compose.yml up -d --force-recreate --no-deps b
 
 迁移可重复执行，保留已有 LLM 配置和加密密钥；新建实例由现有建表流程创建所需表。
 
-### Help 知识库
+#### Help 知识库
 
 `/help`（默认地址 `/genova/help`）跟随平台语言设置，提供双语模型指南、参数说明、全部 TarPass 后筛指标和参考文献；只读接口为 `GET /api/v1/help`，不返回用户或任务数据。
 
@@ -267,7 +302,7 @@ docker compose --env-file .env -f compose.yml up -d --force-recreate --no-deps b
 
 发布时更新 backend/frontend 最终镜像；已有 Dockerfile 会包含知识文件，不需要数据库迁移、模型重建或接收方源码目录。开发环境的后端挂载修改后重启 `backend-api`；其他加载 Agent 代码的后台进程也需随版本更新。无需额外向量数据库或在线文献服务。
 
-## 本地与局域网 ChatGPT OAuth
+### 本地与局域网 ChatGPT OAuth
 
 Agent 的 LLM 设置支持 API Key 和 ChatGPT OAuth。OAuth 用于个人本地及局域网自托管试用；不改变 Genova 账户登录。首次使用按官方动态注册流程申请用户授权，不需要 client secret 或合作伙伴 API Key。
 
@@ -296,7 +331,7 @@ docker compose --env-file deploy/.env -f deploy/compose.yml -f deploy/compose.ch
 
 官方协议：[注册与授权](https://developers.openai.com/siwc/token-sharing-open-source/sign-in)、[会话管理](https://developers.openai.com/siwc/token-sharing-open-source/profiles-and-sessions)、[推理限制](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations)。
 
-## Clash Verge / 用户级代理
+### Clash Verge / 用户级代理
 
 按步骤操作请看 [代理设置指南](代理设置指南.md)，包含平台用户操作、管理员设置和其他代理软件的填写方法。
 
@@ -317,7 +352,7 @@ Clash Verge 需开启 Allow LAN，并监听容器可访问的宿主机地址；�
 若授权或代理设置接口返回 404，检查 `/openapi.json` 是否包含 `/api/v1/agent/settings/chatgpt/start` 和 `/api/v1/agent/settings/proxy`。服务健康但缺少这些路由，说明运行的镜像或源码挂载未包含此分支代码；重新创建对应服务。多个分支共用 `verse` Compose 项目时，启动另一个分支会覆盖当前 API 和 Worker 的挂载配置。
 
 
-## LLM 推理设置
+### LLM 推理设置
 
 设置 → LLM 配置 → 读取模型能力，选择推理档位、思考开关或思考 Token 上限后保存。选择“模型默认”时省略对应参数；思考 Token 上限和推理强度是不同控制，不转换成统一档位。配置切换恢复已保存值，主动修改 Base URL 或模型时重置推理设置。
 
@@ -331,7 +366,7 @@ OpenAI 官方 `gpt-6-luna` 自动使用 Responses，以支持推理与工具调�
 
 OAuth、代理及推理设置已合并到 `main`；ChatGPT OAuth 仍仅用于个人本地试用，局域网远程浏览器可通过配置的平台地址手动提交本机回调地址。公网部署使用 API Key 配置，不启用本机 OAuth 部署覆盖配置。公网迁移使用 API Key 配置，不携带本地 OAuth 授权记录。GPT API Key 仍受供应商地区政策和服务器网络出口限制；不自动使用代理、转发服务或替换模型。
 
-## 两周数据保留
+### 两周数据保留
 
 默认 `DATA_RETENTION_ENABLED=false`，不会自动删除数据，也不显示保留声明。需要开启时，在本部署 `.env` 设置 `DATA_RETENTION_ENABLED=true`，在发布目录执行：
 
@@ -349,7 +384,7 @@ API、后台和工作流服务必须使用同一开关。无需修改前端构�
 首次升级到支持此功能的版本时，需部署对应的后端、Dispatcher、模型 Worker 和前端镜像，再开启开关；各 Worker 的新版队列入口用于识别过期回执，不改变模型推理逻辑。发布交付仍只需最终版本镜像、部署配置及适配的宿主 GPU 驱动，已有实例另行迁移数据库、共享数据和密钥配置。
 
 
-## 资源准入与主动删除
+### 资源准入与主动删除
 
 访客同时允许 1 个未结束计算，正式账号允许 3 个；一次 Context 兼容性校验共用一个名额，PLIP 预览单独占用名额。取消后实际进程仍运行时继续占用。
 存储默认上限为访客 500 MB、正式账号 5120 MB，统计自有数据集、任务产物及等待清理文件，硬链接去重。超限拒绝新计算与上传，已接受的计算可完成。
@@ -363,7 +398,7 @@ API、后台和工作流服务必须使用同一开关。无需修改前端构�
 维护端模型镜像构建需要 Docker Buildx／BuildKit；接收方运行最终镜像，无需构建工具或历史镜像。
 
 
-### 智能体只读排障与上下文预算（2026-10-28）
+#### 智能体只读排障与上下文预算（2026-10-28）
 
 智能体可按名称查找本人可访问的 Job 及关联准备资源，读取子任务错误、日志和报告。诊断源限定在该 Job 工作目录中的日志与准备报告，按来源 ID 读取，过滤敏感信息；搜索及分页返回行号、字符位置和文件版本。输入日志视为数据，不授予执行权限。调查达到预算时保存阶段性证据与读取位置，下一轮可续查；不会自动修改参数或重跑计算。历史任务未保留的日志无法还原。
 

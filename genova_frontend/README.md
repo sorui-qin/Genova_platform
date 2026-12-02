@@ -1,4 +1,10 @@
-# Genova 前端
+# Genova 前端开发
+
+[在线平台](http://cadd.zju.edu.cn/genova/) · [Docker 镜像（Zenodo）](https://zenodo.org/records/24141476) · [项目主页](../README.md)
+
+前端提供蛋白准备、从头分子生成、先导优化、候选分子评价的可视化操作界面，以及支持用户审阅和确认的 Agent 辅助工作流。
+
+本文件面向源码开发；普通用户可以直接使用在线平台，或按 [安装指南](../README.zh-CN.md) 使用预构建镜像，无需安装前端开发依赖。
 
 ## 本地启动与 CUDA
 
@@ -19,6 +25,7 @@ docker compose -f ../VERSE/docker-compose.yml restart backend-api backend-worker
 - 蛋白准备
 - SurfGen / ECloudGen 从头分子生成
 - DELETE / EPSO 先导优化
-- TarPass 后处理
+- TarPass 候选分子评价（Postprocessing）
+- Agent 辅助工作流
 
-默认入口为 `http://localhost:18001/genova/`。构建使用 `npm run build`。测试脚本和中英文目录检查在 `test` 分支维护。
+Vite 开发服务的默认入口为 `http://localhost:18001/genova/`。构建使用 `npm run build`。测试脚本和中英文目录检查在 `test` 分支维护。

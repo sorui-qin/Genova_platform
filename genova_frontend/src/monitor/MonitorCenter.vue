@@ -39,7 +39,54 @@
         <section class="bg-white border p-4"><h3 class="font-semibold text-sm mb-3">{{tr('热门页面','Top pages')}}</h3><div v-for="[path,count] in pageRanks" :key="path" class="flex gap-3 items-center py-2 border-b text-sm"><span class="grow truncate">{{path}}</span><span class="w-24 bg-slate-100 h-2"><span class="block h-2 bg-sky-600" :style="{width:`${count/(pageRanks[0]?.[1]||1)*100}%`}" /></span><span class="w-16 text-right tabular-nums">{{count}}</span></div><p v-if="!pageRanks.length" class="text-sm text-slate-500">{{tr('暂无数据','No data')}}</p></section>
         <section class="bg-white border p-4 overflow-auto"><h3 class="font-semibold text-sm mb-3">{{tr('接口性能','API performance')}}</h3><table class="w-full text-xs"><thead><tr class="text-left text-slate-500"><th>{{tr('接口','Endpoint')}}</th><th>{{tr('请求','Requests')}}</th><th>5xx</th><th>P95 (ms)</th></tr></thead><tbody><tr v-for="[path,row] in routeRanks" :key="path" class="border-b"><td class="py-2 break-all">{{path}}</td><td>{{row[0]}}</td><td>{{row[2]}}</td><td>{{p95(row.slice(3))}}</td></tr></tbody></table></section>
       </div>
-      <section v-if="['overview','system'].includes(tab)" class="bg-white border p-4 overflow-auto"><h3 class="font-semibold text-sm mb-3">{{tr('服务状态','Services')}}</h3><table class="min-w-full text-sm"><thead class="text-left text-xs text-slate-500"><tr><th class="py-2">{{tr('服务','Service')}}</th><th>{{tr('状态','Status')}}</th><th :title="tr('100% 表示占满一个逻辑核心','100% = one logical CPU')">{{tr('CPU（近1分钟平均）','CPU (1-min avg)')}}</th><th>{{tr('内存','Memory')}}</th><th>{{tr('心跳','Heartbeat')}}</th><th>{{tr('操作','Action')}}</th></tr></thead><tbody><tr v-for="service in snapshot.services" :key="service.name" class="border-t"><td class="py-2 font-mono text-xs">{{service.name}}</td><td><span :class="service.state==='running' && service.health!=='unhealthy' ? 'text-emerald-700':'text-amber-700'">{{serviceLabel(service)}}</span></td><td>{{service.cpu_percent==null?'—':`${fmt(service.cpu_percent)}%`}}</td><td>{{service.memory || '—'}}</td><td>{{formatTime(service.heartbeat)}}</td><td><Button v-if="service.can_start || service.can_restart" size="sm" variant="outline" :disabled="!available || service.restart_pending" @click="askOperation(service.can_start?'start_service':'restart_service',service.name)">{{service.can_start?tr('启动','Start'):tr('安全重启','Safe restart')}}</Button><span v-else class="text-xs text-slate-400">{{service.restart_pending?tr('维护中','Maintenance'): '—'}}</span></td></tr></tbody></table></section>
+      <section v-if="['overview','system'].includes(tab)" class="bg-white border p-4 overflow-auto">
+        <h3 class="font-semibold text-sm mb-3">{{tr('服务状态','Services')}}</h3>
+        <details v-if="snapshot.host_gpu" class="mb-3 text-xs">
+          <summary class="cursor-pointer" :class="snapshot.host_gpu.ok?'text-emerald-700':'text-red-700'">
+            {{tr('宿主机 GPU','Host GPU')}}: {{snapshot.host_gpu.ok?tr('可访问','Accessible'):tr('检查失败','Check failed')}} · {{formatTime(snapshot.host_gpu.checked_at)}}
+          </summary>
+          <p v-if="snapshot.host_gpu.error" class="mt-1 whitespace-pre-wrap break-all text-red-700">{{snapshot.host_gpu.error}}</p>
+        </details>
+        <table class="min-w-full text-sm">
+          <thead class="text-left text-xs text-slate-500">
+            <tr><th class="py-2">{{tr('服务','Service')}}</th><th>{{tr('状态','Status')}}</th><th :title="tr('100% 表示占满一个逻辑核心','100% = one logical CPU')">{{tr('CPU（近1分钟平均）','CPU (1-min avg)')}}</th><th>{{tr('内存','Memory')}}</th><th>{{tr('心跳','Heartbeat')}}</th><th>{{tr('GPU / CUDA','GPU / CUDA')}}</th><th>{{tr('操作','Action')}}</th></tr>
+          </thead>
+          <tbody>
+            <tr v-for="service in snapshot.services" :key="service.name" class="border-t">
+              <td class="py-2 font-mono text-xs">{{service.name}}</td>
+              <td><span :class="service.state==='running' && service.health!=='unhealthy' ? 'text-emerald-700':'text-amber-700'">{{serviceLabel(service)}}</span></td>
+              <td>{{service.cpu_percent==null?'—':`${fmt(service.cpu_percent)}%`}}</td>
+              <td>{{service.memory || '—'}}</td>
+              <td>{{formatTime(service.heartbeat)}}</td>
+              <td class="py-2 pr-3 min-w-44 max-w-xs">
+                <details v-if="service.gpu_check" class="text-xs">
+                  <summary class="cursor-pointer" :class="gpuCheckClass(service)">{{gpuCheckLabel(service)}}</summary>
+                  <div class="text-slate-500 mt-1">{{formatTime(service.gpu_check.visibility?.checked_at)}}</div>
+                  <div class="mt-2 space-y-2">
+                    <div>
+                      <div>{{tr('GPU 可见性','GPU visibility')}}: {{probeLabel(service.gpu_check.visibility)}}</div>
+                      <div class="text-slate-500">{{formatTime(service.gpu_check.visibility?.checked_at)}}</div>
+                      <p v-if="service.gpu_check.visibility?.error" class="whitespace-pre-wrap break-all text-red-700">{{service.gpu_check.visibility.error}}</p>
+                    </div>
+                    <div>
+                      <div>{{service.gpu_check.kind==='driver'?tr('CUDA 设备读写验证','CUDA device read/write test'):tr('CUDA 张量运算验证','CUDA tensor test')}}: {{probeLabel(service.gpu_check.cuda)}}</div>
+                      <div class="text-slate-500">{{formatTime(service.gpu_check.cuda?.checked_at)}}</div>
+                      <p v-if="service.gpu_check.cuda?.error" class="whitespace-pre-wrap break-all text-red-700">{{service.gpu_check.cuda.error}}</p>
+                      <p v-if="service.gpu_check.pending" class="text-slate-500">{{tr('等待空闲时验证','Awaiting idle verification')}}</p>
+                    </div>
+                  </div>
+                </details>
+                <span v-else class="text-xs text-slate-400">—</span>
+              </td>
+              <td><div class="flex flex-wrap gap-2">
+                <Button v-if="service.can_start || service.can_restart" size="sm" variant="outline" :disabled="!available || service.restart_pending" @click="askOperation(service.can_start?'start_service':'restart_service',service.name)">{{service.can_start?tr('启动','Start'):tr('安全重启','Safe restart')}}</Button>
+                <span v-else class="text-xs text-slate-400">{{service.restart_pending?tr('维护中','Maintenance'): '—'}}</span>
+                <Button v-if="service.can_check_cuda" size="sm" variant="outline" :disabled="!available || service.work_state!=='idle'" @click="askOperation('check_cuda_service',service.name)">{{tr('验证 CUDA','Verify CUDA')}}</Button>
+              </div></td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
       <section v-if="['overview','system'].includes(tab)" class="bg-white border p-4"><h3 class="font-semibold text-sm mb-3">{{tr('任务队列','Task queues')}}</h3><p v-if="!snapshot.business?.queues" class="text-sm text-slate-500">{{tr('队列数据暂不可用','Queue data unavailable')}}</p><div v-else class="grid gap-2 sm:grid-cols-2 lg:grid-cols-4"><div v-for="(queue,name) in snapshot.business.queues" :key="name" class="border p-3"><div class="text-xs font-medium">{{name}}</div><div class="mt-1 text-sm">{{tr('排队','Queued')}}: {{queue.queued}} · {{tr('处理中','Processing')}}: {{queue.processing}}</div></div></div><p class="mt-3 text-xs text-slate-500">PostgreSQL: {{snapshot.business?.db_ok===true?'OK':snapshot.business?.db_ok===false?tr('异常','Error'):'—'}} · Redis: {{snapshot.business?.redis_ok===true?'OK':snapshot.business?.redis_ok===false?tr('异常','Error'):'—'}}</p></section>
     </template>
     <section v-if="tab==='alerts' || tab==='overview'" class="bg-white border p-4"><h3 class="font-semibold text-sm mb-3">{{tr('告警事件','Alerts')}}</h3><p v-if="!alerts.length" class="text-sm text-slate-500">{{available?tr('暂无告警','No alerts'):tr('告警数据不可用','Alerts unavailable')}}</p><div v-for="alert in (tab==='overview'?alerts.slice(0,5):alerts)" :key="alert.id" class="flex flex-wrap items-center gap-3 border-t py-3 text-sm"><span class="text-xs font-medium px-2 py-1" :class="alert.recovered?'bg-slate-100 text-slate-500':alert.severity==='critical'?'text-red-700 bg-red-50':'text-amber-700 bg-amber-50'">{{alert.recovered?tr('已恢复','Recovered'):alert.severity==='critical'?tr('严重','Critical'):tr('预警','Warning')}}</span><div class="grow"><div>{{alertMessage(alert)}}</div><div class="text-xs text-slate-500">{{formatTime(alert.opened)}} {{alert.recovered?` → ${formatTime(alert.recovered)}`:''}}</div></div><Button v-if="!alert.acknowledged" :disabled="!available" variant="outline" size="sm" @click="acknowledge(alert.id)">{{tr('确认','Acknowledge')}}</Button><span v-else class="text-xs text-slate-500">{{tr('已确认','Acknowledged')}}</span></div></section>
@@ -48,14 +95,14 @@
       <section class="bg-white border p-4 overflow-auto"><h3 class="font-semibold text-sm mb-3">{{tr('操作记录','Operations')}}</h3><table class="min-w-full text-xs"><thead><tr class="text-left text-slate-500"><th>{{tr('时间','Time')}}</th><th>{{tr('操作','Action')}}</th><th>{{tr('对象','Target')}}</th><th>{{tr('管理员','Administrator')}}</th><th>{{tr('原因','Reason')}}</th><th>{{tr('结果','Result')}}</th></tr></thead><tbody><tr v-for="op in operations" :key="op.id" class="border-t"><td class="py-2">{{formatTime(op.created)}}</td><td>{{actionLabel(op.action)}}</td><td class="font-mono break-all">{{op.target}}</td><td class="font-mono break-all">{{actorLabel(op.actor)}}</td><td>{{op.reason}}</td><td>{{operationState(op.state)}}<div class="text-slate-500">{{op.message}}</div></td></tr></tbody></table></section>
     </template>
   </div>
-  <Dialog v-model:open="dialogOpen"><DialogContent><DialogHeader><DialogTitle>{{actionLabel(selectedAction)}}</DialogTitle><DialogDescription>{{selectedTarget}}</DialogDescription></DialogHeader><p class="text-sm text-slate-600">{{selectedAction==='restart_service'?tr('最多等待30秒确认空闲。忙碌时会拒绝，不强制中断任务。','Wait up to 30 seconds for idle confirmation. Busy services are not interrupted.'):tr('确认目标后填写操作原因。此操作将被记录。','Verify the target and enter a reason. The operation is audited.')}}</p><label class="text-sm">{{tr('操作原因','Reason')}}<Input v-model="reason" class="mt-1" maxlength="300" /></label><DialogFooter><Button variant="outline" @click="dialogOpen=false">{{tr('返回','Back')}}</Button><Button :disabled="!reason.trim() || operating || !available" @click="execute">{{tr('确认执行','Confirm operation')}}</Button></DialogFooter></DialogContent></Dialog>
+  <Dialog v-model:open="dialogOpen"><DialogContent><DialogHeader><DialogTitle>{{actionLabel(selectedAction)}}</DialogTitle><DialogDescription>{{selectedTarget}}</DialogDescription></DialogHeader><p class="text-sm text-slate-600">{{selectedAction==='restart_service'?tr('最多等待30秒确认空闲。忙碌时会拒绝，不强制中断任务。','Wait up to 30 seconds for idle confirmation. Busy services are not interrupted.'):selectedAction==='check_cuda_service'?tr('仅在 GPU Worker 空闲时执行短暂的 CUDA 验证，不会中断任务。','Run a short CUDA check only when GPU workers are idle. Running tasks are not interrupted.'):tr('确认目标后填写操作原因。此操作将被记录。','Verify the target and enter a reason. The operation is audited.')}}</p><label class="text-sm">{{tr('操作原因','Reason')}}<Input v-model="reason" class="mt-1" maxlength="300" /></label><DialogFooter><Button variant="outline" @click="dialogOpen=false">{{tr('返回','Back')}}</Button><Button :disabled="!reason.trim() || operating || !available" @click="execute">{{tr('确认执行','Confirm operation')}}</Button></DialogFooter></DialogContent></Dialog>
 </template>
 <script setup lang="ts">
 import { computed, ref, onMounted, onUnmounted, watch } from 'vue'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { monitorApi, monitorError, monitorIdentity, monitorSession, monitorText as tr, type MonitorAction, type MonitorOverview, type MonitorPoint, type MonitorAlert, type MonitorOperation, type MonitorThresholds, type MonitorApiStats, type MonitorService } from './api'
+import { monitorApi, monitorError, monitorIdentity, monitorSession, monitorText as tr, type MonitorAction, type MonitorOverview, type MonitorPoint, type MonitorAlert, type MonitorOperation, type MonitorThresholds, type MonitorApiStats, type MonitorService, type MonitorGpuProbe } from './api'
 import { createPagePoller } from '@/utils/pagePolling'
 import { randomMonitorId } from '@/utils/monitorTelemetry'
 import { useToast } from '@/components/ui/toast'
@@ -91,9 +138,25 @@ const pageRanks=computed(()=>Object.entries(historyApi.value?.pages||{}).sort((a
 function p95(bins:number[]) {const n=bins.reduce((a,b)=>a+b,0); if(!n)return '—'; let seen=0;const bounds=[10,25,50,100,250,500,1000,2000,5000,10000,30000,120000,120001];for(let i=0;i<bins.length;i++){seen+=bins[i];if(seen>=n*.95)return i===12?'>120000':String(bounds[i])}return '—'}
 const thresholdFields=computed<{key:keyof MonitorThresholds;label:string}[]>(()=>[{key:'service_misses',label:tr('服务失联次数','Missed service samples')},{key:'disk_warning',label:tr('磁盘预警 (%)','Disk warning (%)')},{key:'disk_critical',label:tr('磁盘严重 (%)','Disk critical (%)')},{key:'api_error_percent',label:tr('API 错误率 (%)','API error rate (%)')},{key:'api_min_requests',label:tr('API 最少请求数/分钟','Minimum API requests/min')},{key:'api_minutes',label:tr('API 异常持续分钟','API error duration (min)')},{key:'queue_minutes',label:tr('队列停滞分钟','Queue stall (min)')}])
 function serviceLabel(service:MonitorService){if(service.restart_pending)return tr('维护中','Maintenance');if(service.health==='unhealthy')return tr('不健康','Unhealthy');if(service.state==='running')return service.work_state==='busy'?tr('运行中 · 忙碌','Running · busy'):service.work_state==='maintenance'?tr('维护中','Maintenance'):(service.name.includes('worker')||service.name==='dispatcher')&&!service.heartbeat?tr('运行中 · 心跳未知','Running · heartbeat unknown'):tr('运行中','Running');return ({exited:tr('已停止','Stopped'),created:tr('未启动','Created'),missing:tr('不存在','Missing'),unknown:tr('未知','Unknown')})[service.state]||service.state}
-function alertMessage(a:MonitorAlert){if(a.key==='inventory')return tr('Docker 状态采集失败','Docker inventory unavailable');if(a.key.startsWith('service:'))return `${tr('服务失联','Service unavailable')}: ${a.key.slice(8)}`;if(a.key.startsWith('disk:'))return `${tr('磁盘容量告警','Disk capacity')}: ${a.key.slice(5)}`;if(a.key.startsWith('queue:'))return `${tr('队列停滞','Queue stalled')}: ${a.key.slice(6)}`;return a.key==='api_errors'?tr('API 服务端错误率过高','High API error rate'):a.key==='cancel_timeout'?tr('取消操作尚未确认','Cancellation not confirmed'):a.message}
-function actionLabel(action:string){return ({start_service:tr('启动服务','Start service'),restart_service:tr('安全重启','Safe restart'),cancel_job:tr('取消任务','Cancel job'),cancel_workflow:tr('取消关联工作流','Cancel associated workflow')})[action]||action}
-function operationState(state:string){return ({pending:tr('等待','Pending'),running:tr('处理中','Running'),succeeded:tr('已提交/完成','Submitted/completed'),rejected:tr('已拒绝','Rejected'),uncertain:tr('结果待确认','Unconfirmed')})[state]||state}
+function probeLabel(result: MonitorGpuProbe | null) {
+  return result == null ? tr('未验证','Not checked') : result.ok ? tr('通过','Passed') : tr('失败','Failed')
+}
+function gpuCheckLabel(service: MonitorService) {
+  const check = service.gpu_check
+  if (!check?.visibility) return tr('未检查','Not checked')
+  if (!check.visibility.ok) return tr('GPU 访问异常','GPU unavailable')
+  if (check.cuda?.ok === false) return tr('CUDA 验证失败','CUDA check failed')
+  if (check.cuda?.ok) return tr('CUDA 已验证','CUDA verified')
+  return tr('GPU 可见 · CUDA 待验证','GPU visible · CUDA unverified')
+}
+function gpuCheckClass(service: MonitorService) {
+  const check = service.gpu_check
+  if (check?.visibility?.ok === false || check?.cuda?.ok === false) return 'text-red-700'
+  return check?.cuda?.ok ? 'text-emerald-700' : 'text-slate-600'
+}
+function alertMessage(a:MonitorAlert){if(a.key==='gpu:host')return a.message.replace('Host GPU unavailable',tr('宿主机 GPU 不可用','Host GPU unavailable'));if(a.key.startsWith('gpu:visibility:'))return a.message.replace('GPU visibility:',tr('GPU 访问异常：','GPU visibility:'));if(a.key.startsWith('gpu:cuda:'))return a.message.replace('CUDA verification:',tr('CUDA 验证失败：','CUDA verification:'));if(a.key==='inventory')return tr('Docker 状态采集失败','Docker inventory unavailable');if(a.key.startsWith('service:'))return `${tr('服务失联','Service unavailable')}: ${a.key.slice(8)}`;if(a.key.startsWith('disk:'))return `${tr('磁盘容量告警','Disk capacity')}: ${a.key.slice(5)}`;if(a.key.startsWith('queue:'))return `${tr('队列停滞','Queue stalled')}: ${a.key.slice(6)}`;return a.key==='api_errors'?tr('API 服务端错误率过高','High API error rate'):a.key==='cancel_timeout'?tr('取消操作尚未确认','Cancellation not confirmed'):a.message}
+function actionLabel(action:string){return ({start_service:tr('启动服务','Start service'),restart_service:tr('安全重启','Safe restart'),check_cuda_service:tr('验证 CUDA','Verify CUDA'),cancel_job:tr('取消任务','Cancel job'),cancel_workflow:tr('取消关联工作流','Cancel associated workflow')})[action]||action}
+function operationState(state:string){return ({pending:tr('等待','Pending'),running:tr('处理中','Running'),succeeded:tr('已提交/完成','Submitted/completed'),rejected:tr('已拒绝','Rejected'),failed:tr('失败','Failed'),uncertain:tr('结果待确认','Unconfirmed')})[state]||state}
 function actorLabel(actor: string) {
   const administrator = monitorSession.value
   return administrator?.actor_id === actor ? administrator.email : actor

@@ -124,6 +124,23 @@ class AdminMonitorResponseOut(BaseModel):
     items: list[AdminMonitorJobOut]
 
 
+class AdminMonitorTaskFailureOut(BaseModel):
+    task_id: UUID
+    task_code: str
+    runtime_task: str | None = None
+    failed_at: datetime
+    error_message: str | None = None
+    error_recorded: bool
+    error_kind: str | None = None
+    exit_code: int | None = None
+
+
+class AdminMonitorFailureLogOut(BaseModel):
+    source: str
+    error_lines: list[str]
+    tail_truncated: bool
+
+
 class DatasetFileOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

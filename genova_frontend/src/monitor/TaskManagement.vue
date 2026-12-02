@@ -120,6 +120,47 @@
           <dt class="text-slate-500">{{ tr('删除时间', 'Deleted') }}</dt><dd>{{ formatTime(detail.deleted_at) }}</dd>
           <dt class="text-slate-500">{{ $t('platform.summary') }}</dt><dd class="[overflow-wrap:anywhere]">{{ taskCounts(detail.task_counts) }}</dd>
         </dl>
+        <section class="mt-5 border-t pt-4" :aria-label="tr('失败详情', 'Failure details')">
+          <div class="mb-3 flex items-center justify-between gap-3">
+            <h3 class="text-sm font-semibold text-slate-900">{{ tr('失败详情', 'Failure details') }}</h3>
+            <Button size="sm" variant="outline" :disabled="failuresLoading" @click="loadFailures(detail.id)">{{ tr('刷新', 'Refresh') }}</Button>
+          </div>
+          <p v-if="failuresLoading" class="text-sm text-slate-500" role="status">{{ tr('正在读取失败记录…', 'Loading failure records…') }}</p>
+          <p v-else-if="failuresError" class="text-sm text-red-700" role="alert">{{ failuresError }}</p>
+          <p v-else-if="!failures.length" class="text-sm text-slate-500">{{ tr('没有失败的子任务。', 'No failed subtasks.') }}</p>
+          <div v-else class="space-y-3">
+            <article v-for="failure in failures" :key="failure.task_id" class="min-w-0 rounded-md border border-red-200 bg-red-50/50 p-3 text-sm">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <strong class="[overflow-wrap:anywhere]">{{ failure.runtime_task || failure.task_code }}</strong>
+                <span class="text-xs text-slate-600">{{ formatTime(failure.failed_at) }}</span>
+              </div>
+              <p v-if="failure.runtime_task && failure.task_code !== failure.runtime_task" class="mt-1 text-xs text-slate-600 [overflow-wrap:anywhere]">{{ failure.task_code }}</p>
+              <p class="mt-1 break-all font-mono text-xs text-slate-500">{{ tr('子任务 ID', 'Subtask ID') }}: {{ failure.task_id }}</p>
+              <p v-if="failure.error_kind" class="mt-2 font-medium text-red-700">{{ failureSummary(failure.error_kind) }}</p>
+              <p v-if="failure.exit_code != null" class="mt-1 text-xs text-slate-600">{{ tr('退出码', 'Exit code') }}: {{ failure.exit_code }}</p>
+              <template v-if="failure.error_message">
+                <p class="mb-1 mt-3 text-xs font-medium text-slate-600">{{ tr('原始报错提示', 'Original error message') }}</p>
+                <pre class="select-text whitespace-pre-wrap rounded border bg-white p-2 font-mono text-xs leading-relaxed [overflow-wrap:anywhere]">{{ failure.error_message }}</pre>
+              </template>
+              <p v-else class="mt-2 text-sm text-slate-600">{{ failure.error_recorded ? tr('已记录错误，但没有可展示的异常提示。', 'An error was recorded, but no displayable exception message was found.') : tr('未记录详细错误。', 'No detailed error was recorded.') }}</p>
+              <div class="mt-3 border-t border-red-100 pt-3">
+                <Button size="sm" variant="outline" :disabled="failureLogs[failure.task_id]?.loading" @click="loadFailureLogs(detail.id, failure.task_id)">
+                  {{ failureLogs[failure.task_id]?.items ? tr('重新读取日志错误', 'Reload log errors') : tr('查看执行日志错误', 'View execution log errors') }}
+                </Button>
+                <p v-if="failureLogs[failure.task_id]?.loading" class="mt-2 text-xs text-slate-500" role="status">{{ tr('正在读取日志末尾…', 'Reading log tails…') }}</p>
+                <p v-else-if="failureLogs[failure.task_id]?.error" class="mt-2 text-xs text-red-700" role="alert">{{ failureLogs[failure.task_id]?.error }}</p>
+                <template v-else-if="failureLogs[failure.task_id]?.items">
+                  <p v-if="!failureLogs[failure.task_id]?.items?.length" class="mt-2 text-xs text-slate-600">{{ tr('未找到可读取的任务执行日志。', 'No readable task execution logs were found.') }}</p>
+                  <div v-for="log in failureLogs[failure.task_id]?.items" :key="log.source" class="mt-3 min-w-0">
+                    <p class="mb-1 break-all font-mono text-xs text-slate-600">{{ log.source }}<span v-if="log.tail_truncated" class="ml-2 font-sans">{{ tr('仅检查末尾', 'Tail only') }}</span></p>
+                    <pre v-if="log.error_lines.length" class="select-text whitespace-pre-wrap rounded border bg-white p-2 font-mono text-xs leading-relaxed [overflow-wrap:anywhere]">{{ log.error_lines.join('\n') }}</pre>
+                    <p v-else class="text-xs text-slate-600">{{ tr('读取范围内未找到错误提示。', 'No error messages found in the inspected range.') }}</p>
+                  </div>
+                </template>
+              </div>
+            </article>
+          </div>
+        </section>
       </div>
       <DialogFooter class="shrink-0 border-t px-5 py-3">
         <Button variant="outline" @click="detailOpen = false">{{ tr('关闭', 'Close') }}</Button>
@@ -129,7 +170,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { Activity, ChevronDown, ListChecks, Users } from 'lucide-vue-next'
 import i18n, { statusLabel, translate } from '@/i18n'
 import { Button } from '@/components/ui/button'
@@ -137,7 +178,7 @@ import { Input } from '@/components/ui/input'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { createPagePoller } from '@/utils/pagePolling'
-import { getAdminMonitor, monitorError, monitorIdentity, monitorText as tr, type AdminMonitorJob, type AdminMonitorStats } from './api'
+import { getAdminMonitor, getAdminMonitorFailureLogs, getAdminMonitorTaskFailures, monitorError, monitorIdentity, monitorText as tr, type AdminMonitorJob, type AdminMonitorStats, type AdminMonitorTaskFailure, type AdminMonitorFailureLog } from './api'
 
 defineProps<{ collectorAvailable: boolean }>()
 const emit = defineEmits<{ (event: 'operation', action: 'cancel_job' | 'cancel_workflow', target: string): void }>()
@@ -156,6 +197,11 @@ const tableViewport = ref<HTMLDivElement>()
 const detailOpen = ref(false)
 const selectedRow = ref<AdminMonitorJob | null>(null)
 const detail = computed(() => selectedRow.value && (rows.value.find(row => row.id === selectedRow.value?.id) || selectedRow.value))
+const failures = ref<AdminMonitorTaskFailure[]>([])
+const failuresLoading = ref(false)
+const failuresError = ref('')
+const failureLogs = ref<Record<string, { loading: boolean; items?: AdminMonitorFailureLog[]; error?: string }>>({})
+let failureRequest = 0
 const pageCount = computed(() => Math.max(1, Math.ceil(totalMatched.value / pageSize)))
 const shownRange = computed(() => rows.value.length ? `${page.value * pageSize + 1}–${page.value * pageSize + rows.value.length}` : '0')
 let poller: ReturnType<typeof createPagePoller> | undefined
@@ -216,6 +262,62 @@ function openDetails(row: AdminMonitorJob) {
   selectedRow.value = row
   detailOpen.value = true
 }
+
+function failureSummary(kind: string) {
+  const labels: Record<string, [string, string]> = {
+    gpu_unavailable: ['Worker 无法访问 GPU', 'Worker cannot access the GPU'],
+    out_of_memory: ['内存或显存不足', 'Out of memory'],
+    timeout: ['执行超时', 'Execution timed out'],
+    file_missing: ['文件缺失', 'File not found'],
+    queue_dispatch_failed: ['任务分发失败', 'Task dispatch failed'],
+  }
+  return labels[kind] ? tr(...labels[kind]) : ''
+}
+
+async function loadFailures(jobId: string) {
+  const current = ++failureRequest
+  const identity = monitorIdentity()
+  const active = () => current === failureRequest && detailOpen.value && detail.value?.id === jobId && monitorIdentity() === identity
+  failuresLoading.value = true
+  failuresError.value = ''
+  failures.value = []
+  failureLogs.value = {}
+  try {
+    const { data } = await getAdminMonitorTaskFailures(jobId)
+    if (active()) failures.value = data
+  } catch (err) {
+    if (active()) failuresError.value = monitorError(err)
+  } finally {
+    if (active()) failuresLoading.value = false
+  }
+}
+
+async function loadFailureLogs(jobId: string, taskId: string) {
+  if (failureLogs.value[taskId]?.loading) return
+  const current = failureRequest
+  const identity = monitorIdentity()
+  const active = () => current === failureRequest && detailOpen.value && detail.value?.id === jobId && monitorIdentity() === identity
+  failureLogs.value[taskId] = { loading: true }
+  try {
+    const { data } = await getAdminMonitorFailureLogs(jobId, taskId)
+    if (active()) failureLogs.value[taskId] = { loading: false, items: data }
+  } catch (err) {
+    if (active()) failureLogs.value[taskId] = { loading: false, error: monitorError(err) }
+  }
+}
+
+// Failure details are fetched on opening or manual refresh. Logs are fetched
+// only by the explicit per-subtask button, never by the list poller.
+watch([detailOpen, () => detail.value?.id], ([open, id]) => {
+  if (open && id) void loadFailures(id)
+  else {
+    failureRequest++
+    failures.value = []
+    failuresError.value = ''
+    failuresLoading.value = false
+    failureLogs.value = {}
+  }
+})
 
 function resetTableScroll() {
   tableViewport.value?.scrollTo({ top: 0, left: 0 })
@@ -288,6 +390,9 @@ onMounted(() => {
   poller = createPagePoller(refresh, () => true, 60000, () => true, monitorIdentity)
   void refresh()
 })
-onUnmounted(() => poller?.dispose())
+onUnmounted(() => {
+  failureRequest++
+  poller?.dispose()
+})
 defineExpose({ refresh })
 </script>

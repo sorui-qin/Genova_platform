@@ -19,6 +19,7 @@ import threading
 import time
 import urllib.request
 import uuid
+from contextlib import ExitStack
 from pathlib import Path
 
 WORKERS = (
@@ -33,6 +34,52 @@ WORKERS = (
     "worker-protein-preparation",
 )
 SERVICES = ("postgres", "redis", "backend-api", "frontend", *WORKERS)
+GPU_WORKERS = {
+    "worker-surfgen": "/opt/conda/envs/surfgen/bin/python",
+    "worker-ecloudgen": "python",
+    "worker-delete": "python3",
+    "worker-epso": "python",
+    "worker-tarpass": "python",
+}
+GPU_INTERVAL = 300
+CUDA_RETRY_INTERVAL = 900
+CUDA_IDLE_TIMEOUT = 6
+TORCH_CHECK = """
+import torch
+x = torch.tensor([1.0, 2.0], device="cuda")
+assert (x + 1).tolist() == [2.0, 3.0], "CUDA result mismatch"
+print("CUDA_OK")
+"""
+# The docking worker does not ship PyTorch. Verify the driver, device context,
+# allocation, device memory operation and readback without adding a dependency.
+DRIVER_CHECK = """
+import ctypes as c
+cuda = c.CDLL("libcuda.so.1")
+def check(name, *args):
+    code = getattr(cuda, name)(*args)
+    if code:
+        error = c.c_char_p()
+        cuda.cuGetErrorName(code, c.byref(error))
+        raise RuntimeError(f"{name}: {error.value.decode() if error.value else code}")
+device = c.c_int()
+context = c.c_void_p()
+ptr = c.c_uint64()
+value = c.c_uint32()
+check("cuInit", 0)
+check("cuDeviceGet", c.byref(device), 0)
+check("cuCtxCreate_v2", c.byref(context), 0, device)
+try:
+    check("cuMemAlloc_v2", c.byref(ptr), c.c_size_t(4))
+    try:
+        check("cuMemsetD32_v2", ptr, c.c_uint(7), c.c_size_t(1))
+        check("cuMemcpyDtoH_v2", c.byref(value), ptr, c.c_size_t(4))
+        assert value.value == 7, "CUDA readback mismatch"
+    finally:
+        check("cuMemFree_v2", ptr)
+finally:
+    check("cuCtxDestroy_v2", context)
+print("CUDA_OK")
+"""
 BINS = (10, 25, 50, 100, 250, 500, 1000, 2000, 5000, 10000, 30000, 120000, 120001)
 DEFAULTS = {
     "service_misses": 3,
@@ -62,6 +109,31 @@ def command(args, timeout=8):
 
 def docker(*args, timeout=8):
     return command(["docker", *args], timeout)
+
+
+def gpu_probe(args, timeout):
+    """Only fixed health commands are executed; keep a single bounded error prompt."""
+    try:
+        result = subprocess.run(
+            args, capture_output=True, text=True, errors="replace", timeout=timeout
+        )
+        output = result.stdout.strip()
+        if result.returncode == 0 and output:
+            return output, {"ok": True, "checked_at": int(time.time()), "error": None}
+        lines = (result.stderr or output).strip().splitlines()
+        error = lines[-1] if lines else (
+            "GPU health check timed out" if result.returncode == 124
+            else f"Health check exited with code {result.returncode}"
+        )
+    except subprocess.TimeoutExpired:
+        error = "GPU health check timed out"
+    except OSError as exc:
+        error = str(exc)
+    return "", {"ok": False, "checked_at": int(time.time()), "error": error[:300]}
+
+
+def gpu_identity(item):
+    return item.get("id"), item.get("started")
 
 
 def container_cpu_ns(pid):
@@ -363,12 +435,14 @@ class Store:
         reason = str(data.get("reason", "")).strip()[:300]
         if (
             action
-            not in ("start_service", "restart_service", "cancel_job", "cancel_workflow")
+            not in ("start_service", "restart_service", "check_cuda_service", "cancel_job", "cancel_workflow")
             or not reason
         ):
             raise ValueError("Invalid operation")
         if action.endswith("_service") and target not in WORKERS:
             raise ValueError("Service not allowed")
+        if action == "check_cuda_service" and target not in GPU_WORKERS:
+            raise ValueError("GPU worker required")
         if action.startswith("cancel_"):
             target = str(uuid.UUID(target))
         with self.lock, self.db:
@@ -450,6 +524,7 @@ class Monitor:
         self.op_lock = threading.Lock()
         self.reconcile_attempted = set()
         self.disk_root = None
+        self.gpu_checks = {}
 
     def inventory(self):
         output = docker(
@@ -651,15 +726,18 @@ class Monitor:
         if self.data_bytes is not None:
             result["data_bytes"] = self.data_bytes
         gpus = []
+        output, host_gpu = gpu_probe(
+            [
+                "nvidia-smi",
+                "--query-gpu=index,utilization.gpu,memory.used,memory.total,temperature.gpu",
+                "--format=csv,noheader,nounits",
+            ],
+            4,
+        )
+        if host_gpu["ok"] and not re.match(r"^\s*\d+\s*,", output):
+            host_gpu.update(ok=False, error=output[:300])
         try:
-            for line in command(
-                [
-                    "nvidia-smi",
-                    "--query-gpu=index,utilization.gpu,memory.used,memory.total,temperature.gpu",
-                    "--format=csv,noheader,nounits",
-                ],
-                4,
-            ).splitlines():
+            for line in output.splitlines():
                 index, util, used, total, temp = [
                     float(v.strip()) for v in line.split(",")
                 ]
@@ -673,7 +751,8 @@ class Monitor:
                     }
                 )
                 gpus.append(int(index))
-        except (OSError, ValueError, subprocess.SubprocessError):
+        except ValueError:
+            # A readable device and unavailable utilization metrics are different.
             pass
         stats = {}
         for name, percent in self.container_cpu(inventory).items():
@@ -709,7 +788,7 @@ class Monitor:
                         result[f"{name}_memory_percent"] = stats[name]["memory_percent"]
             except (OSError, ValueError, KeyError, subprocess.SubprocessError):
                 pass
-        return result, stats, gpus
+        return result, stats, gpus, host_gpu
 
     def measure_data(self, path):
         try:
@@ -745,6 +824,127 @@ class Monitor:
         except OSError:
             return None
 
+    def collect_gpu_checks(self, inventory):
+        """Check container visibility at most once per five minutes and per instance."""
+        for name in GPU_WORKERS:
+            item = inventory.get(name, {})
+            with self.lock:
+                if item.get("state") != "running" or not item.get("id"):
+                    self.gpu_checks.pop(name, None)
+                    continue
+                identity = gpu_identity(item)
+                record = self.gpu_checks.get(name)
+                if not record or record["identity"] != identity:
+                    record = {
+                        "identity": identity, "visibility": None, "cuda": None,
+                        "needs_cuda": True, "next_visibility": 0,
+                    }
+                    self.gpu_checks[name] = record
+                if time.monotonic() < record["next_visibility"]:
+                    continue
+                record["next_visibility"] = time.monotonic() + GPU_INTERVAL
+            output, result = gpu_probe(
+                ["docker", "exec", item["id"], "timeout", "-k", "1s", "4s",
+                 "nvidia-smi", "--query-gpu=uuid", "--format=csv,noheader"],
+                7,
+            )
+            if result["ok"] and not all(line.startswith(("GPU-", "MIG-")) for line in output.splitlines()):
+                result.update(ok=False, error=output[:300])
+            with self.lock:
+                previous = record["visibility"]
+                record["visibility"] = result
+                if previous and previous["ok"] != result["ok"]:
+                    record["needs_cuda"] = True
+                    if record["cuda"] and record["cuda"]["ok"]:
+                        record["cuda"] = None
+                # A failed CUDA test with normal NVML needs a later real retest,
+                # not a false recovery based on visibility alone.
+                if (result["ok"] and record["cuda"] and not record["cuda"]["ok"]
+                        and time.time() - record["cuda"]["checked_at"] >= CUDA_RETRY_INTERVAL):
+                    record["needs_cuda"] = True
+
+    def enqueue_cuda(self, service, operation=None):
+        with self.op_lock:
+            if self.queued:
+                if operation:
+                    self.store.finish(operation, "rejected", "Another operation is in progress")
+                return
+            self.queued.add(service)
+        self.control.submit(self.check_cuda, service, operation)
+
+    def check_cuda(self, service, operation):
+        """Never interrupt work; reserve idle GPU workers only for this short test."""
+        try:
+            if operation:
+                self.store.finish(operation, "running", "Checking CUDA")
+            inventory = self.inventory()
+            item = inventory.get(service, {})
+            with self.lock:
+                record = self.gpu_checks.get(service)
+                beats = dict(self.heartbeats)
+                visibility = record["visibility"] if record else None
+            if (service not in GPU_WORKERS or item.get("state") != "running" or
+                    not record or record["identity"] != gpu_identity(item)):
+                raise ValueError("GPU worker state changed; refresh and retry")
+            with ExitStack() as gates:
+                # All GPU workers share devices on single-GPU deployments.
+                # Idle workers hold work leases during the five-second queue
+                # poll. Stop new admissions and allow one poll to finish.
+                work_gates = []
+                for name in GPU_WORKERS:
+                    worker = inventory.get(name, {})
+                    if worker.get("state") in ("exited", "created") or name not in inventory:
+                        continue
+                    beat = beats.get(name, {})
+                    directory = self.root / "ipc/gates" / name
+                    if (worker.get("state") != "running" or not worker.get("id")
+                            or beat.get("gate_version") != 1
+                            or time.time() - beat.get("at", 0) > 180
+                            or not worker["id"].startswith(beat.get("instance", "!"))
+                            or beat.get("state") != "idle"
+                            or (directory / "restart.json").exists()):
+                        raise ValueError("GPU workers are busy or not ready; retry when idle")
+                    intent = gates.enter_context((directory / "intent.lock").open("r+"))
+                    fcntl.flock(intent, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    work_gates.append(gates.enter_context((directory / "work.lock").open("r+")))
+                deadline = time.monotonic() + CUDA_IDLE_TIMEOUT
+                for gate in work_gates:
+                    while True:
+                        try:
+                            fcntl.flock(gate, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                            break
+                        except BlockingIOError:
+                            if self.stop.is_set() or time.monotonic() >= deadline:
+                                raise ValueError("GPU worker still busy")
+                            time.sleep(0.1)
+                # Use only the configured interpreter and fixed smoke-test code.
+                script = DRIVER_CHECK if service == "worker-tarpass" else TORCH_CHECK
+                output, result = gpu_probe(
+                    ["docker", "exec", item["id"], "timeout", "-k", "2s", "20s",
+                     GPU_WORKERS[service], "-c", script],
+                    25,
+                )
+                if result["ok"] and output.splitlines()[-1] != "CUDA_OK":
+                    result.update(ok=False, error="CUDA check did not confirm its result")
+            with self.lock:
+                if self.gpu_checks.get(service) is record:
+                    record["cuda"] = result
+                    current = record["visibility"]
+                    record["needs_cuda"] = bool(
+                        current and visibility and current["ok"] != visibility["ok"]
+                    )
+            if operation:
+                self.store.finish(
+                    operation, "succeeded" if result["ok"] else "failed",
+                    "CUDA check passed" if result["ok"] else result["error"],
+                )
+        except (OSError, ValueError, subprocess.SubprocessError):
+            if operation:
+                self.store.finish(operation, "rejected", "GPU workers are busy or unavailable; retry when idle")
+        finally:
+            with self.op_lock:
+                self.queued.discard(service)
+
     def collect(self):
         now = int(time.time())
         stamp = now // 60 * 60
@@ -770,7 +970,9 @@ class Monitor:
             api_fresh = now - self.api_time <= 180
             active = len(self.active) if api_fresh else None
             active_visitors = len(self.active_visitors) if api_fresh else None
-        metrics, stats, gpus = self.resources(inventory)
+        metrics, stats, gpus, host_gpu = self.resources(inventory)
+        if inventory_ok:
+            self.collect_gpu_checks(inventory)
         metrics.update(
             api_requests=api["requests"] if api_received else None,
             api_5xx=api["server_errors"] if api_received else None,
@@ -820,6 +1022,18 @@ class Monitor:
                     **stats.get(name, {}),
                 }
             )
+            if name in GPU_WORKERS:
+                with self.lock:
+                    probe = self.gpu_checks.get(name) if inventory_ok else None
+                    services[-1]["gpu_check"] = {
+                        "visibility": probe["visibility"] if probe else None,
+                        "cuda": probe["cuda"] if probe else None,
+                        "pending": probe["needs_cuda"] if probe else False,
+                        "kind": "driver" if name == "worker-tarpass" else "torch",
+                    }
+                services[-1]["can_check_cuda"] = bool(
+                    gate and state == "running" and not marker.exists()
+                )
         if self.web_url:
             # Probe configured loopback only; bypass any host proxy environment.
             try:
@@ -848,6 +1062,7 @@ class Monitor:
             "api": api,
             "services": services,
             "gpus": gpus,
+            "host_gpu": host_gpu if gpus or any(name in inventory for name in GPU_WORKERS) else None,
             "business": (
                 {
                     k: v
@@ -866,6 +1081,16 @@ class Monitor:
         self.evaluate(snapshot, beats, now)
         with self.lock:
             self.latest = snapshot
+        # Automatic CUDA execution is exceptional: a new instance, a visibility
+        # transition or a failed check due for retry. Do not compete with queued work.
+        gpu_services = [v for v in services if v["name"] in GPU_WORKERS and v["state"] == "running"]
+        queues = (business or {}).get("queues")
+        if (inventory_ok and queues and not any(q["queued"] or q["processing"] for q in queues.values())
+                and all(v["can_check_cuda"] and v["work_state"] == "idle" for v in gpu_services)):
+            for v in gpu_services:
+                if v["gpu_check"]["pending"] and v["gpu_check"]["visibility"]:
+                    self.enqueue_cuda(v["name"])
+                    break
         for name in WORKERS:
             marker = self.root / "ipc/gates" / name / "restart.json"
             if marker.exists() and name not in self.reconcile_attempted:
@@ -892,6 +1117,23 @@ class Monitor:
         self.misses["inventory"] = 0 if inventory_ok else self.misses["inventory"] + 1
         self.store.alert("inventory", "critical", "Docker inventory unavailable",
                          self.misses["inventory"] >= cfg["service_misses"], now)
+        host_gpu = sample.get("host_gpu")
+        self.store.alert(
+            "gpu:host", "critical",
+            "Host GPU unavailable" + (": " + host_gpu["error"] if host_gpu and host_gpu["error"] else ""),
+            None if host_gpu is None else not host_gpu["ok"], now,
+        )
+        for v in sample["services"]:
+            if v["name"] not in GPU_WORKERS:
+                continue
+            check = v.get("gpu_check", {})
+            for kind, label in (("visibility", "GPU visibility"), ("cuda", "CUDA verification")):
+                result = check.get(kind)
+                self.store.alert(
+                    f"gpu:{kind}:{v['name']}", "critical",
+                    f"{label}: {v['name']}" + (": " + result["error"] if result and result["error"] else ""),
+                    None if result is None else not result["ok"], now,
+                )
         for v in sample["services"]:
             name = v["name"]
             unknown = v["state"] == "unknown" or not sample["inventory_ok"]
@@ -1141,7 +1383,9 @@ class Monitor:
             return True
         if action == "begin":
             row, created = self.store.begin(request)
-            if created and row["action"].endswith("_service"):
+            if created and row["action"] == "check_cuda_service":
+                self.enqueue_cuda(row["target"], row["id"])
+            elif created and row["action"].endswith("_service"):
                 self.enqueue(row["id"], row["target"])
             return {"operation": row, "created": created}
         if action == "finish":
@@ -1213,7 +1457,7 @@ class WebHandler(AdminHandler):
     def dispatch(self, data):
         action = data.get("action")
         if action == "begin":
-            if data.get("operation") not in ("start_service", "restart_service"):
+            if data.get("operation") not in ("start_service", "restart_service", "check_cuda_service"):
                 raise ValueError("Service operations only")
         elif action not in ("overview", "series", "alerts", "operations", "settings", "save_settings", "ack"):
             raise ValueError("Monitoring action not allowed")

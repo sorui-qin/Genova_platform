@@ -1,8 +1,8 @@
 # DELETE 清理版镜像
 
-本文记录历史清理版镜像的构建和验收。当前发布包中的镜像名称及版本以同包的 `images.txt` 为准。
+本文记录历史清理版镜像的构建和验收。普通用户使用 [Zenodo 发布包](https://zenodo.org/records/24141476) 中的预构建镜像，发布镜像名称及版本以同包的 `images.txt` 为准。
 
-Genova `1.0.2` 最终 DELETE 镜像采用 `${IMAGE_REPOSITORY}:delete-1.0.2`
+历史 Genova `1.0.2` 发布中的 DELETE 镜像采用 `${IMAGE_REPOSITORY}:delete-1.0.2`
 （原离线包标签为 `genova/delete:1.0.2`）：在下述清理版 `1.0.1` 上更新平台 runtime，
 通过共享 `/app/data/.locks/gpu-0.lock` 与 SurfGen、TarPass 串行执行 GPU 阶段。
 发布版包含独立 Worker 服务，无需源码挂载。以下 `1.0.1` 记录描述其已验证的清理基础。
@@ -27,7 +27,7 @@ docker compose -f VERSE/docker-compose.yml up -d --no-deps --force-recreate work
 
 ## 维护者构建
 
-仅维护者需要本机原镜像；部署用户直接拉取清理版。原镜像及构建缓存包含未脱敏内容，不应公开发布。
+仅维护者需要本机原镜像；普通部署使用对应发布包中的最终镜像。原镜像及构建缓存包含未脱敏内容，不应公开发布。
 
 在仓库根目录执行（显式限制构建上下文，也适用于旧 Docker 构建器）：
 

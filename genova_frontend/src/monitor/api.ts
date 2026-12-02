@@ -108,6 +108,31 @@ export interface AdminMonitorResponse {
   items: AdminMonitorJob[]
 }
 
+export interface AdminMonitorTaskFailure {
+  task_id: string
+  task_code: string
+  runtime_task?: string | null
+  failed_at: string
+  error_message?: string | null
+  error_recorded: boolean
+  error_kind?: string | null
+  exit_code?: number | null
+}
+
+export function getAdminMonitorTaskFailures(jobId: string) {
+  return request.get<AdminMonitorTaskFailure[]>(`tasks/${jobId}/failures`)
+}
+
+export interface AdminMonitorFailureLog {
+  source: string
+  error_lines: string[]
+  tail_truncated: boolean
+}
+
+export function getAdminMonitorFailureLogs(jobId: string, taskId: string) {
+  return request.get<AdminMonitorFailureLog[]>(`tasks/${jobId}/failures/${taskId}/logs`)
+}
+
 export async function getAdminMonitor(params?: {
   email?: string
   status?: string
@@ -124,10 +149,15 @@ export async function getAdminMonitor(params?: {
   })
 }
 
+export interface MonitorGpuProbe {
+  ok: boolean; checked_at: number; error: string | null
+}
 export interface MonitorService {
   name: string; state: string; health?: string; heartbeat?: number; work_state?: string
   busy?: boolean; restart_pending: boolean; can_restart: boolean; can_start: boolean
   cpu_percent?: number; memory_percent?: number; memory?: string; restarts?: number
+  gpu_check?: { visibility: MonitorGpuProbe | null; cuda: MonitorGpuProbe | null; pending: boolean; kind: 'torch' | 'driver' }
+  can_check_cuda?: boolean
 }
 export interface MonitorApiStats {
   requests: number; client_errors: number; server_errors: number; p95_ms: number | null
@@ -136,13 +166,14 @@ export interface MonitorApiStats {
 export interface MonitorPoint { ts: number; metrics: Record<string, number | null> }
 export interface MonitorSnapshot extends MonitorPoint {
   services: MonitorService[]; gpus: number[]; api: MonitorApiStats; api_fresh: boolean
+  host_gpu?: MonitorGpuProbe | null
   inventory_ok: boolean; web_ok: boolean | null; data_timestamp: number | null
   business: { db_ok: boolean; redis_ok: boolean; jobs?: Record<string, number>; queues?: Record<string, {queued: number; processing: number}>; outbox?: number } | null
 }
 export interface MonitorOverview { enabled: boolean; unavailable?: boolean; snapshot: MonitorSnapshot | null; server_time?: number }
 export interface MonitorAlert { id: string; key: string; severity: string; message: string; opened: number; recovered?: number; acknowledged?: number; actor?: string }
 export interface MonitorOperation { id: string; action: string; target: string; actor: string; reason: string; created: number; updated: number; state: string; message: string }
-export type MonitorAction = 'start_service' | 'restart_service' | 'cancel_job' | 'cancel_workflow'
+export type MonitorAction = 'start_service' | 'restart_service' | 'check_cuda_service' | 'cancel_job' | 'cancel_workflow'
 export type MonitorThresholds = Record<'service_misses' | 'disk_warning' | 'disk_critical' | 'api_error_percent' | 'api_min_requests' | 'api_minutes' | 'queue_minutes', number>
 export const monitorApi = {
   overview: () => request.get<MonitorOverview>('overview'),

@@ -1,4 +1,6 @@
-# TarPass 平台后处理
+# TarPass 候选分子评价与后处理
+
+TarPass 是 Genova 端到端分子设计流程中的候选分子评价框架。它接收分子生成或先导优化模块的结果，在平台的 Postprocessing 页面中完成评价，并提供结果管理和分析。
 
 文中的回归测试和 benchmark 命令在 `test` 分支执行。
 
