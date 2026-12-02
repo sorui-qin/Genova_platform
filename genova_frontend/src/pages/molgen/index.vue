@@ -44,6 +44,10 @@
             <p v-if="engine === 'ecloudgen' && samplingError" class="text-sm text-rose-700">{{ samplingError }}</p>
             <p v-if="pendingSubmission && !submitting" role="status" class="text-sm text-amber-700">{{ L('暂未确认任务是否创建，请重试原提交；当前参数改动仍保留。', 'Task creation is not confirmed. Retry the original submission; your edits are preserved.') }}</p>
             <p v-else-if="confirmedJob && !submitting" role="status" class="text-sm text-green-700">{{ L('原任务已确认，可明确发起新任务。', 'Original task confirmed. You may submit a new task.') }} <RouterLink :to="{path:'/dashboard',query:{job_id:confirmedJob}}" class="underline">{{ L('查看任务', 'View task') }}</RouterLink></p>
+            <SubmitNotice v-if="store.context && !pendingSubmission" job-type="molecule_generation" :engine="engine" :engine-label="engineLabel">
+              <template v-if="$i18n.locale.startsWith('zh')">用 <b>{{ engineLabel }}</b> 在蛋白环境 <b>{{ store.context.name }}</b> 的位点里生成分子，{{ engine === 'ecloudgen' ? '目标' : '最多返回' }} <b>{{ numMolecules }}</b> 个。</template>
+              <template v-else><b>{{ engineLabel }}</b> will generate molecules in the pocket of protein context <b>{{ store.context.name }}</b>, {{ engine === 'ecloudgen' ? 'target' : 'at most' }} <b>{{ numMolecules }}</b>.</template>
+            </SubmitNotice>
             <Button class="w-full" :disabled="submitting || (!pendingSubmission && !canSubmit)" @click="submit">
               {{ submitting ? $t('platform.submitting') : pendingSubmission ? L('重试原提交', 'Retry original submission') : $t('platform.submitTask') }}
             </Button>
@@ -92,6 +96,7 @@ import { isProteinContextReady, contextBox, contextReceptorFile, matchesSavedRef
 import { getProteinContext } from '@/api/proteinContext'
 import { getBackendJob, getEcloudSamplingPlan } from '@/api/genovaBackend'
 import PageHeader from '@/components/workbench/PageHeader.vue'
+import SubmitNotice from '@/components/workbench/SubmitNotice.vue'
 import WorkspaceLayout from '@/components/workbench/WorkspaceLayout.vue'
 import { useWorkspaceState } from '@/composables/useWorkspace'
 import AppFrame from '@/components/Layout/appFrame.vue'
@@ -119,6 +124,7 @@ const stopContextPolling = store.startPolling()
 store.clear()
 const viewer = ref<InstanceType<typeof protein3d_molstar> | null>(null)
 const engine = ref<'surfgen' | 'ecloudgen'>('surfgen')
+const engineLabel = computed(() => engine.value === 'ecloudgen' ? 'ECloudGen' : 'SurfGen')
 const L = (zh: string, en: string) => i18n.global.locale.value.startsWith('zh') ? zh : en
 const auxiliaryTab = ref('parameters'), assistantOpened = ref(false)
 const assistantPanel = ref<InstanceType<typeof ModuleAssistantPanel>>()
