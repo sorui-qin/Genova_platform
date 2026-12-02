@@ -50,6 +50,10 @@
       <ProteinContextSelector v-if="contextNeedsReselect" :key="contextRefresh" :model-value="explicitContextId" @select="contextOverride = $event; error = ''" @error="error = $event"><template #actions><span /></template></ProteinContextSelector>
       <p v-if="pendingSubmission && !busy" role="status" class="text-sm text-amber-700">{{ $t('platform.submissionUnknown') }}</p>
       <p v-else-if="confirmedJob && !busy" role="status" class="text-sm text-green-700">{{ $t('platform.originalSubmissionConfirmed') }}</p>
+      <SubmitNotice v-if="!embedded && !pendingSubmission" job-type="molecule_postprocessing" engine-label="TarPass" to-results>
+        <template v-if="$i18n.locale.startsWith('zh')">用 <b>TarPass</b> 对任务 <b>{{ sourceJobName || sourceJobId.slice(0, 8) }}</b> 的分子做评价与筛选。</template>
+        <template v-else><b>TarPass</b> will evaluate and filter the molecules of task <b>{{ sourceJobName || sourceJobId.slice(0, 8) }}</b>.</template>
+      </SubmitNotice>
       <Button class="w-full" :disabled="busy || (!pendingSubmission && ((contextNeedsReselect && !explicitContextId) || restoring || restoreFailed || !prefiltersValid || Boolean(interactionDraft) || (useReference && !referenceId)))" @click="start">{{ busy ? $t('platform.submitting') : pendingSubmission ? $t('platform.retryOriginalSubmission') : $t('platform.runEvaluation') }}</Button>
       </section>
     </div>
@@ -189,6 +193,7 @@ import WorkspacePanelTabs from '@/components/workbench/WorkspacePanelTabs.vue'
 import { defaultPrefilters } from '@/utils/tarpassDefaults'
 import WorkspaceLayout from '@/components/workbench/WorkspaceLayout.vue'
 import MoleculeDetails from '@/components/workbench/MoleculeDetails.vue'
+import SubmitNotice from '@/components/workbench/SubmitNotice.vue'
 import { useWorkspaceState } from '@/composables/useWorkspace'
 import { statusTone } from '@/utils/taskPresentation'
 import i18n, { translate, statusLabel } from '@/i18n'
