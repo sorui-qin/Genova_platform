@@ -34,12 +34,13 @@
       <div class="mx-auto max-w-6xl">
         <h2 class="text-2xl font-bold tracking-tight sm:text-3xl">{{ $t('platform.howItWorks') }}</h2>
 
-        <!-- No boxes: a large pale number, then the agreed title, description and keywords. A step lifts a little under the pointer; it is not a link. -->
+        <!-- No boxes: a large pale number, then the agreed title, description and keywords. A step lifts a little under the pointer and opens its tool page on click. -->
         <div class="mt-10 grid gap-x-12 md:grid-cols-2">
-          <div
+          <button
             v-for="(card, index) in moduleCards"
             :key="card.title"
-            class="flow-step group grid grid-cols-[96px_1fr] gap-2 border-t border-slate-200 px-4 py-8"
+            class="flow-step group grid grid-cols-[96px_1fr] gap-2 border-t border-slate-200 px-4 py-8 text-left"
+            @click="router.push(card.route)"
           >
             <div class="text-[56px] font-bold leading-none text-slate-300 transition-colors duration-200 group-hover:text-blue-600">{{ String(index + 1).padStart(2, '0') }}</div>
             <div>
@@ -47,7 +48,7 @@
               <div class="mt-2 text-sm leading-relaxed text-slate-500">{{ card.description }}</div>
               <div class="mt-3 text-xs text-slate-500">{{ card.chips.join(' · ') }}</div>
             </div>
-          </div>
+          </button>
         </div>
       </div>
     </section>
