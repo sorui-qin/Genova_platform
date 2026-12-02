@@ -18,6 +18,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/compone
 import { Input } from '@/components/ui/input';
 import { type BindingSite, type ComponentManifest, type GenerationReference, isMetalComponent, type PreparedReceptor, type PreparedSpec, type ProteinContext, isProteinContextReady, type ResidueRef, type SourceComponentReference } from '@/types/proteinContext';
 import WorkspaceLayout from '@/components/workbench/WorkspaceLayout.vue';
+import WorkspacePanelTabs from '@/components/workbench/WorkspacePanelTabs.vue';
 import FeedbackState from '@/components/workbench/FeedbackState.vue';
 import { useWorkspaceState, workspaceTaskKey } from '@/composables/useWorkspace';
 import { useJobSubmission } from '@/composables/useJobSubmission';
@@ -976,7 +977,7 @@ onUnmounted(() => {
     </fieldset></div>
       <div v-show="panelTab === 'assistant'" class="h-full min-h-[400px]"><slot name="assistant"><InlineAssistant v-if="assistantMounted && agentIdentity" :key="agentIdentity + (manifest?.source.dataset_id || 'draft')" compact :structure-input="manifest ? {datasetId: manifest.source.dataset_id, fileId: manifest.source.file_id, name: sourceLabel, contextId: savedContext?.id} : undefined" /></slot></div>
     </template>
-    <template #panel-header><div role="tablist" :aria-label="L('操作面板', 'Controls')" class="flex gap-1"><Button v-for="tab in ['parameters', 'assistant']" :key="tab" role="tab" :aria-selected="panelTab === tab" :variant="panelTab === tab ? 'secondary' : 'ghost'" size="sm" @click="panelTab = tab">{{ tab === 'parameters' ? L('参数', 'Parameters') : L('助手', 'Assistant') }}</Button></div></template>
+    <template #panel-header><WorkspacePanelTabs v-model="panelTab" :label="L('操作面板', 'Controls')" :tabs="[{ value: 'parameters', label: L('参数', 'Parameters') }, { value: 'assistant', label: L('助手', 'Assistant') }]" /></template>
     <div class="relative flex h-full min-h-0 min-w-0 flex-col overflow-hidden bg-white">
       <div class="flex min-h-12 shrink-0 flex-wrap items-center justify-between gap-2 border-b bg-card px-4 py-2">
         <h2 class="shrink-0 text-sm font-semibold">{{ L('结构工作区', 'Structure workspace') }}</h2>
