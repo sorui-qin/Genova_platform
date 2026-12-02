@@ -22,8 +22,8 @@
     </div>
     <slot />
     <slot name="actions"><div class="flex flex-wrap gap-2">
-      <Button size="sm" variant="outline" @click="$emit('create')">{{ $t('platform.createProteinContext') }}</Button>
-      <Button v-if="modelValue" size="sm" variant="outline" @click="$emit('edit')">{{ $t('platform.editReprepare') }}</Button>
+      <Button size="sm" variant="outline" class="border-primary/30 bg-accent text-primary hover:bg-primary/15 hover:text-primary" @click="$emit('create')">{{ $t('platform.createProteinContext') }}</Button>
+      <Button v-if="modelValue" size="sm" variant="outline" class="border-primary/30 bg-accent text-primary hover:bg-primary/15 hover:text-primary" @click="$emit('edit')">{{ $t('platform.editReprepare') }}</Button>
     </div></slot>
     <p v-if="!loading && !contexts.length" class="text-xs text-slate-500">{{ $t('platform.noPreparedProteinContextYet') }}</p>
   </div>
