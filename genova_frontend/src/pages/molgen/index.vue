@@ -46,12 +46,12 @@
             <p v-else-if="confirmedJob && !submitting" role="status" class="text-sm text-green-700">{{ L('原任务已确认，可明确发起新任务。', 'Original task confirmed. You may submit a new task.') }} <RouterLink :to="{path:'/dashboard',query:{job_id:confirmedJob}}" class="underline">{{ L('查看任务', 'View task') }}</RouterLink></p>
             <SubmitNotice v-if="store.context && !pendingSubmission" job-type="molecule_generation" :engine="engine" :engine-label="engineLabel">
               <template v-if="$i18n.locale.startsWith('zh')">用 <b>{{ engineLabel }}</b> 在蛋白环境 <b>{{ store.context.name }}</b> 的位点里生成分子，{{ engine === 'ecloudgen' ? '目标' : '最多返回' }} <b>{{ numMolecules }}</b> 个。</template>
-              <template v-else><b>{{ engineLabel }}</b> will generate molecules in the pocket of protein context <b>{{ store.context.name }}</b>, {{ engine === 'ecloudgen' ? 'target' : 'at most' }} <b>{{ numMolecules }}</b>.</template>
+              <template v-else><b>{{ engineLabel }}</b> will generate molecules in the pocket of Protein Context <b>{{ store.context.name }}</b>, {{ engine === 'ecloudgen' ? 'target' : 'at most' }} <b>{{ numMolecules }}</b>.</template>
             </SubmitNotice>
             <Button class="w-full" :disabled="submitting || (!pendingSubmission && !canSubmit)" @click="submit">
               {{ submitting ? $t('platform.submitting') : pendingSubmission ? L('重试原提交', 'Retry original submission') : $t('platform.submitTask') }}
             </Button>
-            <p v-if="!store.context && !pendingSubmission" class="text-xs text-slate-500">{{ L('还需要：选择蛋白环境。', 'Still needed: select a protein context.') }}</p>
+            <p v-if="!store.context && !pendingSubmission" class="text-xs text-slate-500">{{ L('还需要：选择蛋白环境。', 'Still needed: select a Protein Context.') }}</p>
             <p v-if="error" class="text-sm text-rose-700">{{ error }}</p>
           </div>
         </div>

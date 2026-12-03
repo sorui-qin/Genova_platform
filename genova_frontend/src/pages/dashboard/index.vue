@@ -94,9 +94,9 @@ const step = computed(() => picked.value ?? reached.value)
 const flow = computed(() => {
   const n = contextCount.value, m = evaluable.value.length
   return [
-    { title: jobTypeLabel('protein_preparation'), note: n ? L(`已有 ${n} 个蛋白环境`, `${n} protein context(s)`) : L('还没有蛋白环境', 'No protein context yet'), actions: [{ label: n ? L('再准备一个', 'Prepare another') : L('开始准备', 'Start preparing'), to: { path: toolRoutes.protein_preparation, query: {} } }] },
-    { title: L('生成或优化', 'Generate or optimise'), note: m ? L(`已完成 ${m} 个任务`, `${m} finished job(s)`) : n ? L('蛋白环境已就绪', 'Protein context ready') : L('需要先有蛋白环境', 'Needs a protein context first'), actions: [{ label: jobTypeLabel('molecule_generation'), to: { path: toolRoutes.molecule_generation, query: {} } }, { label: jobTypeLabel('property_optimization'), to: { path: toolRoutes.property_optimization, query: {} } }] },
-    { title: jobTypeLabel('molecule_postprocessing'), note: m ? L(`${m} 个任务可评价`, `${m} job(s) to evaluate`) : L('需要先有已完成的任务', 'Needs a finished job first'), actions: [{ label: t('platform.openInPostprocessing'), to: { path: toolRoutes.molecule_postprocessing, query: m ? { source_job_id: evaluable.value[0].id } : {} } }] },
+    { title: jobTypeLabel('protein_preparation'), note: n ? L(`已有 ${n} 个蛋白环境`, `${n} Protein Context${n === 1 ? '' : 's'}`) : L('还没有蛋白环境', 'No Protein Context yet'), actions: [{ label: n ? L('再准备一个', 'Prepare another') : L('开始准备', 'Start preparing'), to: { path: toolRoutes.protein_preparation, query: {} } }] },
+    { title: L('生成或优化', 'Generate or optimize'), note: m ? L(`已完成 ${m} 个任务`, `${m} finished job${m === 1 ? '' : 's'}`) : n ? L('蛋白环境已就绪', 'Protein Context ready') : L('需要先有蛋白环境', 'Needs a Protein Context first'), actions: [{ label: jobTypeLabel('molecule_generation'), to: { path: toolRoutes.molecule_generation, query: {} } }, { label: jobTypeLabel('property_optimization'), to: { path: toolRoutes.property_optimization, query: {} } }] },
+    { title: jobTypeLabel('molecule_postprocessing'), note: m ? L(`${m} 个任务可评价`, `${m} job${m === 1 ? '' : 's'} to evaluate`) : L('需要先有已完成的任务', 'Needs a finished job first'), actions: [{ label: t('platform.openInPostprocessing'), to: { path: toolRoutes.molecule_postprocessing, query: m ? { source_job_id: evaluable.value[0].id } : {} } }] },
   ]
 })
 const items = computed(() => (tab.value === 'attention' ? attention.value : tab.value === 'running' ? running.value : completed.value).slice(0, 12))

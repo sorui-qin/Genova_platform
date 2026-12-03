@@ -6,7 +6,7 @@
     <div class="mt-3 border-t pt-2 text-xs leading-relaxed text-slate-500">
       <div class="font-semibold">{{ L('说明', 'Note') }}</div>
       <ul class="mt-1 list-disc space-y-1 pl-4">
-        <li>{{ L(`提交后自动转到${toResults ? '这个任务的结果页' : '工作台'}，任务在后台排队运行，可以离开本页。任务结束时页面会弹出提示，也可以点右上角的铃铛查看。`, `After submitting you are taken to ${toResults ? 'the results page of this task' : 'the workbench'}. The task queues and runs in the background, so you can leave this page. A message appears when it ends; the bell at the top right lists it too.`) }}</li>
+        <li>{{ L(`提交后自动转到${toResults ? '这个任务的结果页' : '工作台'}，任务在后台排队运行，可以离开本页。任务结束时页面会弹出提示，也可以点右上角的铃铛查看。`, `After submitting you are taken to ${toResults ? 'the results page of this task' : 'the dashboard'}. The task queues and runs in the background, so you can leave this page. A message appears when it ends; the bell at the top right lists it too.`) }}</li>
         <li v-if="lastRun" data-last-run>{{ L(`用时参考：你上一次 ${engineLabel} 任务运行了 ${lastRun}。`, `For reference: your last ${engineLabel} task ran for ${lastRun}.`) }}</li>
       </ul>
     </div>

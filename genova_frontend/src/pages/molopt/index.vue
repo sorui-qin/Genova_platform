@@ -116,12 +116,12 @@
             <p v-else-if="confirmedJob && !submitting" role="status" class="text-sm text-green-700">{{ L('原任务已确认，可明确发起新任务。', 'Original task confirmed. You may submit a new task.') }} <RouterLink :to="{path:'/dashboard',query:{job_id:confirmedJob}}" class="underline">{{ L('查看任务', 'View task') }}</RouterLink></p>
             <SubmitNotice v-if="store.context && !pendingSubmission && !linkedEditor" job-type="property_optimization" :engine="engine" :engine-label="engine === 'epso' ? 'ECloud EPSO' : 'DELETE'">
               <template v-if="$i18n.locale.startsWith('zh')">用 <b>{{ engine === 'epso' ? 'ECloud EPSO' : 'DELETE' }}</b> 在蛋白环境 <b>{{ store.context.name }}</b> 里{{ engine === 'epso' ? '优化参考分子的性质' : '延伸参考分子的片段' }}，最多返回 <b>{{ numMolecules }}</b> 个。</template>
-              <template v-else><b>{{ engine === 'epso' ? 'ECloud EPSO' : 'DELETE' }}</b> will {{ engine === 'epso' ? 'optimise the properties of the reference molecule' : 'grow fragments of the reference molecule' }} in protein context <b>{{ store.context.name }}</b>, at most <b>{{ numMolecules }}</b>.</template>
+              <template v-else><b>{{ engine === 'epso' ? 'ECloud EPSO' : 'DELETE' }}</b> will {{ engine === 'epso' ? 'optimize the properties of the reference molecule' : 'grow fragments of the reference molecule' }} in Protein Context <b>{{ store.context.name }}</b>, at most <b>{{ numMolecules }}</b>.</template>
             </SubmitNotice>
             <Button class="w-full" :disabled="submitting || (!pendingSubmission && !canSubmit)" @click="submit">
               {{ linkedEditor ? L('确认编辑并返回', 'Confirm edit and return') : submitting ? $t('platform.submitting') : pendingSubmission ? L('重试原提交', 'Retry original submission') : $t('platform.submitTask') }}
             </Button>
-            <p v-if="!store.context && !pendingSubmission" class="text-xs text-slate-500">{{ L('还需要：选择蛋白环境。', 'Still needed: select a protein context.') }}</p>
+            <p v-if="!store.context && !pendingSubmission" class="text-xs text-slate-500">{{ L('还需要：选择蛋白环境。', 'Still needed: select a Protein Context.') }}</p>
             <p v-if="error" class="text-sm text-rose-700">{{ error }}</p>
           </div>
         </div>

@@ -34,7 +34,7 @@ const zh = computed(() => locale.value.startsWith('zh'))
 const flowAt = computed(() => ({ '/protein-preparation': 0, '/molgen': 1, '/molopt': 1, '/postprocessing': 2 } as Record<string, number>)[route.path] ?? -1)
 const flowSteps = computed(() => [
   { to: '/protein-preparation', label: t('platform.proteinPreparation') },
-  { to: '/molgen', label: zh.value ? '生成或优化' : 'Generate or optimise' },
+  { to: '/molgen', label: zh.value ? '生成或优化' : 'Generate or optimize' },
   { to: '/postprocessing', label: t('platform.postprocessing') },
 ])
 const thumbAt = ref(lastFlowAt >= 0 ? lastFlowAt : flowAt.value)
