@@ -206,7 +206,7 @@ function scrollTo(id: string) {
 section { scroll-margin-top: 80px; }
 /* the white hero fades into the page grey of the module band; the edge is a hairline with a faint shade under it */
 #overview { background: linear-gradient(rgb(var(--surface-rgb)) 40%, rgb(var(--page-bg-rgb))); }
-#modules { border-top: 1px solid rgb(var(--ink) / .12); background: linear-gradient(rgb(var(--ink) / .025), rgb(var(--ink) / 0) 120px); }
+#modules { position: relative; border-top: 1px solid rgb(var(--ink) / .12); background: linear-gradient(rgb(var(--ink) / .025), rgb(var(--ink) / 0) 120px); }
 #workflows { background: rgb(var(--surface-rgb) / .6); }
 .home-title { text-wrap: balance; }
 @media (min-width: 1181px) { .home-title { max-width: 624px; } }   /* stays left of the molecule */
