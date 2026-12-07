@@ -37,7 +37,7 @@ SurfGen 当前仅完成 RTX 4070 实机验收，RTX 5060 / 50 系列不能据此
 ### 下载并导入 Zenodo 发布包
 
 从 [Zenodo](https://zenodo.org/records/24141476) 下载并解压完整发布包，
-进入包含 `compose.yml`、`.env.example`、`SHA256SUMS` 和 `images.tar.gz` 的目录。
+进入包含 `compose.yml`、`.env.example`、`SHA256SUMS` 和 `images.tar.gz` 的目录；新发布包另包含 `compose.cdi.yml` 与 `configure-gpu.sh`。
 先校验文件并导入全部镜像：
 
 ```bash
@@ -61,14 +61,17 @@ openssl rand -hex 32
 `JWT_SECRET`。数据库与 Redis 的密码使用上述十六进制值，避免连接 URL 的转义问题。
 `IMAGE_REPOSITORY` 和 `PLATFORM_VERSION` 保持包内模板的值，不混用其他发布版本的配置。已有实例迁移时保留原密钥。
 默认网页端口为 `18001`，可通过 `WEB_PORT` 修改；数据库和 Redis 不暴露宿主机端口。
-### 启动服务
+### 选择 GPU 分配方式并启动服务
+
+导入镜像、配置 .env 后运行一次 `bash configure-gpu.sh`。默认优先实测 CDI，失败时验证传统 GPU 分配；两者均失败则保留原配置并报告错误。使用 `bash configure-gpu.sh cdi` 或 `bash configure-gpu.sh legacy` 可指定方式。脚本只更新本实例的 COMPOSE_FILE，不重启业务容器、不联网、不运行模型。源码开发在 VERSE/ 内执行 `bash ../deploy/configure-gpu.sh`。已有实例切换或迁移到新主机前须等待计算任务完成，再重新选择方式。后续命令沿用 .env 中的 COMPOSE_FILE，不显式用 `-f compose.yml` 覆盖它。
 
 使用已导入的离线镜像启动，不访问镜像仓库：
 
 ```bash
-docker compose --env-file .env -f compose.yml config --quiet
-docker compose --env-file .env -f compose.yml up -d --no-build --pull never --wait
-docker compose --env-file .env -f compose.yml ps
+if [ -f configure-gpu.sh ]; then bash configure-gpu.sh || exit 1; fi
+docker compose --env-file .env config --quiet
+docker compose --env-file .env up -d --no-build --pull never --wait
+docker compose --env-file .env ps
 ```
 
 打开 [http://localhost:18001/genova/](http://localhost:18001/genova/)，远程访问时替换为服务器地址。
@@ -80,9 +83,9 @@ API、文件下载和 WebSocket 通过同一入口代理。
 Zenodo 是公开镜像的主要分发渠道，不假定存在公共 Docker Registry。
 
 ```bash
-docker compose --env-file .env -f compose.yml config --quiet
-docker compose --env-file .env -f compose.yml pull
-docker compose --env-file .env -f compose.yml up -d --no-build --wait
+docker compose --env-file .env config --quiet
+docker compose --env-file .env pull
+docker compose --env-file .env up -d --no-build --wait
 ```
 
 ### 账户与监控（按发布版本）
@@ -94,7 +97,7 @@ docker compose --env-file .env -f compose.yml up -d --no-build --wait
 如果用户没有恢复码且忘记密码，管理员须先核实账号归属，再生成 30 分钟内有效的一次性链接并私下转交。链接使用 `.env` 的 `PUBLIC_BASE_URL`（须含 `/genova`），与 ChatGPT 授权共用此配置。公网部署应使用 HTTPS。
 
 ```bash
-docker compose --env-file .env -f compose.yml exec backend-api python -m backend.password_reset user@example.com
+docker compose --env-file .env exec backend-api python -m backend.password_reset user@example.com
 ```
 
 **可选监控组件：** 普通安装不需要监控服务。对包含监控组件的发布版本，需要监控的用户可在 Genova 安装完成后按 [管理员监控安装说明](monitoring/README.md) 单独执行安装脚本并启用监控 Compose overlay。独立监控网站使用本机端口 18002，支持可选的 Tailscale 访问。一次管理员登录即可使用全部五个栏目；不安装监控也可正常使用平台。
@@ -194,19 +197,19 @@ bash deploy/export.sh "deploy/dist/genova-${PLATFORM_VERSION}" "$PLATFORM_VERSIO
 在安装目录执行：
 
 ```bash
-docker compose --env-file .env -f compose.yml ps
-docker compose --env-file .env -f compose.yml exec -T backend-api \
+docker compose --env-file .env ps
+docker compose --env-file .env exec -T backend-api \
   python -c "import urllib.request; print(urllib.request.urlopen('http://127.0.0.1:18000/healthz').read().decode())"
-docker compose --env-file .env -f compose.yml exec -T worker-surfgen \
+docker compose --env-file .env exec -T worker-surfgen \
   /opt/conda/envs/surfgen/bin/python -c \
   "import torch; assert torch.cuda.is_available(); torch.zeros(1, device='cuda'); torch.cuda.synchronize(); print(torch.cuda.get_device_name(0))"
-docker compose --env-file .env -f compose.yml exec -T worker-epso \
+docker compose --env-file .env exec -T worker-epso \
   /opt/conda/envs/ecloudgen/bin/python -c \
   'import torch; print(torch.ones(1, device="cuda").item())' </dev/null
-docker compose --env-file .env -f compose.yml exec -T worker-tarpass \
+docker compose --env-file .env exec -T worker-tarpass \
   python -c "import ctypes; assert ctypes.CDLL('libcuda.so.1').cuInit(0) == 0"
-docker compose --env-file .env -f compose.yml exec -T worker-tarpass gnina --version
-docker compose --env-file .env -f compose.yml exec -T worker-delete \
+docker compose --env-file .env exec -T worker-tarpass gnina --version
+docker compose --env-file .env exec -T worker-delete \
   python3 -c "import torch; assert torch.cuda.is_available(); print(torch.cuda.get_device_name(0))"
 ```
 
@@ -216,7 +219,7 @@ TarPass 后处理；再用上传的 PDB/SDF 完成蛋白准备与 DELETE 自动�
 下载的 SDF 可用模型容器中的 RDKit 验证：
 
 ```bash
-docker compose --env-file .env -f compose.yml exec -T worker-tarpass python -c \
+docker compose --env-file .env exec -T worker-tarpass python -c \
   "import sys; from rdkit import Chem; mols=list(Chem.ForwardSDMolSupplier(sys.stdin.buffer)); assert mols and all(m is not None and m.GetNumConformers() for m in mols); print(len(mols))" \
   < generated.sdf
 ```
@@ -266,13 +269,13 @@ CSV → TarPass 流程及验证命令见 [EPSO.md](EPSO.md)。
 这次更新须包含新 backend/frontend 镜像；只更新 Git 不会替换旧发行镜像。使用新的完整发布镜像集，在无活跃 Agent 回合的维护窗口更新（当前目录为 `deploy`）：
 
 ```bash
-docker compose --env-file .env -f compose.yml config --quiet
-docker compose --env-file .env -f compose.yml stop backend-api workflow-worker
-docker compose --env-file .env -f compose.yml run --rm --no-deps backend-api python -m backend.workflows.migrate
-docker compose --env-file .env -f compose.yml up -d --force-recreate --no-deps backend-api workflow-worker frontend
-docker compose --env-file .env -f compose.yml exec -T backend-api python -m backend.agent.runner
-docker compose --env-file .env -f compose.yml exec -T workflow-worker python -m backend.agent.runner
-docker compose --env-file .env -f compose.yml logs --since 5m backend-api workflow-worker
+docker compose --env-file .env config --quiet
+docker compose --env-file .env stop backend-api workflow-worker
+docker compose --env-file .env run --rm --no-deps backend-api python -m backend.workflows.migrate
+docker compose --env-file .env up -d --force-recreate --no-deps backend-api workflow-worker frontend
+docker compose --env-file .env exec -T backend-api python -m backend.agent.runner
+docker compose --env-file .env exec -T workflow-worker python -m backend.agent.runner
+docker compose --env-file .env logs --since 5m backend-api workflow-worker
 ```
 
 新增迁移为历史复合索引，不删除旧账单或数据。日志核对 `Agent effective budget`；CLI 显示生效数值、SDK 版本和运行器代码哈希。环境变化须 recreate；新解释器的输出不能替代常驻进程更新验证。本轮不要求重建 GPU 模型镜像。
@@ -284,10 +287,10 @@ docker compose --env-file .env -f compose.yml logs --since 5m backend-api workfl
 已有实例升级时，使用包含本次改动的 backend/frontend 镜像，在重启服务前执行迁移（当前目录为 `deploy`）：
 
 ```bash
-docker compose --env-file .env -f compose.yml stop backend-api workflow-worker
-docker compose --env-file .env -f compose.yml run --rm --no-deps backend-api python -c \
+docker compose --env-file .env stop backend-api workflow-worker
+docker compose --env-file .env run --rm --no-deps backend-api python -c \
   'from pathlib import Path; from backend.db import engine; connection = engine.raw_connection(); cursor = connection.cursor(); cursor.execute(Path("/app/backend/migrations/20261012_agent_api_profiles.sql").read_text()); connection.commit(); connection.close()'
-docker compose --env-file .env -f compose.yml up -d --force-recreate --no-deps backend-api workflow-worker frontend
+docker compose --env-file .env up -d --force-recreate --no-deps backend-api workflow-worker frontend
 ```
 
 迁移可重复执行，保留已有 LLM 配置和加密密钥；新建实例由现有建表流程创建所需表。
@@ -309,8 +312,9 @@ Agent 的 LLM 设置支持 API Key 和 ChatGPT OAuth。OAuth 用于个人本地�
 开发部署使用 `VERSE/docker-compose.yml` 已有的 `18000` 端口。分发部署额外合并本机配置：
 
 ```bash
-docker compose --env-file deploy/.env -f deploy/compose.yml -f deploy/compose.chatgpt-local.yml config --quiet
-docker compose --env-file deploy/.env -f deploy/compose.yml -f deploy/compose.chatgpt-local.yml up -d
+# 从 deploy/ 执行；先在 .env 的现有 COMPOSE_FILE 末尾加入 :compose.chatgpt-local.yml。
+(cd deploy && docker compose --env-file .env config --quiet)
+(cd deploy && docker compose --env-file .env up -d)
 ```
 
 先登录 Genova，再打开设置 → LLM 配置 → 新配置 → ChatGPT OAuth → Continue with ChatGPT。在弹出的 OpenAI 页面允许使用 ChatGPT plan，返回设置后选择模型并保存。新授权不会自动覆盖当前配置。回调固定为 `http://127.0.0.1:18000/api/v1/agent/settings/chatgpt/callback`，同机浏览器自动完成回调；局域网浏览器使用下面的手动提交流程。
@@ -371,8 +375,8 @@ OAuth、代理及推理设置已合并到 `main`；ChatGPT OAuth 仍仅用于个
 默认 `DATA_RETENTION_ENABLED=false`，不会自动删除数据，也不显示保留声明。需要开启时，在本部署 `.env` 设置 `DATA_RETENTION_ENABLED=true`，在发布目录执行：
 
 ```bash
-docker compose --env-file .env -f compose.yml config --quiet
-docker compose --env-file .env -f compose.yml up -d --force-recreate --no-deps backend-api backend-worker workflow-worker
+docker compose --env-file .env config --quiet
+docker compose --env-file .env up -d --force-recreate --no-deps backend-api backend-worker workflow-worker
 ```
 
 API、后台和工作流服务必须使用同一开关。无需修改前端构建参数；前端读取后端策略，仅在数据上传、模型运行、结果和 Agent 页面显示声明，并向首次进入的用户弹窗提示。

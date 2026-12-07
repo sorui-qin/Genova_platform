@@ -1,0 +1,23 @@
+# Optional native CDI GPU assignment, shared by source and release deployments.
+# Explicit !reset is required on each service to remove the legacy DeviceRequest.
+services:
+  worker-surfgen:
+    gpus: !reset []
+    devices:
+      - "nvidia.com/gpu=all"
+  worker-ecloudgen:
+    gpus: !reset []
+    devices:
+      - "nvidia.com/gpu=all"
+  worker-delete:
+    gpus: !reset []
+    devices:
+      - "nvidia.com/gpu=all"
+  worker-epso:
+    gpus: !reset []
+    devices:
+      - "nvidia.com/gpu=all"
+  worker-tarpass:
+    gpus: !reset []
+    devices:
+      - "nvidia.com/gpu=all"

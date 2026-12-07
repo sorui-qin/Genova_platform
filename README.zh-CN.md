@@ -73,7 +73,7 @@ Windows 用户可先参考 [WSL 2 安装说明](#windows--wsl-2)。
 **1. 下载并导入镜像**
 
 从 [Zenodo](https://zenodo.org/records/24141476) 下载离线镜像压缩包并解压。
-进入解压后包含 `compose.yml`、`.env.example`、`images.tar.gz` 和 `SHA256SUMS` 的目录。
+进入解压后包含 `compose.yml`、`.env.example`、`images.tar.gz` 和 `SHA256SUMS` 的目录。新发布包另包含 `compose.cdi.yml` 与 `configure-gpu.sh`。
 
 先校验文件，再导入全部镜像：
 
@@ -100,12 +100,15 @@ openssl rand -hex 32
 保留包内 `IMAGE_REPOSITORY`、`PLATFORM_VERSION` 及其他默认配置。
 已有实例迁移时保留原密钥，不要重新生成。
 
-**3. 启动服务**
+**3. 选择 GPU 分配方式并启动服务**
+
+新发布包导入镜像、编辑 .env 后，运行一次辅助脚本；没有该脚本的旧发布包沿用原部署方式。默认优先实测 CDI，失败时实测传统分配；两者均失败则不修改配置。手动指定 CDI 或传统方式可分别使用 `bash configure-gpu.sh cdi` 和 `bash configure-gpu.sh legacy`。选定后在 .env 保存 COMPOSE_FILE，日常命令无需再次检测。已有实例切换前须确认任务空闲。
 
 ```bash
-docker compose --env-file .env -f compose.yml config --quiet
-docker compose --env-file .env -f compose.yml up -d --no-build --pull never --wait
-docker compose --env-file .env -f compose.yml ps
+if [ -f configure-gpu.sh ]; then bash configure-gpu.sh || exit 1; fi
+docker compose --env-file .env config --quiet
+docker compose --env-file .env up -d --no-build --pull never --wait
+docker compose --env-file .env ps
 ```
 
 本机浏览器访问 **[http://localhost:18001/genova/](http://localhost:18001/genova/)**，远程访问时替换为服务器地址。
@@ -151,14 +154,14 @@ Genova 自有平台代码仅供非商业研究和教育使用，允许课题组�
 在解压后的安装目录中执行：
 
 ```bash
-docker compose --env-file .env -f compose.yml exec -T backend-api \
+docker compose --env-file .env exec -T backend-api \
   python -c "import urllib.request; print(urllib.request.urlopen('http://127.0.0.1:18000/healthz').read().decode())"
-docker compose --env-file .env -f compose.yml exec -T worker-surfgen \
+docker compose --env-file .env exec -T worker-surfgen \
   /opt/conda/envs/surfgen/bin/python -c \
   "import torch; assert torch.cuda.is_available(); print(torch.ones(1, device='cuda').cpu())"
-docker compose --env-file .env -f compose.yml exec -T worker-delete \
+docker compose --env-file .env exec -T worker-delete \
   python3 -c "import torch; assert torch.cuda.is_available(); print(torch.ones(1, device='cuda').cpu())"
-docker compose --env-file .env -f compose.yml exec -T worker-tarpass gnina --version
+docker compose --env-file .env exec -T worker-tarpass gnina --version
 ```
 
 登录平台后，可使用随镜像提供的内置示例验证相应计算模块，并检查任务状态和结果下载。
@@ -168,7 +171,7 @@ docker compose --env-file .env -f compose.yml exec -T worker-tarpass gnina --ver
 排查日志：
 
 ```bash
-docker compose --env-file .env -f compose.yml logs --tail=100
+docker compose --env-file .env logs --tail=100
 ```
 
 取消 Job 后，运行中的任务先进入 `cancel_requested`，待执行进程停止后才标记为 `canceled`。
@@ -179,14 +182,13 @@ docker compose --env-file .env -f compose.yml logs --tail=100
 
 遇到 `Failed to initialize NVML: Unknown Error`、`CUDA_ERROR_NO_DEVICE` 或
 `No CUDA GPUs are available` 时，先检查宿主机、现有 Worker 和同镜像的临时容器。
-以下示例从发布安装目录执行。源码开发从仓库根目录执行，将 `docker compose --env-file .env -f compose.yml`
-换成 `docker compose -f VERSE/docker-compose.yml`。把 `worker` 改成受影响的 Compose 服务名。
+以下示例从发布安装目录执行。源码开发请在 VERSE/ 内执行 `docker compose`，沿用实例 .env 中的 COMPOSE_FILE。把 `worker` 改成受影响的 Compose 服务名。
 
 ```bash
 worker=worker-epso
 nvidia-smi
-docker compose --env-file .env -f compose.yml exec -T "$worker" nvidia-smi </dev/null
-container_id=$(docker compose --env-file .env -f compose.yml ps -q "$worker")
+docker compose --env-file .env exec -T "$worker" nvidia-smi </dev/null
+container_id=$(docker compose --env-file .env ps -q "$worker")
 image_id=$(docker inspect --format '{{.Image}}' "$container_id")
 docker run --rm --pull never --network none --gpus all --entrypoint nvidia-smi "$image_id"
 ```
@@ -198,17 +200,17 @@ docker run --rm --pull never --network none --gpus all --entrypoint nvidia-smi "
 确认受影响的 Worker 没有正在执行的任务后，用本地镜像重新创建该服务。
 
 ```bash
-docker compose --env-file .env -f compose.yml up -d --no-build --pull never \
+docker compose --env-file .env up -d --no-build --pull never \
   --force-recreate --no-deps "$worker"
 ```
 
 用业务进程的运行环境验证一次实际 CUDA 运算。EPSO 和 ECloudGen 使用 `/opt/conda/envs/ecloudgen/bin/python`，SurfGen 使用 `/opt/conda/envs/surfgen/bin/python`，DELETE 使用 `python3`。TarPass 用其 Python 环境调用 CUDA runtime 分配和释放显存。
 
 ```bash
-docker compose --env-file .env -f compose.yml exec -T worker-epso \
+docker compose --env-file .env exec -T worker-epso \
   /opt/conda/envs/ecloudgen/bin/python -c \
   'import torch; print(torch.ones(1, device="cuda").item())' </dev/null
-docker compose --env-file .env -f compose.yml exec -T worker-tarpass python - <<'PY'
+docker compose --env-file .env exec -T worker-tarpass python - <<'PY'
 import ctypes
 
 cuda = ctypes.CDLL("libcudart.so.12")
@@ -281,24 +283,24 @@ Zenodo 发布包已包含全部运行镜像。迁移到没有镜像仓库访问�
 ```bash
 umask 077
 mkdir -p ~/genova-backup
-docker compose --env-file .env -f compose.yml stop \
+docker compose --env-file .env stop \
   frontend backend-api backend-worker workflow-worker dispatcher worker-protein-preparation \
   worker-surfgen worker-ecloudgen worker-epso worker-delete worker-tarpass
-docker compose --env-file .env -f compose.yml exec -T postgres sh -c \
+docker compose --env-file .env exec -T postgres sh -c \
   'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' > ~/genova-backup/database.dump
-docker compose --env-file .env -f compose.yml run --rm --no-deps -T \
+docker compose --env-file .env run --rm --no-deps -T \
   --entrypoint tar backend-api -C /app/data -czf - . > ~/genova-backup/data.tar.gz
 cp .env ~/genova-backup/instance.env
 (cd ~/genova-backup && sha256sum database.dump data.tar.gz instance.env > SHA256SUMS)
 ```
 
 确认每条命令成功，再安全传输备份。正式切换期间保持来源应用停止，避免两边继续写入。
-若仅演练备份，可通过 `docker compose --env-file .env -f compose.yml up -d --no-build`
+若仅演练备份，可通过 `docker compose --env-file .env up -d --no-build`
 恢复来源服务。备份包含敏感数据和密钥，不能提交 Git 或放入公开分发包。
 
 #### 来源是旧的源码挂载部署
 
-从旧仓库根目录用 `docker compose -f VERSE/docker-compose.yml` 停止其应用服务，
+在旧仓库的 VERSE/ 内用 `docker compose` 停止其应用服务，
 并使用相同 Compose 前缀执行上述 `pg_dump`。
 旧版文件位于宿主机 `VERSE/data/`，需要打包目录内容：
 
@@ -313,19 +315,20 @@ tar -C VERSE/data -czf /path/to/private-backup/data.tar.gz .
 
 先准备相同版本镜像及部署文件，校验备份的 `SHA256SUMS`。
 当前发布部署的 `instance.env` 可恢复为目标 `.env`；开发配置则按上一节映射。
-使用目标机器适用的仓库地址和 GPU 设置，保留原实例密钥。
+使用目标机器适用的仓库地址，保留原实例密钥；重新选择该机器的 GPU 分配方式。
 不要预先启动后端初始化数据库，也不要向已有业务数据库执行下面的恢复。
 
 在目标部署目录执行：
 
 ```bash
-docker compose --env-file .env -f compose.yml up -d --wait postgres redis
-docker compose --env-file .env -f compose.yml exec -T postgres sh -c \
+bash configure-gpu.sh
+docker compose --env-file .env up -d --wait postgres redis
+docker compose --env-file .env exec -T postgres sh -c \
   'pg_restore --exit-on-error --no-owner --no-privileges -U "$POSTGRES_USER" -d "$POSTGRES_DB"' \
   < ~/genova-backup/database.dump
-docker compose --env-file .env -f compose.yml run --rm --no-deps -T \
+docker compose --env-file .env run --rm --no-deps -T \
   --entrypoint tar backend-api -C /app/data -xzf - < ~/genova-backup/data.tar.gz
-docker compose --env-file .env -f compose.yml up -d --no-build --pull never --wait
+docker compose --env-file .env up -d --no-build --pull never --wait
 ```
 
 用已有账号登录，检查历史任务和文件下载正常后，再停用旧主机。

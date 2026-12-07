@@ -103,12 +103,17 @@ Edit `.env` and assign a different generated value to each of
 port 18001 is unavailable. For an existing installation, preserve the original
 secrets instead of generating new ones.
 
-**3. Start Genova.**
+**3. Select GPU assignment and start Genova.**
+
+New release bundles include `configure-gpu.sh`, which tests native CDI first
+and falls back to a working legacy GPU request. The chosen Compose files are
+saved in .env. Older bundles without the helper retain their original GPU configuration.
 
 ```bash
-docker compose --env-file .env -f compose.yml config --quiet
-docker compose --env-file .env -f compose.yml up -d --no-build --pull never --wait
-docker compose --env-file .env -f compose.yml ps
+if [ -f configure-gpu.sh ]; then bash configure-gpu.sh || exit 1; fi
+docker compose --env-file .env config --quiet
+docker compose --env-file .env up -d --no-build --pull never --wait
+docker compose --env-file .env ps
 ```
 
 Open **[http://localhost:18001/genova/](http://localhost:18001/genova/)**,

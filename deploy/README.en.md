@@ -79,12 +79,15 @@ version from the packaged template. Change `WEB_PORT` if port 18001 is occupied.
 When migrating an existing instance, preserve the original secrets instead
 of regenerating them.
 
-### 3. Start the services
+### 3. Select GPU assignment and start the services
+
+For release bundles containing configure-gpu.sh, after importing images and configuring .env, run the one-time GPU selection helper. It tests native CDI first and falls back to a tested legacy GPU request. If neither works, the existing configuration is left unchanged. Run `bash configure-gpu.sh cdi` or `bash configure-gpu.sh legacy` to select a mode explicitly. The helper saves the chosen COMPOSE_FILE, uses only a local disposable GPU probe, and does not start business services. For source development, run `bash ../deploy/configure-gpu.sh` inside VERSE/. Wait for all running work to finish before changing the mode of an existing instance. Subsequent Compose commands use the saved selection.
 
 ```bash
-docker compose --env-file .env -f compose.yml config --quiet
-docker compose --env-file .env -f compose.yml up -d --no-build --pull never --wait
-docker compose --env-file .env -f compose.yml ps
+if [ -f configure-gpu.sh ]; then bash configure-gpu.sh || exit 1; fi
+docker compose --env-file .env config --quiet
+docker compose --env-file .env up -d --no-build --pull never --wait
+docker compose --env-file .env ps
 ```
 
 Open [http://localhost:18001/genova/](http://localhost:18001/genova/),
@@ -103,17 +106,17 @@ same PostgreSQL, Redis, and shared data volumes are used.
 Run from the installation directory:
 
 ```bash
-docker compose --env-file .env -f compose.yml exec -T backend-api \
+docker compose --env-file .env exec -T backend-api \
   python -c "import urllib.request; print(urllib.request.urlopen('http://127.0.0.1:18000/healthz').read().decode())"
-docker compose --env-file .env -f compose.yml exec -T worker-surfgen \
+docker compose --env-file .env exec -T worker-surfgen \
   /opt/conda/envs/surfgen/bin/python -c \
   "import torch; assert torch.cuda.is_available(); print(torch.ones(1, device='cuda').cpu())"
-docker compose --env-file .env -f compose.yml exec -T worker-epso \
+docker compose --env-file .env exec -T worker-epso \
   /opt/conda/envs/ecloudgen/bin/python -c \
   "import torch; assert torch.cuda.is_available(); print(torch.ones(1, device='cuda').cpu())"
-docker compose --env-file .env -f compose.yml exec -T worker-delete \
+docker compose --env-file .env exec -T worker-delete \
   python3 -c "import torch; assert torch.cuda.is_available(); print(torch.ones(1, device='cuda').cpu())"
-docker compose --env-file .env -f compose.yml exec -T worker-tarpass gnina --version
+docker compose --env-file .env exec -T worker-tarpass gnina --version
 ```
 
 Check that the web interface and results pages load, and use the bundled examples
@@ -124,14 +127,14 @@ supported model API in Settings.
 Inspect recent logs if a service fails:
 
 ```bash
-docker compose --env-file .env -f compose.yml logs --tail=100
+docker compose --env-file .env logs --tail=100
 ```
 
 ## Stop or restart
 
 ```bash
-docker compose --env-file .env -f compose.yml stop
-docker compose --env-file .env -f compose.yml up -d --no-build --pull never --wait
+docker compose --env-file .env stop
+docker compose --env-file .env up -d --no-build --pull never --wait
 ```
 
 Stopping services preserves their data. Do not use `down -v` when you need
@@ -146,9 +149,10 @@ no public registry address is assumed.
 After configuring the matching repository and version:
 
 ```bash
-docker compose --env-file .env -f compose.yml config --quiet
-docker compose --env-file .env -f compose.yml pull
-docker compose --env-file .env -f compose.yml up -d --no-build --wait
+docker compose --env-file .env config --quiet
+docker compose --env-file .env pull
+bash configure-gpu.sh
+docker compose --env-file .env up -d --no-build --wait
 ```
 
 ## Windows / WSL 2
@@ -186,7 +190,7 @@ No mail service is required. Registration, conversion from a guest account, and 
 On the sign-in page, use the account email, saved recovery code, and new password to reset a forgotten password. A successful reset invalidates the old code and sign-in credentials and issues a new code. If the user has no recovery code and cannot sign in, an operator may issue a 30-minute, single-use reset link only after verifying account ownership:
 
 ```bash
-docker compose --env-file .env -f compose.yml exec backend-api python -m backend.password_reset user@example.com
+docker compose --env-file .env exec backend-api python -m backend.password_reset user@example.com
 ```
 
 Set `PUBLIC_BASE_URL` to the platform address including `/genova` for complete administrator reset links and ChatGPT authorization. Use HTTPS for public deployments.
@@ -196,14 +200,13 @@ Set `PUBLIC_BASE_URL` to the platform address including `/genova` for complete a
 If a worker reports `Failed to initialize NVML: Unknown Error`, `CUDA_ERROR_NO_DEVICE`,
 or `No CUDA GPUs are available`, check the host, the running worker, and a temporary
 container from the exact same image. Run these commands from the release installation
-directory. For source development, run from the repository root and replace the Compose
-prefix with `docker compose -f VERSE/docker-compose.yml`. Set `worker` to the affected service.
+directory. For source development, run `docker compose` inside VERSE/ to retain the saved COMPOSE_FILE. Set `worker` to the affected service.
 
 ```bash
 worker=worker-epso
 nvidia-smi
-docker compose --env-file .env -f compose.yml exec -T "$worker" nvidia-smi </dev/null
-container_id=$(docker compose --env-file .env -f compose.yml ps -q "$worker")
+docker compose --env-file .env exec -T "$worker" nvidia-smi </dev/null
+container_id=$(docker compose --env-file .env ps -q "$worker")
 image_id=$(docker inspect --format '{{.Image}}' "$container_id")
 docker run --rm --pull never --network none --gpus all --entrypoint nvidia-smi "$image_id"
 ```
@@ -221,7 +224,7 @@ docker run --rm --pull never --network none --gpus all --entrypoint nvidia-smi "
 Once the affected worker has finished running tasks, recreate it from the local image.
 
 ```bash
-docker compose --env-file .env -f compose.yml up -d --no-build --pull never \
+docker compose --env-file .env up -d --no-build --pull never \
   --force-recreate --no-deps "$worker"
 ```
 
@@ -230,10 +233,10 @@ Verify a CUDA operation in the worker's own runtime. EPSO and ECloudGen use
 and DELETE uses `python3`. For TarPass, use its Python environment to check CUDA memory allocation.
 
 ```bash
-docker compose --env-file .env -f compose.yml exec -T worker-epso \
+docker compose --env-file .env exec -T worker-epso \
   /opt/conda/envs/ecloudgen/bin/python -c \
   'import torch; print(torch.ones(1, device="cuda").item())' </dev/null
-docker compose --env-file .env -f compose.yml exec -T worker-tarpass python - <<'PY'
+docker compose --env-file .env exec -T worker-tarpass python - <<'PY'
 import ctypes
 
 cuda = ctypes.CDLL("libcudart.so.12")
@@ -273,12 +276,12 @@ Run inside its deployment directory. Choose a new, private backup directory:
 ```bash
 umask 077
 mkdir -p ~/genova-backup
-docker compose --env-file .env -f compose.yml stop \
+docker compose --env-file .env stop \
   frontend backend-api backend-worker workflow-worker dispatcher worker-protein-preparation \
   worker-surfgen worker-ecloudgen worker-epso worker-delete worker-tarpass
-docker compose --env-file .env -f compose.yml exec -T postgres sh -c \
+docker compose --env-file .env exec -T postgres sh -c \
   'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' > ~/genova-backup/database.dump
-docker compose --env-file .env -f compose.yml run --rm --no-deps -T \
+docker compose --env-file .env run --rm --no-deps -T \
   --entrypoint tar backend-api -C /app/data -czf - . > ~/genova-backup/data.tar.gz
 cp .env ~/genova-backup/instance.env
 (cd ~/genova-backup && sha256sum database.dump data.tar.gz instance.env > SHA256SUMS)
@@ -286,12 +289,12 @@ cp .env ~/genova-backup/instance.env
 
 Check command exit status and transfer this private backup securely. Keep the
 source stopped during cutover to avoid diverging writes. If only testing the
-backup, resume it with `docker compose --env-file .env -f compose.yml up -d --no-build`.
+backup, resume it with `docker compose --env-file .env up -d --no-build`.
 
 ### Source: earlier source-mounted deployment
 
 For `VERSE/docker-compose.yml`, stop its application services in the same way,
-using `docker compose -f VERSE/docker-compose.yml` from the repository root.
+using `docker compose` from the existing VERSE/ directory.
 Dump its PostgreSQL with that Compose command. Archive **the contents** of
 `VERSE/data/` with `tar -C VERSE/data -czf /path/to/private-backup/data.tar.gz .`.
 Save `VERSE/.env` privately. On the destination, use the release template and
@@ -303,16 +306,17 @@ with the development `.env`. Keep database/file paths under `/app/data`.
 Prepare matching images and Compose first. Check the backup's `SHA256SUMS`.
 Restore the source release `.env` (or map development settings as above), keeping
 its secrets private. Do not restore into an already initialized platform database.
-From the destination deployment directory:
+From the destination deployment directory, select the GPU mode for the new host before starting services:
 
 ```bash
-docker compose --env-file .env -f compose.yml up -d --wait postgres redis
-docker compose --env-file .env -f compose.yml exec -T postgres sh -c \
+bash configure-gpu.sh
+docker compose --env-file .env up -d --wait postgres redis
+docker compose --env-file .env exec -T postgres sh -c \
   'pg_restore --exit-on-error --no-owner --no-privileges -U "$POSTGRES_USER" -d "$POSTGRES_DB"' \
   < ~/genova-backup/database.dump
-docker compose --env-file .env -f compose.yml run --rm --no-deps -T \
+docker compose --env-file .env run --rm --no-deps -T \
   --entrypoint tar backend-api -C /app/data -xzf - < ~/genova-backup/data.tar.gz
-docker compose --env-file .env -f compose.yml up -d --no-build --pull never --wait
+docker compose --env-file .env up -d --no-build --pull never --wait
 ```
 
 Verify an existing account, historical job, and artifact download before retiring

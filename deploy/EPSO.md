@@ -112,7 +112,7 @@ CPU loader 加载 `ckpt/ecloudgen_decipher_ckpt` 后转 GPU 0；维度读取 `en
 
 ```bash
 docker compose -f VERSE/docker-compose.yml build worker-ecloudgen worker-epso
-docker compose -f VERSE/docker-compose.yml up -d --force-recreate --no-deps worker-ecloudgen worker-epso
+(cd VERSE && docker compose up -d --force-recreate --no-deps worker-ecloudgen worker-epso)
 ```
 
 发布构建 ECloudGen 镜像也包含 runtime；开发通过只读挂载加载 runtime。

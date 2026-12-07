@@ -14,7 +14,7 @@
 `VERSE/docker-compose.yml` 的 `worker-delete` 直接引用该镜像，不再隐式构建旧镜像。切换运行容器时在仓库根目录执行：
 
 ```bash
-docker compose -f VERSE/docker-compose.yml up -d --no-deps --force-recreate worker-delete
+(cd VERSE && docker compose up -d --no-deps --force-recreate worker-delete)
 ```
 
 ## 清理边界

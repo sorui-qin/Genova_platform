@@ -20,13 +20,14 @@
    ```bash
    sudo bash monitoring/install.sh genova 18001 admin@example.com
    export GENOVA_MONITOR_ROOT=/var/lib/genova-monitor/genova
-   docker compose -p genova -f compose.yml -f monitoring/compose.monitoring.yml config -q
-   docker compose -p genova -f compose.yml -f monitoring/compose.monitoring.yml up -d --no-build
+   # 先在 .env 的现有 COMPOSE_FILE 末尾追加 :monitoring/compose.monitoring.yml。
+   docker compose -p genova config -q
+   docker compose -p genova up -d --no-build
    ```
 
    已安装并连接 Tailscale 的服务器可在安装命令末尾加入 `--tailscale`。安装脚本会输出本机和私人网络访问地址。独立后台使用 18002 端口，业务 API 只在宿主机的 `127.0.0.1:18000` 提供给本地服务。无需配置公网端口、域名或额外的反向代理。Tailscale 节点地址发生变化时重新执行安装命令。
 
-   开发环境从仓库根目录执行 `sudo bash deploy/monitoring/install.sh verse 18001 admin@example.com --tailscale`（按实际需要使用 --tailscale）。Compose 命令在 VERSE/ 内执行，使用 `docker-compose.yml` 与 `../deploy/monitoring/compose.monitoring.yml`。安装后在对应项目的 .env 中保留 `GENOVA_MONITOR_ROOT=/var/lib/genova-monitor/项目名`，以及 `COMPOSE_FILE=compose.yml:monitoring/compose.monitoring.yml`（开发环境为 `COMPOSE_FILE=docker-compose.yml:../deploy/monitoring/compose.monitoring.yml`）。后续在该 Compose 目录使用 docker compose 即可，Vite 的开发启动脚本也会读取这份配置。
+   开发环境从仓库根目录执行 `sudo bash deploy/monitoring/install.sh verse 18001 admin@example.com --tailscale`（按实际需要使用 --tailscale）。Compose 命令在 VERSE/ 内执行。安装后在对应项目的 .env 中保留 `GENOVA_MONITOR_ROOT=/var/lib/genova-monitor/项目名`，并在已有 COMPOSE_FILE 末尾加入监控 overlay；不要覆盖已选定的 CDI 配置。例如 CDI 发布环境为 `COMPOSE_FILE=compose.yml:compose.cdi.yml:monitoring/compose.monitoring.yml`，传统方式省略 `compose.cdi.yml`。开发环境使用 `docker-compose.yml:../deploy/compose.cdi.yml:../deploy/monitoring/compose.monitoring.yml`（传统方式同样省略 CDI）。后续在该 Compose 目录使用 docker compose 即可，Vite 的开发启动脚本也会读取这份配置。
 4. 首次安装会创建唯一的管理员账号，并在 `/var/lib/genova-monitor/项目名/first-login.txt` 保存邮箱和随机生成的初始密码。只有安装命令的本机执行用户能够读取该文件（root 安装则为 root）。请将密码保存到自己的密码管理器中。重复安装保留已有账号和密码，并自动配置监控与业务后端的专用凭据。管理员无需在普通网站注册，也无需手动授予业务管理员权限。
 
 ## 日常访问
