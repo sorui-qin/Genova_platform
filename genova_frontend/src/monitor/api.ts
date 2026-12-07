@@ -180,8 +180,9 @@ export const monitorApi = {
   series: (hours: number) => request.get<{points: MonitorPoint[]; api: MonitorApiStats}>('series', {params: {hours}}),
   alerts: () => request.get<MonitorAlert[]>('alerts'),
   operations: () => request.get<MonitorOperation[]>('operations'),
+  operation: (id: string) => request.get<MonitorOperation>(`operations/${id}`),
   settings: () => request.get<MonitorThresholds>('settings'),
   saveSettings: (values: MonitorThresholds) => request.put<MonitorThresholds>('settings', values),
   acknowledge: (id: string) => request.post(`alerts/${id}/ack`, {}),
-  operate: (id: string, operation: MonitorAction, target: string, reason: string) => request.post<MonitorOperation>('operations', {id, operation, target, reason, confirmed: true}),
+  operate: (id: string, operation: MonitorAction, target: string, reason?: string) => request.post<MonitorOperation>('operations', {id, operation, target, ...(reason ? {reason, confirmed: true} : {})}),
 }

@@ -296,8 +296,16 @@ def integer(value, low, high):
 def operation_payload(data):
     try:
         operation = data["operation"]
-        target, reason = data["target"], data["reason"]
-        if data.get("confirmed") is not True or not isinstance(target, str) or not 1 <= len(target) <= 80 or not isinstance(reason, str) or not 1 <= len(reason.strip()) <= 300:
+        target = data["target"]
+        if not isinstance(target, str) or not 1 <= len(target) <= 80:
+            raise ValueError
+        reason = data.get("reason")
+        if operation in ("restart_service", "check_cuda_service"):
+            if not reason:
+                reason = "Manual safe restart" if operation == "restart_service" else "Manual CUDA verification"
+        elif data.get("confirmed") is not True:
+            raise ValueError
+        if not isinstance(reason, str) or not 1 <= len(reason.strip()) <= 300:
             raise ValueError
         if operation in ("cancel_job", "cancel_workflow"):
             target = str(uuid.UUID(target))
@@ -338,6 +346,11 @@ class MonitorWeb:
                 return self.business.failure_logs(str(uuid.UUID(match.group(1))), str(uuid.UUID(match.group(2))))
             if path == "series":
                 return self.rpc("series", hours=integer(query.get("hours", "24"), 1, 336))
+            if re.fullmatch(r"operations/[0-9a-fA-F-]{36}", path):
+                result = self.rpc("operation", id=str(uuid.UUID(path.split("/")[1])))
+                if result is None:
+                    raise ApiError(404, "not_found", "Operation not found")
+                return result
             if path in ("overview", "alerts", "operations", "settings"):
                 if path == "overview":
                     try:

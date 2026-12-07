@@ -79,10 +79,19 @@
                 <span v-else class="text-xs text-slate-400">—</span>
               </td>
               <td><div class="flex flex-wrap gap-2">
-                <Button v-if="service.can_start || service.can_restart" size="sm" variant="outline" :disabled="!available || service.restart_pending" @click="askOperation(service.can_start?'start_service':'restart_service',service.name)">{{service.can_start?tr('启动','Start'):tr('安全重启','Safe restart')}}</Button>
+                <Button v-if="service.can_start || service.can_restart" size="sm" variant="outline" :disabled="!available || service.restart_pending || operating || serviceOperationActive(service.name)" @click="askOperation(service.can_start?'start_service':'restart_service',service.name)">{{service.can_start?tr('启动','Start'):tr('安全重启','Safe restart')}}</Button>
                 <span v-else class="text-xs text-slate-400">{{service.restart_pending?tr('维护中','Maintenance'): '—'}}</span>
-                <Button v-if="service.can_check_cuda" size="sm" variant="outline" :disabled="!available || service.work_state!=='idle'" @click="askOperation('check_cuda_service',service.name)">{{tr('验证 CUDA','Verify CUDA')}}</Button>
-              </div></td>
+                <Button v-if="service.can_check_cuda" size="sm" variant="outline" :disabled="!available || operating || serviceOperationActive(service.name)" @click="askOperation('check_cuda_service',service.name)">{{tr('验证 CUDA','Verify CUDA')}}</Button>
+              </div>
+                <p v-if="submittingTarget===service.name" role="status" class="mt-1 text-xs text-amber-700">{{tr('正在提交操作…','Submitting operation…')}}</p>
+                <details v-if="serviceOperations[service.name]" :key="serviceOperations[service.name].id" :open="focusedOperationId===serviceOperations[service.name].id" class="mt-2 max-w-sm text-xs">
+                  <summary class="cursor-pointer" :class="operationClass(serviceOperations[service.name].state)">
+                    {{actionLabel(serviceOperations[service.name].action)}} · {{operationState(serviceOperations[service.name].state, serviceOperations[service.name].action)}}
+                  </summary>
+                  <div class="mt-1 text-slate-500">{{formatTime(serviceOperations[service.name].updated)}}</div>
+                  <pre class="mt-1 max-h-40 overflow-auto whitespace-pre-wrap break-all rounded bg-slate-50 p-2 text-xs text-slate-700">{{serviceOperations[service.name].message || tr('等待执行…','Waiting to execute…')}}</pre>
+                </details>
+              </td>
             </tr>
           </tbody>
         </table>
@@ -92,10 +101,10 @@
     <section v-if="tab==='alerts' || tab==='overview'" class="bg-white border p-4"><h3 class="font-semibold text-sm mb-3">{{tr('告警事件','Alerts')}}</h3><p v-if="!alerts.length" class="text-sm text-slate-500">{{available?tr('暂无告警','No alerts'):tr('告警数据不可用','Alerts unavailable')}}</p><div v-for="alert in (tab==='overview'?alerts.slice(0,5):alerts)" :key="alert.id" class="flex flex-wrap items-center gap-3 border-t py-3 text-sm"><span class="text-xs font-medium px-2 py-1" :class="alert.recovered?'bg-slate-100 text-slate-500':alert.severity==='critical'?'text-red-700 bg-red-50':'text-amber-700 bg-amber-50'">{{alert.recovered?tr('已恢复','Recovered'):alert.severity==='critical'?tr('严重','Critical'):tr('预警','Warning')}}</span><div class="grow"><div>{{alertMessage(alert)}}</div><div class="text-xs text-slate-500">{{formatTime(alert.opened)}} {{alert.recovered?` → ${formatTime(alert.recovered)}`:''}}</div></div><Button v-if="!alert.acknowledged" :disabled="!available" variant="outline" size="sm" @click="acknowledge(alert.id)">{{tr('确认','Acknowledge')}}</Button><span v-else class="text-xs text-slate-500">{{tr('已确认','Acknowledged')}}</span></div></section>
     <template v-if="tab==='alerts' && overview?.enabled">
       <section v-if="thresholds" class="bg-white border p-4"><h3 class="font-semibold text-sm mb-3">{{tr('告警阈值','Alert thresholds')}}</h3><div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3"><label v-for="item in thresholdFields" :key="item.key" class="text-xs text-slate-600">{{item.label}}<input v-model.number="thresholds[item.key]" type="number" class="mt-1 block w-full border p-2 text-sm" /></label></div><Button class="mt-3" size="sm" :disabled="!available" @click="saveThresholds">{{tr('保存阈值','Save thresholds')}}</Button></section>
-      <section class="bg-white border p-4 overflow-auto"><h3 class="font-semibold text-sm mb-3">{{tr('操作记录','Operations')}}</h3><table class="min-w-full text-xs"><thead><tr class="text-left text-slate-500"><th>{{tr('时间','Time')}}</th><th>{{tr('操作','Action')}}</th><th>{{tr('对象','Target')}}</th><th>{{tr('管理员','Administrator')}}</th><th>{{tr('原因','Reason')}}</th><th>{{tr('结果','Result')}}</th></tr></thead><tbody><tr v-for="op in operations" :key="op.id" class="border-t"><td class="py-2">{{formatTime(op.created)}}</td><td>{{actionLabel(op.action)}}</td><td class="font-mono break-all">{{op.target}}</td><td class="font-mono break-all">{{actorLabel(op.actor)}}</td><td>{{op.reason}}</td><td>{{operationState(op.state)}}<div class="text-slate-500">{{op.message}}</div></td></tr></tbody></table></section>
+      <section class="bg-white border p-4 overflow-auto"><h3 class="font-semibold text-sm mb-3">{{tr('操作记录','Operations')}}</h3><table class="min-w-full text-xs"><thead><tr class="text-left text-slate-500"><th>{{tr('时间','Time')}}</th><th>{{tr('操作','Action')}}</th><th>{{tr('对象','Target')}}</th><th>{{tr('管理员','Administrator')}}</th><th>{{tr('原因','Reason')}}</th><th>{{tr('结果','Result')}}</th></tr></thead><tbody><tr v-for="op in operations" :key="op.id" class="border-t"><td class="py-2">{{formatTime(op.created)}}</td><td>{{actionLabel(op.action)}}</td><td class="font-mono break-all">{{op.target}}</td><td class="font-mono break-all">{{actorLabel(op.actor)}}</td><td>{{op.reason}}</td><td><span :class="operationClass(op.state)">{{operationState(op.state, op.action)}}</span><div class="text-slate-500">{{formatTime(op.updated)}}</div><details v-if="op.message" :open="focusedOperationId===op.id"><summary class="cursor-pointer text-slate-600">{{tr('操作详情','Operation details')}}</summary><pre class="max-h-60 max-w-xl overflow-auto whitespace-pre-wrap break-all rounded bg-slate-50 p-2 text-xs">{{op.message}}</pre></details></td></tr></tbody></table></section>
     </template>
   </div>
-  <Dialog v-model:open="dialogOpen"><DialogContent><DialogHeader><DialogTitle>{{actionLabel(selectedAction)}}</DialogTitle><DialogDescription>{{selectedTarget}}</DialogDescription></DialogHeader><p class="text-sm text-slate-600">{{selectedAction==='restart_service'?tr('最多等待30秒确认空闲。忙碌时会拒绝，不强制中断任务。','Wait up to 30 seconds for idle confirmation. Busy services are not interrupted.'):selectedAction==='check_cuda_service'?tr('仅在 GPU Worker 空闲时执行短暂的 CUDA 验证，不会中断任务。','Run a short CUDA check only when GPU workers are idle. Running tasks are not interrupted.'):tr('确认目标后填写操作原因。此操作将被记录。','Verify the target and enter a reason. The operation is audited.')}}</p><label class="text-sm">{{tr('操作原因','Reason')}}<Input v-model="reason" class="mt-1" maxlength="300" /></label><DialogFooter><Button variant="outline" @click="dialogOpen=false">{{tr('返回','Back')}}</Button><Button :disabled="!reason.trim() || operating || !available" @click="execute">{{tr('确认执行','Confirm operation')}}</Button></DialogFooter></DialogContent></Dialog>
+  <Dialog v-model:open="dialogOpen"><DialogContent><DialogHeader><DialogTitle>{{actionLabel(selectedAction)}}</DialogTitle><DialogDescription>{{selectedTarget}}</DialogDescription></DialogHeader><p class="text-sm text-slate-600">{{tr('确认目标后填写操作原因。此操作将被记录。','Verify the target and enter a reason. The operation is audited.')}}</p><label class="text-sm">{{tr('操作原因','Reason')}}<Input v-model="reason" class="mt-1" maxlength="300" /></label><DialogFooter><Button variant="outline" @click="dialogOpen=false">{{tr('返回','Back')}}</Button><Button :disabled="!reason.trim() || operating || !available" @click="execute">{{tr('确认执行','Confirm operation')}}</Button></DialogFooter></DialogContent></Dialog>
 </template>
 <script setup lang="ts">
 import { computed, ref, onMounted, onUnmounted, watch } from 'vue'
@@ -142,21 +151,90 @@ function probeLabel(result: MonitorGpuProbe | null) {
   return result == null ? tr('未验证','Not checked') : result.ok ? tr('通过','Passed') : tr('失败','Failed')
 }
 function gpuCheckLabel(service: MonitorService) {
+  if (serviceOperations.value[service.name]?.state === 'partial') return tr('等待 CUDA 验证','Awaiting CUDA verification')
+  if (serviceOperationActive(service.name)) return tr('运维中','Maintenance in progress')
   const check = service.gpu_check
   if (!check?.visibility) return tr('未检查','Not checked')
   if (!check.visibility.ok) return tr('GPU 访问异常','GPU unavailable')
   if (check.cuda?.ok === false) return tr('CUDA 验证失败','CUDA check failed')
-  if (check.cuda?.ok) return tr('CUDA 已验证','CUDA verified')
+  if (check.cuda?.ok) return check.pending ? tr('CUDA 已验证 · 待复查','CUDA verified · recheck pending') : tr('CUDA 已验证','CUDA verified')
   return tr('GPU 可见 · CUDA 待验证','GPU visible · CUDA unverified')
 }
 function gpuCheckClass(service: MonitorService) {
+  if (serviceOperationActive(service.name)) return 'text-amber-700'
   const check = service.gpu_check
   if (check?.visibility?.ok === false || check?.cuda?.ok === false) return 'text-red-700'
   return check?.cuda?.ok ? 'text-emerald-700' : 'text-slate-600'
 }
 function alertMessage(a:MonitorAlert){if(a.key==='gpu:host')return a.message.replace('Host GPU unavailable',tr('宿主机 GPU 不可用','Host GPU unavailable'));if(a.key.startsWith('gpu:visibility:'))return a.message.replace('GPU visibility:',tr('GPU 访问异常：','GPU visibility:'));if(a.key.startsWith('gpu:cuda:'))return a.message.replace('CUDA verification:',tr('CUDA 验证失败：','CUDA verification:'));if(a.key==='inventory')return tr('Docker 状态采集失败','Docker inventory unavailable');if(a.key.startsWith('service:'))return `${tr('服务失联','Service unavailable')}: ${a.key.slice(8)}`;if(a.key.startsWith('disk:'))return `${tr('磁盘容量告警','Disk capacity')}: ${a.key.slice(5)}`;if(a.key.startsWith('queue:'))return `${tr('队列停滞','Queue stalled')}: ${a.key.slice(6)}`;return a.key==='api_errors'?tr('API 服务端错误率过高','High API error rate'):a.key==='cancel_timeout'?tr('取消操作尚未确认','Cancellation not confirmed'):a.message}
 function actionLabel(action:string){return ({start_service:tr('启动服务','Start service'),restart_service:tr('安全重启','Safe restart'),check_cuda_service:tr('验证 CUDA','Verify CUDA'),cancel_job:tr('取消任务','Cancel job'),cancel_workflow:tr('取消关联工作流','Cancel associated workflow')})[action]||action}
-function operationState(state:string){return ({pending:tr('等待','Pending'),running:tr('处理中','Running'),succeeded:tr('已提交/完成','Submitted/completed'),rejected:tr('已拒绝','Rejected'),failed:tr('失败','Failed'),uncertain:tr('结果待确认','Unconfirmed')})[state]||state}
+function operationState(state:string, action?:string){
+  if (action?.endsWith('_service') && state==='succeeded') return tr('已完成','Completed')
+  if (action==='restart_service' && state==='partial') return tr('已重启，待 CUDA 验证','Restarted, CUDA check pending')
+  if (action==='restart_service' && state==='failed') return tr('已重启，GPU/CUDA 检查失败','Restarted, GPU/CUDA check failed')
+  return ({pending:tr('等待','Pending'),running:tr('处理中','Running'),succeeded:tr('已提交/完成','Submitted/completed'),rejected:tr('已拒绝','Rejected'),failed:tr('失败','Failed'),partial:tr('等待空闲验证','Awaiting CUDA verification'),uncertain:tr('结果待确认','Unconfirmed')})[state]||state}
+function operationClass(state: string) {
+  if (state === 'succeeded') return 'text-emerald-700'
+  if (state === 'failed' || state === 'rejected' || state === 'uncertain') return 'text-red-700'
+  return 'text-amber-700'
+}
+const focusedOperationId = ref('')
+const serviceOperations = computed(() => {
+  const result: Record<string, MonitorOperation> = {}
+  for (const op of operations.value) {
+    if (op.action.endsWith('_service') && !result[op.target]) result[op.target] = op
+  }
+  return result
+})
+function inProgress(op?: MonitorOperation) {
+  return op?.state === 'pending' || op?.state === 'running' || op?.state === 'partial'
+}
+function serviceOperationActive(name: string) {
+  return operations.value.some(op => op.target === name && op.action.endsWith('_service') && inProgress(op))
+}
+const activeServiceOperations = computed(() => operations.value.filter(op => op.action.endsWith('_service') && inProgress(op)))
+const showOperations = () => ['overview', 'system', 'alerts'].includes(props.tab)
+let operationPoller: ReturnType<typeof createPagePoller> | undefined
+let readingOperations = false
+function mergeOperations(incoming: MonitorOperation[], replace = false) {
+  const previous = new Map(operations.value.map(op => [op.id, op]))
+  const next = replace ? new Map<string, MonitorOperation>() : new Map(previous)
+  for (const op of incoming) {
+    const old = previous.get(op.id)
+    const newer = old && (old.updated > op.updated ||
+      (old.updated === op.updated && old.action.endsWith('_service') && old.message.length > op.message.length))
+    next.set(op.id, newer ? old : op)
+  }
+  // Preserve an in-flight submission if a concurrent history request predates it.
+  if (replace) for (const op of previous.values()) {
+    if (!next.has(op.id) && (inProgress(op) || op.id === focusedOperationId.value)) next.set(op.id, op)
+  }
+  operations.value = Array.from(next.values()).sort((a, b) => b.created - a.created || b.updated - a.updated).slice(0, 200)
+}
+async function refreshOperationProgress() {
+  if (!operationPoller?.visible() || readingOperations || !showOperations()) return
+  readingOperations = true
+  let failed = false
+  try {
+    const ids = activeServiceOperations.value.map(op => op.id)
+    const results = await Promise.all(ids.map(id => monitorApi.operation(id)))
+    if (operationPoller?.active()) {
+      const rows = results.map(r => r.data)
+      mergeOperations(rows)
+      if (rows.some(op => !inProgress(op))) {
+        // Refresh only the small current snapshot, not all history charts.
+        const { data } = await monitorApi.overview()
+        if (operationPoller?.active() && !data.unavailable &&
+            (data.snapshot?.ts ?? 0) >= (snapshot.value?.ts ?? 0)) overview.value = data
+      }
+    }
+  } catch {
+    failed = true
+  } finally {
+    readingOperations = false
+    operationPoller?.schedule(failed)
+  }
+}
 function actorLabel(actor: string) {
   const administrator = monitorSession.value
   return administrator?.actor_id === actor ? administrator.email : actor
@@ -204,8 +282,15 @@ async function refresh() {
     if (['overview', 'alerts'].includes(props.tab)) {
       tasks.push(monitorApi.alerts().then(r => { if (poller?.active()) alerts.value = r.data }))
     }
+    if (showOperations()) {
+      tasks.push(monitorApi.operations().then(r => {
+        if (poller?.active()) {
+          mergeOperations(r.data, true)
+          operationPoller?.schedule()
+        }
+      }))
+    }
     if (props.tab === 'alerts') {
-      tasks.push(monitorApi.operations().then(r => { if (poller?.active()) operations.value = r.data }))
       if (!thresholds.value) tasks.push(monitorApi.settings().then(r => { if (poller?.active()) thresholds.value = r.data }))
     }
     await Promise.all(tasks)
@@ -229,9 +314,11 @@ async function refresh() {
 watch(() => props.tab, () => { if (poller?.visible()) void refresh() })
 onMounted(() => {
   poller = createPagePoller(refresh, () => true, 60000, () => true, monitorIdentity)
+  const shouldReadProgress = () => showOperations() && activeServiceOperations.value.length > 0
+  operationPoller = createPagePoller(refreshOperationProgress, shouldReadProgress, 2000, shouldReadProgress, monitorIdentity)
   void refresh()
 })
-onUnmounted(() => { poller?.dispose(); historySequence++ })
+onUnmounted(() => { poller?.dispose(); operationPoller?.dispose(); historySequence++ })
 
 const dialogOpen = ref(false)
 const selectedAction = ref<MonitorAction>('cancel_job')
@@ -239,8 +326,13 @@ const selectedTarget = ref('')
 const operationId = ref('')
 const reason = ref('')
 const operating = ref(false)
+const submittingTarget = ref('')
 function askOperation(action: MonitorAction, target: string) {
-  if (!available.value || !monitorSession.value) return
+  if (!available.value || !monitorSession.value || operating.value) return
+  if (action === 'restart_service' || action === 'check_cuda_service') {
+    if (!serviceOperationActive(target)) void submitOperation(randomMonitorId(), action, target)
+    return
+  }
   selectedAction.value = action
   selectedTarget.value = target
   operationId.value = randomMonitorId()
@@ -249,18 +341,32 @@ function askOperation(action: MonitorAction, target: string) {
 }
 
 async function execute() {
-  if (operating.value || !reason.value.trim() || !available.value) return
+  if (!reason.value.trim()) return
+  await submitOperation(operationId.value, selectedAction.value, selectedTarget.value, reason.value.trim())
+}
+
+async function submitOperation(id: string, action: MonitorAction, target: string, operationReason?: string) {
+  if (operating.value || !available.value) return
   operating.value = true
+  submittingTarget.value = target
   try {
-    await monitorApi.operate(operationId.value, selectedAction.value, selectedTarget.value, reason.value.trim())
+    const { data } = await monitorApi.operate(id, action, target, operationReason)
+    if (!poller?.active()) return
     dialogOpen.value = false
-    useToast().toast({ title: tr('操作已提交，请查看状态和操作记录', 'Operation submitted; check status and operation history') })
-    emit('operation')
-    await refresh()
+    if (action.endsWith('_service')) {
+      focusedOperationId.value = data.id
+      mergeOperations([data])
+      void refreshOperationProgress()
+    } else {
+      useToast().toast({ title: tr('操作已提交，请查看状态和操作记录', 'Operation submitted; check status and operation history') })
+      emit('operation')
+      await refresh()
+    }
   } catch (err) {
-    reportError(err)
+    if (poller?.active()) reportError(err)
   } finally {
     operating.value = false
+    submittingTarget.value = ''
   }
 }
 
