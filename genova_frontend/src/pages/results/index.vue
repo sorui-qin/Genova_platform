@@ -50,19 +50,60 @@
         </div>
       </template>
     </WorkspaceLayout>
-    <Dialog v-model:open="deletionOpen">
-      <DialogContent class="max-h-[85vh] max-w-3xl overflow-y-auto" @interact-outside="event => { if (deleting) event.preventDefault() }" @escape-key-down="event => { if (deleting) event.preventDefault() }">
-        <DialogHeader><DialogTitle>{{ $t('platform.deletionTitle') }}</DialogTitle><DialogDescription>{{ $t('platform.deletionDescription') }}</DialogDescription></DialogHeader>
-        <FeedbackState v-if="deletionError" kind="error" :title="$t('platform.deleteFailed')" :description="deletionError" />
-        <template v-if="deletionPreview">
-          <div v-for="group in deletionGroups" :key="group.kind" class="space-y-2"><h3 class="font-medium">{{ group.label }} ({{ group.items.length }})</h3><ul class="max-h-36 overflow-auto text-sm"><li v-for="item in group.items" :key="item.id" class="break-all py-1">{{ item.name }} <span class="font-mono text-xs text-muted-foreground">{{ item.id }}</span></li></ul></div>
-          <div class="space-y-2"><h3 class="font-medium">{{ $t('platform.deletionFiles') }} ({{ deletionPreview.files.length }}) ({{ formatBytes(deletionPreview.reclaimable_bytes) }})</h3><ul class="max-h-48 overflow-auto text-xs"><li v-for="file in deletionPreview.files.slice(filePage * 50, (filePage + 1) * 50)" :key="`${file.kind}/${file.object_id}/${file.name}`" class="break-all py-1">{{ file.kind }}/{{ file.object_id }}/{{ file.name }} ({{ formatBytes(file.size_bytes) }})</li></ul><div v-if="deletionPreview.files.length > 50" class="flex items-center gap-3"><Button variant="outline" :disabled="filePage === 0" @click="filePage--">{{ $t('platform.previous') }}</Button><span>{{ filePage + 1 }} / {{ Math.ceil(deletionPreview.files.length / 50) }}</span><Button variant="outline" :disabled="(filePage + 1) * 50 >= deletionPreview.files.length" @click="filePage++">{{ $t('platform.next') }}</Button></div></div>
-          <div v-if="deletionPreview.retained.length"><h3 class="font-medium">{{ $t('platform.deletionRetained') }}</h3><ul class="max-h-36 overflow-auto text-sm"><li v-for="item in deletionPreview.retained" :key="item.id" class="break-all py-1">{{ item.name }} <span class="font-mono text-xs">{{ item.id }}</span><p v-for="file in item.files" :key="file.name" class="pl-3 text-xs text-muted-foreground">{{ file.name }} ({{ formatBytes(file.size_bytes) }})</p></li></ul></div>
-          <div v-if="deletionPreview.blocked.length" class="text-sm text-destructive"><p>{{ $t('platform.deletionBlocked') }}</p><ul><li v-for="(item, index) in deletionPreview.blocked" :key="index" class="break-all">{{ item.kind }} ({{ item.id }})</li></ul></div>
-        </template>
-        <DialogFooter><Button variant="outline" :disabled="deleting" @click="deletionOpen = false">{{ $t('platform.deletionCancel') }}</Button><Button variant="destructive" :disabled="deleting || !deletionPreview || !!deletionPreview.blocked.length" @click="confirmDelete">{{ $t('platform.deletionConfirm') }}</Button></DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <AlertDialog v-model:open="deletionOpen">
+      <AlertDialogContent class="flex max-h-[85dvh] max-w-3xl flex-col gap-0 overflow-hidden p-0" @escape-key-down="event => { if (deleting) event.preventDefault() }">
+        <AlertDialogHeader class="border-b px-5 py-4">
+          <AlertDialogTitle>{{ $t('platform.deletionTitle') }}</AlertDialogTitle>
+          <AlertDialogDescription>{{ $t('platform.deletionDescription') }}</AlertDialogDescription>
+        </AlertDialogHeader>
+        <div class="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4">
+          <FeedbackState v-if="deletionError" kind="error" :title="$t('platform.deleteFailed')" :description="deletionError" />
+          <template v-if="deletionPreview">
+            <section v-if="deletionPreview.blocked.length" class="space-y-2 rounded-md bg-[color:var(--status-failed-bg)] p-3 text-sm text-destructive">
+              <p class="font-medium">{{ $t('platform.deletionBlocked') }}</p>
+              <ul class="space-y-1"><li v-for="(item, index) in deletionPreview.blocked" :key="index" class="break-all">{{ deletionKindLabel(item.kind) }} ({{ item.id }})</li></ul>
+            </section>
+            <section v-for="group in deletionGroups" :key="group.kind" class="space-y-2">
+              <h3 class="text-sm font-semibold">{{ group.label }} ({{ group.items.length }})</h3>
+              <ul class="divide-y rounded-md border px-3 text-sm">
+                <li v-for="item in group.items" :key="item.id" class="break-all py-2">
+                  <p>{{ item.name }}</p>
+                  <code class="text-xs text-muted-foreground">{{ item.id }}</code>
+                </li>
+              </ul>
+            </section>
+            <section class="space-y-2">
+              <h3 class="text-sm font-semibold">{{ $t('platform.deletionFiles') }} ({{ deletionPreview.files.length }}) <span class="font-normal text-muted-foreground">({{ formatBytes(deletionPreview.reclaimable_bytes) }})</span></h3>
+              <ul class="divide-y rounded-md border px-3 text-xs">
+                <li v-for="file in deletionPreview.files.slice(filePage * 50, (filePage + 1) * 50)" :key="`${file.kind}/${file.object_id}/${file.name}`" class="flex items-baseline justify-between gap-3 py-2">
+                  <span class="min-w-0 break-all">{{ file.kind }}/{{ file.object_id }}/{{ file.name }}</span>
+                  <span class="shrink-0 text-muted-foreground">{{ formatBytes(file.size_bytes) }}</span>
+                </li>
+              </ul>
+              <div v-if="deletionPreview.files.length > 50" class="flex items-center justify-end gap-3 text-xs">
+                <Button size="sm" variant="outline" :disabled="filePage === 0" @click="filePage--">{{ $t('platform.previous') }}</Button>
+                <span>{{ filePage + 1 }} / {{ Math.ceil(deletionPreview.files.length / 50) }}</span>
+                <Button size="sm" variant="outline" :disabled="(filePage + 1) * 50 >= deletionPreview.files.length" @click="filePage++">{{ $t('platform.next') }}</Button>
+              </div>
+            </section>
+            <section v-if="deletionPreview.retained.length" class="space-y-2">
+              <h3 class="text-sm font-semibold">{{ $t('platform.deletionRetained') }}</h3>
+              <ul class="divide-y rounded-md border px-3 text-sm">
+                <li v-for="item in deletionPreview.retained" :key="item.id" class="break-all py-2">
+                  <p>{{ item.name }}</p>
+                  <code class="text-xs text-muted-foreground">{{ item.id }}</code>
+                  <p v-for="file in item.files" :key="file.name" class="mt-1 text-xs text-muted-foreground">{{ file.name }} ({{ formatBytes(file.size_bytes) }})</p>
+                </li>
+              </ul>
+            </section>
+          </template>
+        </div>
+        <AlertDialogFooter class="border-t bg-card px-5 py-3">
+          <AlertDialogCancel :disabled="deleting">{{ $t('platform.deletionCancel') }}</AlertDialogCancel>
+          <Button variant="destructive" :disabled="deleting || !deletionPreview || !!deletionPreview.blocked.length" @click="confirmDelete">{{ $t('platform.deletionConfirm') }}</Button>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   </div></AppFrame>
 </template>
 <script setup lang="ts">
@@ -74,7 +115,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { nonEmptyQueryValue, useQueryCleanup } from '@/utils/routeQuery'
 import AppFrame from '@/components/Layout/appFrame.vue'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog'
+import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
 import PageHeader from '@/components/workbench/PageHeader.vue'
 import WorkspaceLayout from '@/components/workbench/WorkspaceLayout.vue'
 import FeedbackState from '@/components/workbench/FeedbackState.vue'
@@ -165,8 +206,13 @@ function reset() { changePage(0) }
 const deletionOpen = ref(false), deletionPreview = ref<JobDeletionPreview | null>(null), deletionError = ref(''), filePage = ref(0)
 let deletionIds: string[] = []
 const deletionGroups = computed(() => [...new Set(deletionPreview.value?.objects.map(item => item.kind) || [])].map(kind => ({
-  kind, label: translate(`platform.deletionKind_${kind}`), items: deletionPreview.value!.objects.filter(item => item.kind === kind),
+  kind, label: deletionKindLabel(kind), items: deletionPreview.value!.objects.filter(item => item.kind === kind),
 })))
+function deletionKindLabel(kind: string) {
+  const key = `platform.deletionKind_${kind}`
+  const label = translate(key)
+  return label === key ? kind : label
+}
 function formatBytes(bytes: number) { return `${(bytes / 1024 / 1024).toFixed(2)} MB` }
 function deletionMessage(exc: any) {
   return displayErrorMessage(exc)

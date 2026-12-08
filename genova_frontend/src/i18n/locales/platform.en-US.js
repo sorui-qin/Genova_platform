@@ -637,6 +637,7 @@ export default {
     "saveOrClaimThisGuestSession": "Save or Claim This Guest Session",
     "guestRecoveryWarning": "Anyone with this link can reopen the guest session. Save it carefully, or claim the account with your email and password.",
     "confirmGuestRecovery": "This link opens a different guest session and will switch you out of the current account. Continue? Cancel keeps your account and the recovery link unchanged.",
+    "leaveGuestTitle": "Leave guest session",
     "guestRecoveryNotApplied": "Guest recovery was not applied",
     "guestRecoveryNotAppliedDetail": "Recovery was canceled, failed validation, or your account changed. Your selected session and the original link were kept; the page still uses your selected account.",
     "confirmLeaveGuest": "Before leaving this guest session, copy and save its recovery link from the results page, or claim the account with your email and password. Otherwise you may lose access to its tasks. Leave this session?",
@@ -1057,6 +1058,8 @@ export default {
       "description": "Unsent input has been kept. Sign in again to return to the page and continue."
     },
     "unsavedChanges": {
+      "title": "Unsaved changes",
+      "leaveAction": "Leave",
       "leave": "You have content that has not been sent or saved. It will be lost if you leave. Leave anyway?"
     },
     "nameLength": {

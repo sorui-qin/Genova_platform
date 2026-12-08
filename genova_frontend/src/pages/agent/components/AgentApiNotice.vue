@@ -10,9 +10,11 @@
     </div>
   </div>
   <Dialog v-model:open="settingsOpen">
-    <DialogContent class="max-h-[85vh] overflow-y-auto sm:max-w-xl" :aria-describedby="undefined">
-      <DialogTitle class="sr-only">{{ t('settings.agent_api') }}</DialogTitle>
-      <AgentApiSettings />
+    <DialogContent class="flex max-h-[85dvh] max-w-2xl flex-col gap-0 overflow-hidden p-0" :aria-describedby="undefined">
+      <DialogHeader class="border-b px-5 pb-4 pt-5">
+        <DialogTitle>{{ t('settings.agent_api') }}</DialogTitle>
+      </DialogHeader>
+      <AgentApiSettings embedded />
     </DialogContent>
   </Dialog>
 </template>
@@ -25,7 +27,7 @@ import { Info } from 'lucide-vue-next'
 import { getAgentSettings } from '@/api/genovaBackend'
 import { useAgentIdentity } from '@/composables/useAgentIdentity'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import AgentApiSettings from '@/pages/settings/components/AgentApiSettings.vue'
 
 const { t } = useI18n()

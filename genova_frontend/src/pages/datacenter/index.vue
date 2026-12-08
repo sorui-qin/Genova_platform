@@ -165,30 +165,26 @@
 
     <!-- Upload Dialog -->
     <Dialog v-model:open="showUploadDialog">
-      <DialogContent class="sm:max-w-md">
-        <div class="space-y-4">
-          <div class="space-y-1">
-            <DialogTitle as="h3">{{ t('data.上传文件') }}</DialogTitle>
-            <DialogDescription>{{ t('data.支持PDB、CIF、CSV/TSV、SDF、MOL、MOL2格式') }}</DialogDescription>
-          </div>
-          
-          <FileUploader
-            accept=".pdb,.ent,.cif,.mmcif,.csv,.tsv,.txt,.sdf,.mol,.mol2"
-            @upload-complete="handleUploadComplete"
-            @upload-error="handleUploadError"
-          />
-        </div>
+      <DialogContent class="max-w-md" :aria-describedby="undefined">
+        <DialogHeader>
+          <DialogTitle as="h3">{{ t('data.上传文件') }}</DialogTitle>
+        </DialogHeader>
+        <FileUploader
+          accept=".pdb,.ent,.cif,.mmcif,.csv,.tsv,.txt,.sdf,.mol,.mol2"
+          @upload-complete="handleUploadComplete"
+          @upload-error="handleUploadError"
+        />
       </DialogContent>
     </Dialog>
 
     <!-- Data Preview Dialog -->
     <Dialog v-model:open="showPreviewDialog">
-      <DialogContent class="max-w-7xl h-[85vh] flex flex-col">
+      <DialogContent class="flex h-[85dvh] max-w-7xl flex-col gap-0 overflow-hidden">
         <DialogDescription class="sr-only">{{ t('platform.dialogA11y.preview') }}</DialogDescription>
         <div v-if="previewData.dataset_id" class="flex h-full min-h-0 flex-col">
-          <div class="mb-4 flex shrink-0 items-start justify-between gap-3 pr-6">
+          <div class="mb-4 flex shrink-0 items-center justify-between gap-3 border-b pb-3 pr-10">
             <div class="min-w-0 flex-1">
-              <DialogTitle as="h3" class="truncate text-base font-semibold leading-6" :title="resourceName(previewResource || previewData)">{{ resourceName(previewResource || previewData) }}</DialogTitle>
+              <DialogTitle as="h3" class="truncate pr-0" :title="resourceName(previewResource || previewData)">{{ resourceName(previewResource || previewData) }}</DialogTitle>
               <div v-if="previewResource" class="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
                 <span>{{ resourceType(previewResource) }}</span>
                 <span>{{ formatFileSize(previewResource.resource_size ?? previewResource.file_size) }}</span>
@@ -197,23 +193,23 @@
             </div>
             <div class="flex items-center space-x-2">
               <Button size="sm" variant="outline" :disabled="previewLoading" @click="downloadFile(previewData)">
-                <Download class="w-4 h-4 mr-2" />
+                <Download class="size-4" aria-hidden="true" />
                 {{ t('result.下载') }}
               </Button>
             </div>
           </div>
           
-          <div v-if="previewResource?.kind !== 'protein_context' && previewResource?.files?.length > 1" class="mb-3 flex shrink-0 items-center gap-3 rounded-md border bg-secondary p-3">
+          <div v-if="previewResource?.kind !== 'protein_context' && previewResource?.files?.length > 1" class="mb-3 flex shrink-0 items-center gap-3 rounded-md bg-secondary p-2">
             <Label for="preview-resource-file" class="shrink-0">{{ t('platform.datasetFile') }}</Label>
             <select id="preview-resource-file" class="min-w-0 flex-1 rounded-md border bg-card px-3 text-sm" :value="previewData.file_id" @change="selectPreviewFile(($event.target as HTMLSelectElement).value)">
               <option v-for="file in previewResource.files" :key="file.id" :value="file.id">{{ artifactLabel(file) }}</option>
             </select>
           </div>
           <dl v-if="previewData.contextDetails" class="mb-3 grid shrink-0 grid-cols-1 gap-x-6 gap-y-1 text-xs text-slate-600 sm:grid-cols-2"><div v-for="(value, label) in previewData.contextDetails" :key="label" class="flex gap-2"><dt>{{ label }}</dt><dd>{{ value }}</dd></div></dl>
-          <details v-if="previewData.resourceFiles?.length" class="mb-3 shrink-0 rounded-md border p-3 text-sm">
+          <details v-if="previewData.resourceFiles?.length" class="mb-3 shrink-0 rounded-md bg-secondary p-3 text-sm">
             <summary class="cursor-pointer font-medium">{{ t('platform.resourceFiles') }} <span class="ml-1 font-normal text-muted-foreground">{{ previewData.resourceFiles.length }}</span></summary>
             <div class="mt-2 grid max-h-40 gap-1 overflow-auto">
-              <button v-for="file in previewData.resourceFiles" :key="file.id" class="flex items-center justify-between gap-3 rounded px-2 py-1 text-left hover:bg-slate-100" @click="downloadFile({ dataset_id: file.dataset_id, file_id: file.id, name: file.original_filename })">
+              <button v-for="file in previewData.resourceFiles" :key="file.id" class="flex items-center justify-between gap-3 rounded-sm px-2 py-1 text-left hover:bg-accent" @click="downloadFile({ dataset_id: file.dataset_id, file_id: file.id, name: file.original_filename })">
                 <span class="min-w-0 truncate">{{ artifactLabel(file) }}</span>
                 <Download class="h-4 w-4 shrink-0" />
               </button>
@@ -312,48 +308,26 @@
 
     <!-- Rename Dialog -->
     <Dialog v-model:open="showRenameDialog">
-      <DialogContent class="sm:max-w-md">
-        <div class="space-y-4">
-          <DialogTitle as="h3" class="text-base font-semibold leading-6">{{ t('data.重命名文件') }}</DialogTitle>
+      <DialogContent class="max-w-md">
+        <DialogHeader>
+          <DialogTitle as="h3">{{ t('data.重命名文件') }}</DialogTitle>
           <DialogDescription class="sr-only">{{ t('platform.dialogA11y.rename') }}</DialogDescription>
-          <div class="space-y-2">
-            <Label for="new-name">{{ t('data.新文件名') }}</Label>
-            <div class="flex">
-              <Input
-                id="new-name"
-                v-model="renameForm.newName"
-                :maxlength="renameForm.fileId ? undefined : NAME_MAX_LENGTH"
-                class="h-11 flex-1 py-1.5 font-mono text-base font-medium leading-normal"
-              />
-              <div v-if="renameForm.extension" class="flex items-center px-3">
-                <div class="relative flex-shrink-0">
-                  <component 
-                    :is="getFileIcon(`dummy.${renameForm.extension}`)" 
-                    class="w-10 h-10 text-muted-foreground"
-                  />
-                  <Badge 
-                    variant="outline"
-                    class="absolute -bottom-1 -right-1 text-xs px-1"
-                  >
-                    {{ renameForm.extension.toUpperCase() }}
-                  </Badge>
-                </div>
-              </div>
-            </div>
-            <p v-if="renameForm.fileId" class="text-xs" :class="renameNameTooLong ? 'text-rose-700' : 'text-slate-500'">
-              {{ t('platform.uploadCheck.filenameBytes', { bytes: renameFilenameBytes, max: MAX_FILENAME_BYTES }) }}
-            </p>
-            <p v-else class="text-xs" :class="renameNameTooLong ? 'text-rose-700' : 'text-slate-500'">{{ nameLengthHint(renameForm.newName) }}</p>
+        </DialogHeader>
+        <div class="space-y-2">
+          <Label for="new-name">{{ t('data.新文件名') }}</Label>
+          <div class="flex items-stretch gap-2">
+            <Input id="new-name" v-model="renameForm.newName" :maxlength="renameForm.fileId ? undefined : NAME_MAX_LENGTH" class="min-w-0 flex-1" />
+            <span v-if="renameForm.extension" class="inline-flex shrink-0 items-center rounded-md border bg-secondary px-3 text-sm text-muted-foreground">.{{ renameForm.extension }}</span>
           </div>
-          <div class="flex justify-end space-x-2">
-            <Button variant="outline" @click="showRenameDialog = false">
-              {{ t('result.取消') }}
-            </Button>
-            <Button @click="confirmRename" :disabled="!renameForm.newName.trim() || renameNameTooLong">
-              {{ t('result.确认') }}
-            </Button>
-          </div>
+          <p v-if="renameForm.fileId" class="text-xs" :class="renameNameTooLong ? 'text-destructive' : 'text-muted-foreground'">
+            {{ t('platform.uploadCheck.filenameBytes', { bytes: renameFilenameBytes, max: MAX_FILENAME_BYTES }) }}
+          </p>
+          <p v-else class="text-xs" :class="renameNameTooLong ? 'text-destructive' : 'text-muted-foreground'">{{ nameLengthHint(renameForm.newName) }}</p>
         </div>
+        <DialogFooter>
+          <Button variant="outline" @click="showRenameDialog = false">{{ t('result.取消') }}</Button>
+          <Button @click="confirmRename" :disabled="!renameForm.newName.trim() || renameNameTooLong">{{ t('result.确认') }}</Button>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
 
@@ -423,12 +397,11 @@ import { inspectDelimitedText, parseDelimitedText, type DelimitedTextIssue } fro
 
 // UI Components
 import { Button } from '@/components/ui/button'
-import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
 import { toast } from '@/components/ui/toast/use-toast'
 // APIs
@@ -812,11 +785,6 @@ const getResourceIcon = (item: any) => {
 
 const getFileExtension = (fileName: string) => {
   return fileName.split('.').pop() || ''
-}
-
-const getBaseName = (fileName: string) => {
-  const parts = fileName.split('.')
-  return parts.length > 1 ? parts.slice(0, -1).join('.') : fileName
 }
 
 const formatDate = (dateString: string) => {

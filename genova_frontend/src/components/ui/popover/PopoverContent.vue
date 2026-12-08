@@ -37,7 +37,7 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits)
       v-bind="{ ...forwarded, ...$attrs }"
       :class="
         cn(
-          'z-50 w-72 rounded-md border bg-popover p-4 text-popover-foreground shadow-sm outline-none',
+          'z-50 max-h-[var(--radix-popover-content-available-height)] w-72 max-w-[calc(100vw-3rem)] overflow-y-auto rounded-md border bg-popover p-3 text-popover-foreground shadow-sm outline-none',
           props.class,
         )
       "

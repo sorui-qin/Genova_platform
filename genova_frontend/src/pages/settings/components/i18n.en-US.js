@@ -58,7 +58,8 @@ export default {
     api_new_profile: "New configuration",
     api_profile_name: "Configuration name",
     api_active_profile: "In use",
-    api_delete_profile_confirm: "Delete configuration “{name}” {active}? Deleting the active configuration stops using this service. Other configurations are kept.",
+    api_delete_profile_confirm: "Configuration “{name}” will be deleted. Other configurations are kept.",
+    api_delete_active_profile_confirm: "Configuration “{name}” is in use. Deleting it stops using this service. Other configurations are kept.",
     AGENT_PROFILE_NOT_FOUND: "API configuration not found. Refresh and try again.",
 
     password_saving: 'Saving…',

@@ -1,6 +1,7 @@
 import { ref, computed } from 'vue'
 import { createGuestSessionApi, getCurrentUserApi, signoutApi } from '@/api/user'
 import { translate } from '@/i18n'
+import { requestConfirmation } from '@/composables/useConfirmation'
 import {
   AUTH_BEARER_TOKEN_KEY,
   AUTH_SIGNED_IN_KEY,
@@ -62,9 +63,18 @@ export function useAuth() {
           user = (await getCurrentUserApi({ bearerToken, guestCode: originalGuestCode })).data
           if (!stillSelected()) return false
         }
-        if (user?.is_guest === false && !window.confirm(translate('platform.confirmGuestRecovery'))) return false
+        if (user?.is_guest === false && !await requestConfirmation({
+          title: translate('platform.switchAccount'),
+          message: translate('platform.confirmGuestRecovery'),
+          confirmLabel: translate('platform.continue'),
+        })) return false
         if (user?.is_guest === true && incomingGuestCode !== originalGuestCode
-          && !window.confirm(translate('platform.confirmSwitchGuestRecovery'))) return false
+          && !await requestConfirmation({
+            title: translate('platform.switchAccount'),
+            message: translate('platform.confirmSwitchGuestRecovery'),
+            confirmLabel: translate('platform.continue'),
+          })) return false
+        if (!stillSelected()) return false
         const response = await getCurrentUserApi({ guestCode: incomingGuestCode })
         if (!stillSelected() || response.data.is_guest !== true) return false
         if (user?.is_guest !== true || incomingGuestCode !== originalGuestCode) clearStoredAuthState(true)
@@ -116,7 +126,16 @@ export function useAuth() {
   }
 
   const logout = async () => {
-    if (readStoredUserInfo()?.is_guest === true && !window.confirm(translate('platform.confirmLeaveGuest'))) return false
+    const user = readStoredUserInfo()
+    if (user?.is_guest === true) {
+      const originalGuestCode = getStoredGuestCode()
+      const accepted = await requestConfirmation({
+        title: translate('platform.leaveGuestTitle'),
+        message: translate('platform.confirmLeaveGuest'),
+        confirmLabel: translate('platform.unsavedChanges.leaveAction'),
+      })
+      if (!accepted || readStoredUserInfo()?.id !== user.id || getStoredGuestCode() !== originalGuestCode) return false
+    }
     const refreshToken = localStorage.getItem(AUTH_REFRESH_TOKEN_KEY)
     const bearerToken = localStorage.getItem(AUTH_BEARER_TOKEN_KEY) || ''
     const guestCode = getStoredGuestCode()

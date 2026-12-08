@@ -9,9 +9,11 @@
                 {{ translate('settings.agent_api') }}
               </Button>
             </DialogTrigger>
-            <DialogContent class="max-h-[85vh] overflow-y-auto sm:max-w-xl" :aria-describedby="undefined">
-              <DialogTitle class="sr-only">{{ translate('settings.agent_api') }}</DialogTitle>
-              <AgentApiSettings />
+            <DialogContent class="flex max-h-[85dvh] max-w-2xl flex-col gap-0 overflow-hidden p-0" :aria-describedby="undefined">
+              <DialogHeader class="border-b px-5 pb-4 pt-5">
+                <DialogTitle>{{ translate('settings.agent_api') }}</DialogTitle>
+              </DialogHeader>
+              <AgentApiSettings embedded />
             </DialogContent>
           </Dialog>
       </PageHeader>
@@ -29,7 +31,7 @@ import { useAgentIdentity } from '@/composables/useAgentIdentity'
 const agentIdentity = useAgentIdentity()
 import AgentApiSettings from '@/pages/settings/components/AgentApiSettings.vue'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 </script>
 <route lang="yaml">
 meta:

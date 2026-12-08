@@ -637,6 +637,7 @@ export default {
     "saveOrClaimThisGuestSession": "保存或绑定此访客会话",
     "guestRecoveryWarning": "任何持有此链接的人都可恢复访客会话。请妥善保存，或使用邮箱和密码绑定账户。",
     "confirmGuestRecovery": "此链接将恢复另一个游客会话，并切换当前账号。是否继续？取消会保留当前账号和原恢复链接。",
+    "leaveGuestTitle": "离开游客会话",
     "guestRecoveryNotApplied": "未恢复游客会话",
     "guestRecoveryNotAppliedDetail": "恢复已取消、链接验证失败或当前账号已改变。已保留当前会话和原链接；页面仍使用当前选中的账号。",
     "confirmLeaveGuest": "离开游客会话前，请先在结果页复制并保存恢复链接，或用邮箱和密码认领账号，否则可能无法再次访问当前任务。是否离开此会话？",
@@ -1057,6 +1058,8 @@ export default {
       "description": "未发送的输入内容已保留，重新登录后回到原页面即可继续。"
     },
     "unsavedChanges": {
+      "title": "未保存的内容",
+      "leaveAction": "离开",
       "leave": "有尚未发送或保存的内容，离开后将丢失。确定离开吗？"
     },
     "nameLength": {

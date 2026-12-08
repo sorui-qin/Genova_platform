@@ -11,9 +11,11 @@ import {
   useForwardPropsEmits,
 } from 'radix-vue'
 import { computed, type HTMLAttributes } from 'vue'
+import { useI18n } from 'vue-i18n'
 
 const props = defineProps<DialogContentProps & { class?: HTMLAttributes['class'] }>()
 const emits = defineEmits<DialogContentEmits>()
+const { t } = useI18n()
 
 const delegatedProps = computed(() => {
   const { class: _, ...delegated } = props
@@ -27,12 +29,12 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits)
 <template>
   <DialogPortal>
     <DialogOverlay
-      class="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-slate-900/30"
+      class="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-[color:var(--modal-overlay)]"
     >
       <DialogContent
         :class="
           cn(
-            'relative z-50 grid w-full max-w-lg my-8 gap-4 border border-border bg-card p-6 shadow-sm rounded-xl md:w-full',
+            'relative z-50 my-6 grid w-[calc(100vw-3rem)] max-w-lg gap-4 rounded-xl border bg-card p-5 shadow-sm',
             props.class,
           )
         "
@@ -48,10 +50,10 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits)
         <slot />
 
         <DialogClose
-          class="absolute top-3 right-3 p-0.5 transition-colors rounded-md hover:bg-secondary"
+          :aria-label="t('common.close')"
+          class="absolute right-4 top-4 inline-flex size-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          <X class="w-4 h-4" />
-          <span class="sr-only">Close</span>
+          <X class="size-4" aria-hidden="true" />
         </DialogClose>
       </DialogContent>
     </DialogOverlay>

@@ -16,6 +16,7 @@ declare module 'vue' {
     AuthAccountRecoveryNotice: typeof import('./../components/auth/AccountRecoveryNotice.vue')['default']
     AuthGuestRecoveryBanner: typeof import('./../components/auth/GuestRecoveryBanner.vue')['default']
     AuthRecoveryCodeDisplay: typeof import('./../components/auth/RecoveryCodeDisplay.vue')['default']
+    CommonConfirmationHost: typeof import('./../components/common/ConfirmationHost.vue')['default']
     CommonDataCenterSelector: typeof import('./../components/common/dataCenterSelector.vue')['default']
     CommonDataRetentionNotice: typeof import('./../components/common/DataRetentionNotice.vue')['default']
     CommonFileUploader: typeof import('./../components/common/fileUploader.vue')['default']

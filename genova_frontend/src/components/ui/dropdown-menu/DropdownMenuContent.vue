@@ -30,7 +30,7 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits)
   <DropdownMenuPortal>
     <DropdownMenuContent
       v-bind="forwarded"
-      :class="cn('z-50 min-w-32 overflow-hidden rounded-md border bg-popover p-1 text-popover-foreground shadow-sm', props.class)"
+      :class="cn('z-50 max-h-[var(--radix-dropdown-menu-content-available-height)] min-w-32 max-w-[calc(100vw-3rem)] overflow-y-auto rounded-md border bg-popover p-1 text-popover-foreground shadow-sm', props.class)"
     >
       <slot />
     </DropdownMenuContent>

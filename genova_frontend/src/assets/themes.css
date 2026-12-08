@@ -48,6 +48,7 @@
   --border-default: rgb(var(--border-default-rgb));
   --border-emphasis-rgb: 185 200 222;
   --border-emphasis: rgb(var(--border-emphasis-rgb));
+  --modal-overlay: rgb(var(--text-primary-rgb) / 0.28);
   --status-success-rgb: 21 115 71;
   --status-success: rgb(var(--status-success-rgb));
   --status-success-bg-rgb: 237 247 241;

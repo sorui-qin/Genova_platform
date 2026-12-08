@@ -1,6 +1,6 @@
 <template>
   <main class="agent-session relative flex h-full min-h-0 flex-1 gap-3 overflow-hidden" :class="compact ? 'compact-assistant' : 'p-2 sm:p-4'" @keydown.esc.capture="navigationOpen = false">
-    <button v-if="!compact && navigationOpen" type="button" class="absolute inset-0 z-20 bg-slate-900/10" :aria-label="L('关闭会话历史', 'Close session history')" @click="navigationOpen = false" />
+    <button v-if="!compact && navigationOpen" type="button" class="absolute inset-0 z-20 bg-[rgb(var(--text-primary-rgb)/0.10)]" :aria-label="L('关闭会话历史', 'Close session history')" @click="navigationOpen = false" />
     <SessionNavigation v-if="!compact && navigationOpen" class="absolute inset-y-3 left-3 z-30 w-[260px] shadow-sm" :history="history" :current="session?.id" :busy="busy" :switching="switchingSession" @create="create" @restore="restore" @collapse="navigationOpen = false" />
     <WorkspaceLayout ref="workspaceLayout" v-model:open="detailsOpen" resizable :persistent="!compact" :initial-left="58" storage-key="genova-agent-panel-width" :title="t('agent.ui.details')" class="agent-workspace min-w-0 flex-1">
     <section class="agent-conversation flex h-full min-h-0 min-w-0 flex-1 flex-col gap-3 bg-white" :class="compact ? 'p-0' : 'rounded-lg border p-3 sm:p-4'">
@@ -243,6 +243,7 @@ import { defaultPrefilters } from '@/utils/tarpassDefaults'
 import WorkspaceLayout from '@/components/workbench/WorkspaceLayout.vue'
 import { useElementSize } from '@vueuse/core'
 import { useWorkspaceState } from '@/composables/useWorkspace'
+import { requestConfirmation } from '@/composables/useConfirmation'
 import request from '@/utils/request'
 import { sessionPhaseLabel } from '@/utils/taskPresentation'
 import ClarificationForm from './ClarificationForm.vue'
@@ -704,7 +705,11 @@ async function switchComposer(id: string) {
 const hasUnsavedInput = () => Boolean(message.value.trim() || Object.values(pendingFiles.value).some(item => item.file && !item.datasetId) || editorDirty.value || reviewState.value.dirty || Boolean(session.value?.proposals.some(p => inlineDirty.value[p.id])))
 function confirmUnload(event: BeforeUnloadEvent) { if (hasUnsavedInput()) { event.preventDefault(); event.returnValue = '' } }
 // A forced sign-in redirect keeps the composer draft, so it is never blocked.
-onBeforeRouteLeave(to => to.path === '/login' || !hasUnsavedInput() || window.confirm(t('platform.unsavedChanges.leave')))
+onBeforeRouteLeave(to => to.path === '/login' || !hasUnsavedInput() || requestConfirmation({
+  title: t('platform.unsavedChanges.title'),
+  message: t('platform.unsavedChanges.leave'),
+  confirmLabel: t('platform.unsavedChanges.leaveAction'),
+}))
 const statusLabel = (value: string) => ({awaiting_approval:L('待批准','Awaiting approval'),awaiting_postprocessing_approval:L('待批准评价','Evaluation approval'),authorized:L('已授权','Authorized'),partial_succeeded:L('部分完成','Partial'),partial:L('部分完成','Partial'),cancel_requested:t('agent.session.stopping'),submitted:t('agent.session.submitted'), queued:t('agent.session.queued'), running:t('agent.session.running'), skipped:t('platform.skipped'), completed:t('agent.session.completed'), succeeded:t('agent.session.completed'), failed:t('agent.session.failed'), interrupted:t('agent.session.interrupted'), needs_input:t('agent.session.needsInput'), pending:t('agent.session.pending'), approved:t('agent.session.approved'), superseded:L('已由新方案替换','Replaced by a newer plan'), stale:t('agent.session.stale'), canceled:t('agent.session.canceled')}[value] || value || t('agent.session.waiting'))
 const generationStepLabel = (value: string) => value === 'pending' ? t('agent.session.waiting') : statusLabel(value)
 const workflowStepLabel = (value: string, generation?: string) => value === 'pending' ? t(generation === 'succeeded' ? 'agent.session.waitingPostprocessing' : 'agent.session.waitingGeneration') : statusLabel(value)
@@ -874,8 +879,15 @@ async function create() {
   await updateSessionRoute()
 }
 async function removeSession() {
-  if (!session.value || !window.confirm(t('agent.session.confirmSession'))) return
-  const id = session.value.id
+  const id = session.value?.id
+  if (!id || busy.value || computing.value || turnRunning.value) return
+  const accepted = await requestConfirmation({
+    title: t('agent.session.deleteSession'),
+    message: t('agent.session.confirmSession'),
+    confirmLabel: t('platform.delete'),
+    destructive: true,
+  })
+  if (!accepted || !currentOwner() || session.value?.id !== id || busy.value || computing.value || turnRunning.value) return
   await guarded(async () => {
     await deleteAgentSession(id)
     await create()

@@ -20,9 +20,9 @@ export const toastVariants = cva(
       variant: {
         default: 'bg-card text-foreground',
         destructive:
-          'destructive group border-destructive bg-destructive text-destructive-foreground',
+          'destructive group border-destructive/30 bg-[color:var(--status-failed-bg)] text-destructive',
         warning:
-          'warning group border-orange-200 bg-orange-50 text-orange-800',
+          'warning group bg-[color:var(--status-pending-bg)] text-[color:var(--status-pending)]',
       },
     },
     defaultVariants: {

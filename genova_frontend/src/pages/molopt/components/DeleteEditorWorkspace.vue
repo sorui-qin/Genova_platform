@@ -130,6 +130,7 @@ import WorkspacePanelTabs from '@/components/workbench/WorkspacePanelTabs.vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useSlots, watch } from 'vue'
 import { translate } from '@/i18n'
 import { onBeforeRouteLeave } from 'vue-router'
+import { requestConfirmation } from '@/composables/useConfirmation'
 import { cancelWorkflowEditor, getWorkflowEditor, saveWorkflowEditor, saveWorkflowEditorDraft, type EditSession } from '@/api/workflowCommands'
 import { downloadBackendDataset, getBackendDataset, previewPropertyOptimizationEdits, type PropertyOptimizationEditCandidate } from '@/api/genovaBackend'
 import { getProteinContext } from '@/api/proteinContext'
@@ -757,7 +758,11 @@ watch([draftDirty, editMode, selectedCandidateId, anchorAtomIndex, canvasGraph],
 
 // Changes not saved yet ask before the page is closed, reloaded or left; a forced sign-in redirect is not blocked.
 function confirmUnload(event: BeforeUnloadEvent) { if (draftDirty.value && !props.readOnly) { event.preventDefault(); event.returnValue = '' } }
-onBeforeRouteLeave(to => to.path === '/login' || !draftDirty.value || props.readOnly || window.confirm(translate('platform.unsavedChanges.leave')))
+onBeforeRouteLeave(to => to.path === '/login' || !draftDirty.value || props.readOnly || requestConfirmation({
+  title: translate('platform.unsavedChanges.title'),
+  message: translate('platform.unsavedChanges.leave'),
+  confirmLabel: translate('platform.unsavedChanges.leaveAction'),
+}))
 
 onMounted(async () => {
   window.addEventListener('beforeunload', confirmUnload)

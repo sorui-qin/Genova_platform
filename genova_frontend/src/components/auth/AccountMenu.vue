@@ -7,15 +7,15 @@
         <ChevronDown class="h-3 w-3 shrink-0" />
       </button>
     </DropdownMenuTrigger>
-    <DropdownMenuContent align="end" class="w-60 border-[color:var(--border-emphasis)] bg-background shadow-none">
+    <DropdownMenuContent align="end" class="w-60">
       <DropdownMenuLabel class="break-words">
         <div>{{ name }}</div>
-        <div class="text-xs font-normal text-slate-500">{{ user?.email }}</div>
+        <div class="text-xs font-normal text-muted-foreground">{{ user?.email }}</div>
       </DropdownMenuLabel>
       <DropdownMenuSeparator />
-      <DropdownMenuItem class="focus:bg-secondary focus:text-foreground" @select="router.push('/settings')"><UserRound />{{ $t('platform.userSettings') }}</DropdownMenuItem>
-      <DropdownMenuItem class="focus:bg-secondary focus:text-foreground" :disabled="busy" @select="leaveAccount()"><ArrowLeftRight />{{ $t('platform.switchAccount') }}</DropdownMenuItem>
-      <DropdownMenuItem class="focus:bg-secondary focus:text-foreground" :disabled="busy" @select="leaveAccount()"><LogOut />{{ $t('platform.logout') }}</DropdownMenuItem>
+      <DropdownMenuItem @select="router.push('/settings')"><UserRound />{{ $t('platform.userSettings') }}</DropdownMenuItem>
+      <DropdownMenuItem :disabled="busy" @select="leaveAccount()"><ArrowLeftRight />{{ $t('platform.switchAccount') }}</DropdownMenuItem>
+      <DropdownMenuItem :disabled="busy" @select="leaveAccount()"><LogOut />{{ $t('platform.logout') }}</DropdownMenuItem>
     </DropdownMenuContent>
   </DropdownMenu>
 </template>

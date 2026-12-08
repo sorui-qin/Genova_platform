@@ -58,7 +58,8 @@ export default {
     api_new_profile: "新建配置",
     api_profile_name: "配置名称",
     api_active_profile: "当前使用",
-    api_delete_profile_confirm: "删除配置“{name}” {active}？删除当前使用的配置会停止使用该服务，其他配置保留。",
+    api_delete_profile_confirm: "将删除配置“{name}”，其他配置不受影响。",
+    api_delete_active_profile_confirm: "配置“{name}”当前正在使用。删除后将停止使用该服务，其他配置不受影响。",
     AGENT_PROFILE_NOT_FOUND: "找不到该 API 配置，请刷新后重试。",
 
     password_saving: '保存中…',
