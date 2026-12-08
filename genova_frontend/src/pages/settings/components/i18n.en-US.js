@@ -1,5 +1,6 @@
 export default {
   settings: {
+    agent_configuration: 'Agent configuration',
     agent_context_window: 'Model context window (tokens)',
     agent_context_window_hint: 'Total input and output tokens supported by the model. Use the API-reported value or the provider’s specification.',
     reasoning_title: 'Reasoning settings',

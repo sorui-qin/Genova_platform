@@ -1,5 +1,5 @@
 <template>
-  <DropdownMenu><DropdownMenuTrigger as-child><Button variant="ghost" size="icon" class="relative h-8 w-8" :aria-label="t('platform.taskNotifications')" :title="t('platform.taskNotifications')"><Bell class="h-4 w-4" aria-hidden="true" /><span v-if="activeCount" class="absolute -right-1 -top-1 min-w-4 rounded-full bg-primary px-1 text-[10px] text-white">{{ activeCount > 99 ? '99+' : activeCount }}</span></Button></DropdownMenuTrigger>
+  <DropdownMenu><DropdownMenuTrigger as-child><Button variant="ghost" size="icon" class="relative" :aria-label="t('platform.taskNotifications')" :title="t('platform.taskNotifications')"><Bell class="h-4 w-4" aria-hidden="true" /><span v-if="activeCount" class="absolute -right-1 -top-1 min-w-4 rounded-full bg-primary px-1 text-xs text-white">{{ activeCount > 99 ? '99+' : activeCount }}</span></Button></DropdownMenuTrigger>
     <DropdownMenuContent align="end" class="w-[360px] max-w-[calc(100vw-32px)] p-0">
       <div class="flex items-center justify-between border-b p-4"><h2 class="text-sm font-semibold">{{ t('platform.taskNotifications') }}</h2><RouterLink to="/results" class="text-xs text-primary">{{ t('platform.allTasksResults') }}</RouterLink></div>
       <div class="max-h-96 overflow-auto p-2">

@@ -10,7 +10,7 @@
       </div>
       <div>
         <dt class="text-xs text-slate-500">{{ L('结果 / 分子','Result / molecule') }}</dt>
-        <dd class="mt-1 break-all">{{ draft.result_id || '—' }} · {{ draft.molecule_id || '—' }}</dd>
+        <dd class="mt-1 break-all">{{ draft.result_id || '—' }} / {{ draft.molecule_id || '—' }}</dd>
       </div>
       <div>
         <dt class="text-xs text-slate-500">{{ L('输入种子','Input seed') }}</dt>
@@ -22,15 +22,15 @@
       </div>
       <div>
         <dt class="text-xs text-slate-500">{{ L('处理范围','Scope') }}</dt>
-        <dd class="mt-1">{{ effective.scope?.kind === 'single_molecule' ? L('单分子 · 1 条记录','Single molecule · 1 record') : effective.scope || '—' }}</dd>
+        <dd class="mt-1">{{ effective.scope?.kind === 'single_molecule' ? L('单分子 / 1 条记录','Single molecule / 1 record') : effective.scope || '—' }}</dd>
       </div>
       <div>
         <dt class="text-xs text-slate-500">{{ L('固定流程','Fixed workflow') }}</dt>
-        <dd class="mt-1">TarPass · {{ L('构象生成 → 对接','conformer generation → docking') }}</dd>
+        <dd class="mt-1">TarPass / {{ L('构象生成 → 对接','conformer generation → docking') }}</dd>
       </div>
       <div>
         <dt class="text-xs text-slate-500">{{ L('姿态 / 来源序号','Pose / source index') }}</dt>
-        <dd class="mt-1">{{ draft.pose || 'docked' }} · {{ draft.source_index ?? '—' }}</dd>
+        <dd class="mt-1">{{ draft.pose || 'docked' }} / {{ draft.source_index ?? '—' }}</dd>
       </div>
       <div>
         <dt class="text-xs text-slate-500">{{ L('协议版本','Protocol version') }}</dt>

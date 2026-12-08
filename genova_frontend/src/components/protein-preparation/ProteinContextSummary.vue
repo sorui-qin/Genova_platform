@@ -44,7 +44,7 @@ const available = computed(() => rows.value.filter(row => isProteinContextReady(
 const pending = computed(() => rows.value.some(row => row.status === 'pending'))
 const resultStatus = computed(() => {
   if (!isProteinContextReady(props.context)) return props.context?.status === 'ready' ? L('结构待验证', 'Structure validation required') : statusLabel(props.context?.status)
-  if (pending.value) return available.value ? L('部分模型可用 · 验证中', 'Some models available · validating') : L('模型验证中', 'Validating models')
+  if (pending.value) return available.value ? L('部分模型可用 / 验证中', 'Some models available / validating') : L('模型验证中', 'Validating models')
   if (available.value === models.length) return L('模型输入已就绪', 'Model inputs ready')
   if (available.value) return L('部分模型可用', 'Some models available')
   return rows.value.some(row => ['failed', 'incompatible'].includes(row.status)) ? L('模型输入未就绪', 'Model inputs not ready') : L('模型尚未验证', 'Models not validated')
@@ -68,7 +68,7 @@ const errorSummary = (row: typeof rows.value[number]) => {
 }
 const componentLabel = (ids: string[], manifest?: ComponentManifest | null) => manifest?.components.filter(c => ids.includes(c.component_id)).map(c => {
   const atom = c.atoms[0]
-  return `${atom.author_chain_id || '∅'} · ${atom.residue_name}${atom.author_residue_number}${atom.insertion_code}`
+  return `${atom.author_chain_id || '∅'} / ${atom.residue_name}${atom.author_residue_number}${atom.insertion_code}`
 }).join(', ')
 const siteLabel = computed(() => {
   const anchor = props.context?.site.anchor
@@ -77,7 +77,7 @@ const siteLabel = computed(() => {
   if (anchor.kind === 'coordinates') return L('坐标位点', 'Coordinate site')
   const ids = new Set(anchor.residue_ids)
   const atoms = props.receptorManifest?.components.flatMap(c => c.atoms).filter(a => ids.has(a.residue_id)) || []
-  return [...new Set(atoms.map(a => `${a.author_chain_id || '∅'} · ${a.residue_name}${a.author_residue_number}${a.insertion_code}`))].join(', ') || `${ids.size} ${L('个残基', 'residues')}`
+  return [...new Set(atoms.map(a => `${a.author_chain_id || '∅'} / ${a.residue_name}${a.author_residue_number}${a.insertion_code}`))].join(', ') || `${ids.size} ${L('个残基', 'residues')}`
 })
 const referenceLabel = computed(() => {
   const reference = props.context?.generation_reference
@@ -105,7 +105,7 @@ async function downloadReport(row: typeof rows.value[number]) {
       <span class="flex items-center gap-2">
         <span class="flex-1 text-xs font-semibold text-slate-700">{{ L('结构与位点', 'Structure and site') }}</span>
         <span v-if="currentModel" class="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs" :class="statusClass(currentModel.status)" role="status">
-          <LoaderCircle v-if="currentModel.status === 'pending'" class="size-3 animate-spin" />{{ currentModel.name }} · {{ statusText(currentModel.status) }}
+          <LoaderCircle v-if="currentModel.status === 'pending'" class="size-3 animate-spin" />{{ currentModel.name }} / {{ statusText(currentModel.status) }}
         </span>
         <ChevronDown class="size-4 shrink-0 text-slate-500 group-open:rotate-180" />
       </span>
@@ -165,7 +165,7 @@ async function downloadReport(row: typeof rows.value[number]) {
             </div>
           </details>
         </div>
-        <p v-if="context.compatibility?.models.tarpass" class="mt-3 text-xs text-slate-500">TarPass · {{ L('评价时验证', 'Validated during evaluation') }}</p>
+        <p v-if="context.compatibility?.models.tarpass" class="mt-3 text-xs text-slate-500">TarPass / {{ L('评价时验证', 'Validated during evaluation') }}</p>
         <p v-if="retryError" role="alert" class="text-xs text-rose-700">{{ retryError }}</p>
         <p v-if="downloadError" role="alert" class="mt-2 text-xs text-rose-700">{{ downloadError }}</p>
       </section>

@@ -1,7 +1,7 @@
 <template>
   <div class="space-y-3">
     <div class="text-sm font-semibold text-slate-900">{{ $t('platform.proteinInput') }}</div>
-    <div class="rounded-lg border-2 border-dashed border-slate-300 p-4 text-center">
+    <div class="rounded-lg border border-dashed border-[color:var(--border-emphasis)] bg-secondary p-4 text-center">
       <p class="mb-3 text-xs text-slate-500">{{ label || $t('platform.selectOrUploadAPdbFile') }}</p>
       <div class="flex justify-center gap-2">
         <Button size="sm" variant="outline" :disabled="loading" @click="input?.click()">{{ $t('platform.uploadPdb') }}</Button>

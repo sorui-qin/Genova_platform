@@ -55,7 +55,7 @@
                 <div class="mt-1 truncate text-xs text-slate-500" :title="jobType(row.job_type)">{{ jobType(row.job_type) }}</div>
               </td>
               <td class="border-b px-3 py-2 align-middle">
-                <span class="inline-flex max-w-full rounded-md border px-2 py-1 text-xs leading-tight" :class="statusClass(row)">{{ statusLabel(row.status) }}</span>
+                <span class="status-badge max-w-full leading-tight" :class="statusClass(row)">{{ statusLabel(row.status) }}</span>
                 <div v-if="row.is_deleted" class="mt-1 text-xs text-rose-700">{{ $t('platform.deleted') }}</div>
               </td>
               <td class="border-b px-3 py-2 align-middle text-xs leading-5 text-slate-600">
@@ -83,7 +83,7 @@
         </table>
       </div>
       <div class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t bg-white px-4 py-2 text-xs text-slate-600">
-        <span>{{ shownRange }} / {{ totalMatched }} · {{ tr('第', 'Page') }} {{ page + 1 }} / {{ pageCount }}</span>
+        <span>{{ shownRange }} / {{ totalMatched }} / {{ tr('第', 'Page') }} {{ page + 1 }} / {{ pageCount }}</span>
         <div class="flex items-center gap-2">
           <span>{{ loading ? $t('platform.refreshing') : `${$t('platform.lastUpdated')} ${formatListTime(lastUpdated)}` }}</span>
           <Button size="sm" variant="outline" :disabled="loading" @click="refresh">{{ tr('刷新', 'Refresh') }}</Button>
@@ -98,7 +98,7 @@
     <DialogContent v-if="detail" class="flex max-h-[90dvh] max-w-2xl flex-col gap-0 overflow-hidden p-0">
       <DialogHeader class="shrink-0 border-b px-5 py-4 pr-12">
         <DialogTitle>{{ tr('任务详情', 'Task details') }}</DialogTitle>
-        <DialogDescription>{{ jobType(detail.job_type) }} · {{ statusLabel(detail.status) }}</DialogDescription>
+        <DialogDescription>{{ jobType(detail.job_type) }} / {{ statusLabel(detail.status) }}</DialogDescription>
       </DialogHeader>
       <div class="min-h-0 flex-1 overflow-auto overscroll-contain px-5 py-4">
         <dl class="grid grid-cols-[9rem_minmax(0,1fr)] gap-x-4 gap-y-3 text-sm">
@@ -106,7 +106,7 @@
           <dd class="whitespace-pre-wrap font-medium [overflow-wrap:anywhere]">{{ taskName(detail) }}</dd>
           <dt class="text-slate-500">{{ $t('platform.jobType') }}</dt><dd>{{ jobType(detail.job_type) }}</dd>
           <dt class="text-slate-500">{{ $t('platform.status') }}</dt>
-          <dd><span class="inline-flex rounded-md border px-2 py-1 text-xs" :class="statusClass(detail)">{{ statusLabel(detail.status) }}</span><span v-if="detail.is_deleted" class="ml-2 text-rose-700">{{ $t('platform.deleted') }}</span></dd>
+          <dd><span class="status-badge" :class="statusClass(detail)">{{ statusLabel(detail.status) }}</span><span v-if="detail.is_deleted" class="ml-2 text-rose-700">{{ $t('platform.deleted') }}</span></dd>
           <dt class="text-slate-500">{{ $t('platform.userEmail') }}</dt><dd class="[overflow-wrap:anywhere]">{{ detail.owner_email }}</dd>
           <dt class="text-slate-500">{{ $t('platform.username') }}</dt><dd class="[overflow-wrap:anywhere]">{{ detail.owner_username }}</dd>
           <dt class="text-slate-500">{{ tr('用户 ID', 'User ID') }}</dt><dd class="break-all font-mono text-xs">{{ detail.owner_user_id }}</dd>
@@ -137,6 +137,7 @@ import { Input } from '@/components/ui/input'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { createPagePoller } from '@/utils/pagePolling'
+import { statusTone } from '@/utils/taskPresentation'
 import { getAdminMonitor, monitorError, monitorIdentity, monitorText as tr, type AdminMonitorJob, type AdminMonitorStats } from './api'
 
 defineProps<{ collectorAvailable: boolean }>()
@@ -196,11 +197,7 @@ function jobType(value: string) {
 }
 
 function statusClass(row: AdminMonitorJob) {
-  if (row.is_deleted || row.status === 'failed') return 'border-red-200 bg-red-50 text-red-700'
-  if (activeStatuses.includes(row.status)) return 'border-amber-200 bg-amber-50 text-amber-700'
-  if (row.status === 'succeeded') return 'border-emerald-200 bg-emerald-50 text-emerald-700'
-  if (row.status === 'partial_succeeded') return 'border-sky-200 bg-sky-50 text-sky-700'
-  return 'border-slate-200 bg-slate-100 text-slate-600'
+  return row.is_deleted ? 'status-failed' : statusTone(row.status)
 }
 
 function taskCounts(counts: Record<string, number>) {

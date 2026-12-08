@@ -44,6 +44,6 @@ async function move(event: KeyboardEvent, index: number) {
 }
 </script>
 <style scoped>
-.ask-bar { display: flex; width: 100%; flex-shrink: 0; align-items: center; gap: 10px; padding: 12px 16px; border-top: 1px solid var(--border-default); background: var(--surface); color: var(--text-secondary); cursor: text; }
-.ask-bar span { display: flex; height: 36px; flex: 1; align-items: center; padding: 0 12px; border: 1px solid var(--border-default); border-radius: 8px; background: var(--surface-secondary); font-size: 13px; }
+.ask-bar { display: flex; width: 100%; flex-shrink: 0; align-items: center; gap: 10px; padding: 12px 16px; border-top: 0.5px solid var(--border-default); background: var(--surface); color: var(--text-secondary); cursor: text; }
+.ask-bar span { display: flex; height: 36px; flex: 1; align-items: center; padding: 0 12px; border: 0.5px solid var(--border-default); border-radius: 6px; background: var(--surface-secondary); font-size: 14px; }
 </style>

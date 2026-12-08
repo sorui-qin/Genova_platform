@@ -1,6 +1,6 @@
 <template>
   <TooltipProvider>
-  <details ref="details" :open="open" @toggle="open = ($event.target as HTMLDetailsElement).open" class="rounded-lg border border-slate-200 p-3">
+  <details ref="details" :open="open" @toggle="open = ($event.target as HTMLDetailsElement).open" class="workbench-fold">
     <summary class="cursor-pointer text-sm font-semibold text-slate-700">{{ $t('platform.generationAdvanced') }}</summary>
     <div class="generation-fields mt-3 grid gap-3">
       <label v-for="field in fields" :key="field.key" :for="`${engine}-${field.key}`" class="block text-sm text-slate-700">

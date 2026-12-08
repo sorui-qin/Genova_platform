@@ -1,465 +1,175 @@
 <template>
   <app_frame>
-    <div class="bg-gray-50/30">
-      <PageHeader :title="t('platform.dataCenter')" :help="{ path: '/help', query: { article: 'datasets-workflow' } }" :help-label="t('platform.operationGuide')" />
+    <PageHeader :title="t('platform.dataCenter')" :help="{ path: '/help', query: { article: 'datasets-workflow' } }" :help-label="t('platform.usageGuide')" />
+    <div class="resource-page mx-auto flex max-w-[1680px] flex-col gap-3">
+      <nav class="resource-source-tabs" :aria-label="t('platform.dataCenter')">
+        <button v-for="tab in tabs" :key="tab.value" type="button" class="resource-source-tab" :aria-pressed="activeTab === tab.value" :disabled="tab.disabled" @click="updateTabUrl(tab.value)">
+          <component :is="tab.icon" class="size-4" aria-hidden="true" />{{ t(tab.label) }}
+        </button>
+      </nav>
 
-      <!-- Main Content -->
-      <div class="flex-1 max-w-[1680px] mx-auto px-6 min-h-0 overflow-hidden">
-        <div class="w-full h-full min-h-0 flex flex-col">
-          <!-- Tab Navigation -->
-          <div class="flex flex-wrap gap-1.5 border-b border-gray-200 pb-2 mb-4">
-            <Button
-              v-for="tab in tabs"
-              :key="tab.value"
-              :variant="activeTab === tab.value ? 'default' : 'ghost'"
-              size="sm"
-              class="text-xs h-8"
-              :disabled="tab.disabled"
-              @click="updateTabUrl(tab.value)"
-            >
-              <component :is="tab.icon" class="w-3 h-3 mr-1.5" />
-              {{ t(tab.label) }}
-            </Button>
-          </div>
-
-          <!-- Tab Contents -->
-          <div class="flex-1 min-h-0">
-            <!-- Built-in Datasets Tab -->
-            <div v-if="activeTab === 'builtin'" class="h-full">
-  
-              <Card class="p-4 bg-white shadow-none">
-                <div class="flex items-center justify-between mb-4">
-                  <h2 class="text-lg font-semibold text-gray-900 flex items-center">
-                    <Database class="w-5 h-5 mr-2 text-violet-600" />
-                    {{ t('data.内置数据库') }}
-                  </h2>
-                  <ResourceSort v-model="builtinSort" /><Badge variant="secondary">{{ builtinLoaded ? builtinDatasets.length : '—' }} {{ t('data.个数据库') }}</Badge>
-                </div>
-
-                <div v-if="builtinError" role="alert" class="mb-3 flex items-center justify-between gap-3 text-sm text-red-700">
-                  <span>{{ builtinError }}</span>
-                  <Button size="sm" variant="outline" :disabled="builtinRefreshing" @click="loadBuiltinDatasets()">{{ $t('platform.retryLoad') }}</Button>
-                </div>
-                <p v-if="builtinRefreshing" role="status" class="text-sm text-slate-500">{{ $t(builtinLoaded ? 'platform.refreshing' : 'platform.loading') }}</p>
-                <div v-if="builtinRefreshing && !builtinLoaded" class="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-                  <Skeleton v-for="n in 4" :key="n" class="h-32 w-full" />
-                </div>
-                <p v-if="builtinLoaded && !builtinDatasets.length" class="text-sm text-slate-500">{{ t('data.数据中心为空') }}</p>
-                <div v-if="builtinLoaded" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-                  <div
-                    v-for="dataset in sortedBuiltinDatasets"
-                    :key="dataset.dataset_id"
-                    class="bg-gray-50 border border-gray-200 rounded-lg p-4 cursor-pointer hover:shadow-md hover:border-violet-300"
-                    @click="openDataPreview(dataset)"
-                  >
-                    <h3 class="font-semibold text-gray-900">{{ dataset.name }}</h3>
-                    <p class="mt-1 text-sm text-gray-500">{{ dataset.description }}</p>
-                    <div class="mt-3 flex items-center justify-between text-xs text-gray-500">
-                      <Badge variant="outline">{{ getFileExtension(dataset.name).toUpperCase() }}</Badge>
-                      <span>{{ formatFileSize(dataset.file_size) }}</span>
-                    </div>
-                  </div>
-                </div>
-              </Card>
+      <section v-if="activeTab === 'builtin'" class="space-y-3">
+        <div class="flex items-center justify-between gap-3">
+          <span class="text-sm text-muted-foreground">{{ builtinLoaded ? builtinDatasets.length : '—' }} {{ t('data.个数据库') }}</span>
+          <ResourceSort v-model="builtinSort" />
+        </div>
+        <div v-if="builtinError" role="alert" class="workbench-panel flex items-center justify-between gap-3 p-4 text-sm text-destructive">
+          <span>{{ builtinError }}</span><Button size="sm" variant="outline" :disabled="builtinRefreshing" @click="loadBuiltinDatasets()">{{ $t('platform.retryLoad') }}</Button>
+        </div>
+        <FeedbackState v-if="builtinRefreshing && !builtinLoaded" kind="loading" :title="$t('platform.loading')" />
+        <p v-else-if="builtinRefreshing" role="status" class="text-xs text-muted-foreground">{{ $t('platform.refreshing') }}</p>
+        <FeedbackState v-if="builtinLoaded && !builtinDatasets.length" :title="t('data.数据中心为空')" />
+        <div v-if="builtinLoaded && builtinDatasets.length" class="resource-grid">
+          <button v-for="dataset in sortedBuiltinDatasets" :key="dataset.dataset_id" type="button" class="resource-card builtin-card" @click="openDataPreview(dataset)">
+            <div class="flex items-start gap-3">
+              <span class="resource-icon"><component :is="getResourceIcon(dataset)" class="size-5" aria-hidden="true" /></span>
+              <h3 class="min-w-0 flex-1 break-words text-base font-semibold">{{ dataset.name }}</h3>
+              <ChevronRight class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
             </div>
+            <p v-if="dataset.description" class="builtin-description" :title="dataset.description">{{ dataset.description }}</p>
+            <div class="mt-auto flex items-center justify-between gap-2 border-t pt-3 text-xs text-muted-foreground">
+              <span>{{ getFileExtension(dataset.name).toUpperCase() }}</span><span>{{ formatFileSize(dataset.file_size) }}</span>
+            </div>
+          </button>
+        </div>
+      </section>
 
-            <!-- My Data Tab -->
-            <div v-else-if="activeTab === 'mydata'" class="h-full">
-              <Card class="p-4 h-full flex flex-col bg-white shadow-none">
-              <!-- Header with Workspace Switcher -->
-              <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
-                <div class="flex items-center space-x-4">
-                  <h2 class="text-lg font-semibold text-gray-900">
-                    {{ t('data.我的数据') }}
-                  </h2>
-                  <Badge variant="secondary">{{ dataLoaded ? filteredDataList.length : '—' }} {{ t('data.个文件') }}</Badge>
-                  <span v-if="dataLoaded && isRefreshing" role="status" class="text-xs text-slate-500">{{ $t('platform.refreshing') }}</span>
-                </div>
-                <div class="flex items-center space-x-3">
-                  <!-- View Mode Toggle -->
-                  <div class="flex items-center space-x-1 border rounded-md">
-                    <Button
-                      :variant="viewMode === 'grid' ? 'default' : 'ghost'"
-                      size="sm"
-                      class="h-8 px-2"
-                      :aria-label="t('data.网格视图')"
-                      :aria-pressed="viewMode === 'grid'"
-                      @click="viewMode = 'grid'"
-                    >
-                      <LayoutGrid class="w-4 h-4" />
-                    </Button>
-                    <Button
-                      :variant="viewMode === 'list' ? 'default' : 'ghost'"
-                      size="sm"
-                      class="h-8 px-2"
-                      :aria-label="t('data.列表视图')"
-                      :aria-pressed="viewMode === 'list'"
-                      @click="viewMode = 'list'"
-                    >
-                      <List class="w-4 h-4" />
-                    </Button>
-                  </div>
-                </div>
+      <section v-else-if="activeTab === 'mydata'" class="space-y-3">
+        <div class="workbench-panel resource-toolbar">
+          <div class="resource-category-row">
+            <div class="resource-categories" role="group" :aria-label="t('platform.resourceCategories')">
+              <button v-for="category in resourceCategories" :key="category.value" type="button" class="resource-category" :aria-pressed="resourceCategory === category.value" @click="resourceCategory = category.value">
+                <span>{{ t(category.label) }}</span>
+                <span class="resource-category-count">{{ dataLoaded ? categoryCounts[category.value] : '—' }}</span>
+              </button>
+            </div>
+            <Button class="shrink-0" @click="showUploadDialog = true"><Plus class="size-4" />{{ t('data.上传文件') }}</Button>
+          </div>
+          <div class="resource-filter-row">
+            <div class="resource-search relative min-w-0">
+              <Search class="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+              <Input v-model="searchQuery" :placeholder="t('platform.resourceSearch')" :aria-label="t('platform.resourceSearch')" class="w-full pl-9" />
+            </div>
+            <Select v-model="fileTypeFilter">
+              <SelectTrigger class="w-36 shrink-0" :aria-label="t('data.文件类型')"><SelectValue :placeholder="t('data.文件类型')" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">{{ t('platform.allFileTypes') }}</SelectItem>
+                <SelectItem v-if="['all', 'other'].includes(resourceCategory)" value="csv">CSV/TSV</SelectItem>
+                <SelectItem v-if="['all', 'raw'].includes(resourceCategory)" value="pdb">PDB</SelectItem>
+                <SelectItem v-if="['all', 'raw'].includes(resourceCategory)" value="cif">CIF</SelectItem>
+                <SelectItem v-if="['all', 'ligand'].includes(resourceCategory)" value="sdf">SDF</SelectItem>
+                <SelectItem v-if="['all', 'ligand'].includes(resourceCategory)" value="mol">MOL</SelectItem>
+                <SelectItem v-if="['all', 'ligand'].includes(resourceCategory)" value="mol2">MOL2</SelectItem>
+                <SelectItem v-if="['all', 'prepared'].includes(resourceCategory)" value="prepared_receptor">{{ $t('platform.preparedReceptor') }}</SelectItem>
+                <SelectItem v-if="['all', 'prepared'].includes(resourceCategory)" value="protein_context">{{ $t('platform.proteinContextLabel') }}</SelectItem>
+              </SelectContent>
+            </Select>
+            <ResourceSort v-model="resourceSort" />
+            <div class="ml-auto flex flex-wrap items-center justify-end gap-2">
+              <template v-if="selectedItems.length">
+                <span class="text-xs text-muted-foreground" role="status">{{ t('platform.resourceSelection', { count: selectedItems.length }) }}<span v-if="hiddenSelectedCount"> ({{ t('platform.resourceHiddenSelection', { count: hiddenSelectedCount }) }})</span></span>
+                <Button size="icon" variant="ghost" class="size-8" :aria-label="t('platform.clearSelection')" :title="t('platform.clearSelection')" @click="selectedItems = []"><X class="size-4" /></Button>
+                <Button variant="outline" class="text-destructive" :disabled="deleting" @click="confirmBatchDelete"><Trash2 class="size-4" />{{ t('data.批量删除') }}</Button>
+              </template>
+              <span v-else-if="dataLoaded" class="text-xs text-muted-foreground">{{ t('platform.resourceCount', { count: filteredDataList.length }) }}</span>
+              <span v-if="dataLoaded && isRefreshing" role="status" class="text-xs text-muted-foreground">{{ $t('platform.refreshing') }}</span>
+              <div class="resource-view-switch" :aria-label="`${t('data.列表视图')} / ${t('data.网格视图')}`" role="group">
+                <Button variant="ghost" size="icon" class="resource-view-option" :aria-label="t('data.列表视图')" :title="t('data.列表视图')" :aria-pressed="viewMode === 'list'" @click="viewMode = 'list'"><List class="size-4" /></Button>
+                <Button variant="ghost" size="icon" class="resource-view-option" :aria-label="t('data.网格视图')" :title="t('data.网格视图')" :aria-pressed="viewMode === 'grid'" @click="viewMode = 'grid'"><LayoutGrid class="size-4" /></Button>
               </div>
-
-              <div class="mb-4 flex flex-wrap gap-2" role="group" :aria-label="t('platform.resourceCategories')">
-                <Button v-for="category in resourceCategories" :key="category.value" size="sm" :variant="resourceCategory === category.value ? 'secondary' : 'ghost'" :aria-pressed="resourceCategory === category.value" class="gap-2" @click="resourceCategory = category.value">
-                  <component :is="category.icon" class="size-4" />{{ t(category.label) }}
-                  <span class="rounded-full bg-slate-100 px-1.5 text-xs tabular-nums text-slate-500">{{ dataLoaded ? categoryCounts[category.value] : '—' }}</span>
-                </Button>
-              </div>
-
-              <!-- Search and Filter with Upload and Actions -->
-              <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
-                <div class="flex w-full min-w-0 flex-wrap items-center gap-2 md:w-auto md:flex-1">
-                  <div class="relative min-w-0 flex-1 sm:max-w-72">
-                    <Search class="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-4 h-4" />
-                    <Input
-                      v-model="searchQuery"
-                      :placeholder="t('data.搜索文件名')"
-                      class="w-full pl-10"
-                    />
-                  </div>
-                  <Select v-model="fileTypeFilter">
-                    <SelectTrigger class="w-32">
-                      <SelectValue :placeholder="t('data.文件类型')" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">{{ t('data.全部') }}</SelectItem>
-                      <SelectItem v-if="['all', 'other'].includes(resourceCategory)" value="csv">CSV/TSV</SelectItem>
-                      <SelectItem v-if="['all', 'raw'].includes(resourceCategory)" value="pdb">PDB</SelectItem>
-                      <SelectItem v-if="['all', 'raw'].includes(resourceCategory)" value="cif">CIF</SelectItem>
-                      <SelectItem v-if="['all', 'ligand'].includes(resourceCategory)" value="sdf">SDF</SelectItem>
-                      <SelectItem v-if="['all', 'ligand'].includes(resourceCategory)" value="mol">MOL</SelectItem>
-                      <SelectItem v-if="['all', 'ligand'].includes(resourceCategory)" value="mol2">MOL2</SelectItem>
-                      <SelectItem v-if="['all', 'prepared'].includes(resourceCategory)" value="prepared_receptor">{{ $t('platform.preparedReceptor') }}</SelectItem>
-                      <SelectItem v-if="['all', 'prepared'].includes(resourceCategory)" value="protein_context">{{ $t('platform.proteinContextLabel') }}</SelectItem>
-                    </SelectContent>
-                  </Select>
-                  <ResourceSort v-model="resourceSort" />
-                </div>
-                <div class="flex w-full flex-wrap items-center gap-2 md:w-auto">
-                  <Button 
-                    @click="showUploadDialog = true" 
-                    size="sm"
-                    class="flex items-center"
-                  >
-                    <Plus class="w-4 h-4 mr-2" />
-                    {{ t('data.上传文件') }}
-                  </Button>
-                  <Button 
-                    variant="destructive" 
-                    size="sm"
-                    :disabled="selectedItems.length === 0"
-                    @click="confirmBatchDelete"
-                  >
-                    <Trash2 class="w-4 h-4 mr-2" />
-                    {{ t('data.批量删除') }} ({{ selectedItems.length }})
-                  </Button>
-                </div>
-              </div>
-
-              <!-- Content Area with ScrollArea -->
-              <div v-if="dataError" role="alert" class="mb-3 flex items-center justify-between gap-3 text-sm text-red-700">
-                <span>{{ dataError }}</span>
-                <Button size="sm" variant="outline" :disabled="isRefreshing" @click="loadDataList()">{{ $t('platform.retryLoad') }}</Button>
-              </div>
-              <div class="flex-1 overflow-hidden">
-                <!-- Loading State - Skeleton -->
-                <div v-if="isLoading" class="space-y-4 pr-4">
-                  <!-- Grid view skeleton -->
-                  <div v-if="viewMode === 'grid'" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 min-[1800px]:grid-cols-4 gap-4">
-                    <div v-for="n in 12" :key="n" class="bg-white border rounded-lg p-4">
-                      <div class="flex items-center justify-between mb-3">
-                        <Skeleton class="h-4 w-4 rounded" />
-                        <Skeleton class="h-8 w-8 rounded" />
-                      </div>
-                      <div class="space-y-2">
-                        <Skeleton class="h-4 w-3/4" />
-                        <Skeleton class="h-3 w-1/2" />
-                        <Skeleton class="h-3 w-2/3" />
-                      </div>
-                    </div>
-                  </div>
-                  <!-- List view skeleton -->
-                  <div v-else class="space-y-2">
-                    <div v-for="n in 12" :key="n" class="flex items-center p-3 bg-white border rounded-lg">
-                      <Skeleton class="h-4 w-4 rounded mr-3" />
-                      <Skeleton class="h-8 w-8 rounded mr-4" />
-                      <div class="flex-1 space-y-2">
-                        <Skeleton class="h-4 w-1/3" />
-                        <Skeleton class="h-3 w-1/2" />
-                      </div>
-                      <div class="flex space-x-2">
-                        <Skeleton class="h-8 w-8 rounded" />
-                        <Skeleton class="h-8 w-8 rounded" />
-                        <Skeleton class="h-8 w-8 rounded" />
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                <!-- Empty State -->
-                <div v-else-if="dataLoaded && filteredDataList.length === 0" class="flex items-center justify-center h-full">
-                  <div class="text-center">
-                    <Database class="w-12 h-12 mx-auto mb-4 text-gray-400" />
-                    <h3 class="text-lg font-medium text-gray-900 mb-2">
-                      {{ dataList.length ? $t('platform.noMatchingFiles') : t('data.您还未产生任何个人数据') }}
-                    </h3>
-                    <p v-if="!dataList.length" class="text-sm text-gray-500 mb-4">
-                      {{ t('data.请上传数据文件开始使用') }}
-                    </p>
-                    <Button v-if="!dataList.length" @click="showUploadDialog = true">
-                      <Plus class="w-4 h-4 mr-2" />
-                      {{ t('data.上传新数据') }}
-                    </Button>
-                  </div>
-                </div>
-
-                <!-- Data Content with ScrollArea -->
-                <ScrollArea v-else-if="dataLoaded" class="h-full">
-                  <!-- Data Grid View -->
-                  <div v-if="viewMode === 'grid'" class="pr-4 space-y-6">
-                    <div v-for="group in groupedDataList" :key="group.label">
-                      <!-- Group Header -->
-                      <div class="mb-3">
-                        <h3 class="text-sm font-semibold text-gray-500 flex items-center">
-                          {{ t(group.label) }}
-                          <Badge variant="secondary" class="ml-2 text-xs text-gray-500">{{ group.items.length }}</Badge>
-                        </h3>
-                        <div class="h-px bg-gray-200 mt-2"></div>
-                      </div>
-                      
-                      <!-- Group Items -->
-                      <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 min-[1800px]:grid-cols-4 gap-4">
-                        <div
-                          v-for="item in group.items"
-                          :key="item.dataset_id"
-                          class="group relative bg-white border rounded-lg p-4 hover:shadow-md transition-all duration-200 cursor-pointer"
-                          @click="openDataPreview(item)"
-                        >
-                          <!-- Selection Checkbox -->
-                          <div class="absolute top-2 left-2 z-10">
-                            <Checkbox
-                              :checked="selectedItems.includes(item.dataset_id)"
-                              @update:checked="toggleSelection(item.dataset_id, $event)"
-                              @click.stop
-                            />
-                          </div>
-
-                          <!-- File Name and Icon - 同一排 -->
-                          <div class="flex items-center justify-between mb-3 pt-2">
-                            <div class="flex-1 min-w-0 mr-3">
-                              <Tooltip :delay-duration="100">
-                                <TooltipTrigger asChild>
-                                  <div class="text-lg font-bold text-gray-900 truncate leading-tight cursor-default">
-                                    {{ ['protein_context', 'prepared_receptor'].includes(item.kind) ? item.name : getBaseName(item.name) }}
-                                  </div>
-                                </TooltipTrigger>
-                                <TooltipContent>
-                                  <p>{{ item.name }}</p>
-                                </TooltipContent>
-                              </Tooltip>
-                            </div>
-                            <div class="relative flex-shrink-0">
-                              <component 
-                                :is="item.kind === 'protein_context' ? Database : getFileIcon(item.file_name || item.name)"
-                                class="w-10 h-10"
-                                :class="getFileIconColor(item.file_name || item.name)"
-                              />
-                              <Badge 
-                                :class="getFileTypeBadgeClass(getFileExtension(item.file_name || item.name))"
-                                class="absolute -bottom-1 -right-1 text-xs px-1"
-                              >
-                                {{ item.kind === 'protein_context' ? 'CONTEXT' : getFileExtension(item.file_name || item.name).toUpperCase() }}
-                              </Badge>
-                            </div>
-                          </div>
-
-                          <select v-if="item.kind !== 'protein_context' && item.files?.length > 1" class="mt-2 w-full min-w-0 rounded border bg-white p-1 text-xs" :value="item.file_id" :aria-label="$t('platform.datasetFile')" @click.stop @change="selectDatasetFile(item, ($event.target as HTMLSelectElement).value)">
-                              <option v-for="file in item.files" :key="file.id" :value="file.id">{{ file.file_role === 'prepared_complex' ? $t('platform.preparedComplex') : file.file_role === 'context_receptor' ? $t('platform.apoReceptor') : file.original_filename }}</option>
-                            </select>
-
-                          <!-- File Info -->
-                          <div class="space-y-2">
-                            <div class="text-xs text-gray-500 space-y-1">
-                              <template v-if="item.kind === 'protein_context'">
-                                <div>{{ $t('platform.statusLabel') }} {{ statusLabel(item.status) }}</div>
-                                <div v-for="(value, label) in contextDetails(item)" :key="label">{{ label }} {{ value }}</div>
-                              </template>
-                              <div class="flex items-center">
-                                <Calendar class="w-3 h-3 mr-1" />
-                                {{ formatDate(item.created_at) }}
-                              </div>
-                              <div class="flex items-center" v-if="item.file_size">
-                                <HardDrive class="w-3 h-3 mr-1" />
-                                {{ formatFileSize(item.file_size) }}
-                              </div>
-                              <div class="flex items-center" v-if="item.source">
-                                <FolderOpen class="w-3 h-3 mr-1" />
-                                {{ getSourceDisplay(item.source) }}
-                              </div>
-                            </div>
-                          </div>
-                          <div v-if="item.kind === 'protein_context'" class="mt-3 flex gap-1">
-                            <template v-if="['ready', 'succeeded'].includes(item.status)">
-                              <Button size="sm" variant="outline" @click.stop="openContext(item, '/molgen')">{{ $t('platform.deNovoGeneration') }}</Button>
-                              <Button size="sm" variant="outline" @click.stop="openContext(item, '/molopt')">{{ $t('platform.leadOptimization') }}</Button>
-                            </template>
-                            <Button v-else size="sm" variant="outline" @click.stop="editContext(item)">{{ $t('platform.prepare') }}</Button>
-                          </div>
-
-                          <!-- Actions (shown on hover) -->
-                          <div class="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity duration-200 flex space-x-1">
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              class="h-7 w-7 p-0"
-                              :aria-label="t('data.重命名文件')"
-                              @click.stop="openRenameDialog(item)"
-                            >
-                              <Edit2 class="w-3 h-3" />
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              class="h-7 w-7 p-0"
-                              :aria-label="t('data.下载')"
-                              @click.stop="downloadFile(item)"
-                            >
-                              <Download class="w-3 h-3" />
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="destructive"
-                              class="h-7 w-7 p-0"
-                              :aria-label="t('platform.delete')"
-                              @click.stop="confirmDeleteSingle(item)"
-                            >
-                              <Trash2 class="w-3 h-3" />
-                            </Button>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-
-                  <!-- Data List View -->
-                  <div v-else class="pr-4 space-y-6">
-                    <div v-for="group in groupedDataList" :key="group.label">
-                      <!-- Group Header -->
-                      <div class="mb-3">
-                        <h3 class="text-sm font-semibold text-gray-500 flex items-center">
-                          {{ t(group.label) }}
-                          <Badge variant="secondary" class="ml-2 text-xs text-gray-500">{{ group.items.length }}</Badge>
-                        </h3>
-                        <div class="h-px bg-gray-200 mt-2"></div>
-                      </div>
-                      
-                      <!-- Group Items -->
-                      <div class="space-y-2">
-                        <div
-                          v-for="item in group.items"
-                          :key="item.dataset_id"
-                          class="group flex items-center p-3 bg-white border rounded-lg hover:shadow-sm transition-all duration-200"
-                        >
-                          <Checkbox
-                            :checked="selectedItems.includes(item.dataset_id)"
-                            @update:checked="toggleSelection(item.dataset_id, $event)"
-                            class="mr-3"
-                          />
-                          
-                          <div class="flex-1 min-w-0 cursor-pointer" @click="openDataPreview(item)">
-                            <div class="flex items-center space-x-2">
-                              <Tooltip :delay-duration="100">
-                                <TooltipTrigger asChild>
-                                  <p class="text-base font-bold text-gray-900 truncate">
-                                    {{ ['protein_context', 'prepared_receptor'].includes(item.kind) ? item.name : getBaseName(item.name) }}
-                                  </p>
-                                </TooltipTrigger>
-                                <TooltipContent>
-                                  <p>{{ item.name }}</p>
-                                </TooltipContent>
-                              </Tooltip>
-                              <Badge 
-                                :class="getFileTypeBadgeClass(getFileExtension(item.file_name || item.name))"
-                                class="text-xs"
-                              >
-                                {{ item.kind === 'protein_context' ? 'CONTEXT' : getFileExtension(item.file_name || item.name).toUpperCase() }}
-                              </Badge>
-                            </div>
-                            <div class="flex items-center space-x-4 text-xs text-gray-500 mt-1">
-                              <span v-if="item.kind === 'protein_context'" class="flex flex-wrap gap-x-3 gap-y-1">{{ statusLabel(item.status) }} <span v-for="(value, label) in contextDetails(item)" :key="label">{{ label }} {{ value }}</span></span>
-                              <span class="flex items-center">
-                                <Calendar class="w-3 h-3 mr-1" />
-                                {{ formatDate(item.created_at) }}
-                              </span>
-                              <span v-if="item.file_size" class="flex items-center">
-                                <HardDrive class="w-3 h-3 mr-1" />
-                                {{ formatFileSize(item.file_size) }}
-                              </span>
-                              <span v-if="item.source" class="flex items-center">
-                                <FolderOpen class="w-3 h-3 mr-1" />
-                                {{ getSourceDisplay(item.source) }}
-                              </span>
-                            </div>
-                            <select v-if="item.kind !== 'protein_context' && item.files?.length > 1" class="mt-2 w-full min-w-0 rounded border bg-white p-1 text-xs" :value="item.file_id" :aria-label="$t('platform.datasetFile')" @click.stop @change="selectDatasetFile(item, ($event.target as HTMLSelectElement).value)">
-                              <option v-for="file in item.files" :key="file.id" :value="file.id">{{ file.file_role === 'prepared_complex' ? $t('platform.preparedComplex') : file.file_role === 'context_receptor' ? $t('platform.apoReceptor') : file.original_filename }}</option>
-                            </select>
-                          </div>
-
-                          <div class="flex items-center space-x-2">
-                            <template v-if="item.kind === 'protein_context' && isProteinContextReady({ ...item.meta, status: item.status })">
-                              <Button size="sm" variant="ghost" @click="openContext(item, '/molgen')">{{ $t('platform.deNovoGeneration') }}</Button>
-                              <Button size="sm" variant="ghost" @click="openContext(item, '/molopt')">{{ $t('platform.leadOptimization') }}</Button>
-                            </template>
-                            <Button v-else-if="item.kind === 'protein_context'" size="sm" variant="ghost" @click="editContext(item)">{{ $t('platform.prepare') }}</Button>
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              :aria-label="t('data.重命名文件')"
-                              @click="openRenameDialog(item)"
-                            >
-                              <Edit2 class="w-4 h-4" />
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              :aria-label="t('data.下载')"
-                              @click="downloadFile(item)"
-                            >
-                              <Download class="w-4 h-4" />
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              :aria-label="t('platform.delete')"
-                              @click="confirmDeleteSingle(item)"
-                            >
-                              <Trash2 class="w-4 h-4" />
-                            </Button>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                </ScrollArea>
-              </div>
-              </Card>
             </div>
           </div>
         </div>
-      </div>
+
+        <div v-if="dataError" role="alert" class="workbench-panel flex items-center justify-between gap-3 p-4 text-sm text-destructive">
+          <span>{{ dataError }}</span><Button size="sm" variant="outline" :disabled="isRefreshing" @click="loadDataList()">{{ $t('platform.retryLoad') }}</Button>
+        </div>
+        <FeedbackState v-if="isLoading" kind="loading" :title="$t('platform.loading')" />
+        <div v-else-if="dataLoaded && !filteredDataList.length" class="workbench-panel">
+          <FeedbackState :title="dataList.length ? $t('platform.noMatchingFiles') : $t('platform.noPersonalData')">
+            <Button v-if="!dataList.length" variant="outline" @click="showUploadDialog = true">{{ t('data.上传文件') }}</Button>
+          </FeedbackState>
+        </div>
+        <template v-else-if="dataLoaded">
+          <div v-if="viewMode === 'list'" class="workbench-panel overflow-x-auto">
+            <table class="workbench-list-table resource-table">
+              <colgroup><col class="w-11" /><col /><col class="w-[18%]" /><col class="w-[13%]" /><col class="w-[17%]" /><col class="w-[100px]" /></colgroup>
+              <thead>
+                <tr><th></th><th>{{ t('platform.resourceName') }}</th><th>{{ t('platform.resourceType') }}</th><th>{{ t('platform.resourceSize') }}</th><th>{{ t('platform.created') }}</th><th class="text-right">{{ t('task.操作') }}</th></tr>
+              </thead>
+              <tbody v-for="group in groupedDataList" :key="group.label">
+                <tr v-if="resourceSort === 'time'" class="resource-group"><td colspan="6"><span>{{ t(group.label) }}</span><span class="ml-2 font-normal text-muted-foreground">{{ group.items.length }}</span></td></tr>
+                <tr v-for="item in group.items" :key="item.dataset_id" :class="{ 'is-selected': selectedItems.includes(item.dataset_id) }">
+                  <td><Checkbox :checked="selectedItems.includes(item.dataset_id)" :aria-label="resourceName(item)" @update:checked="toggleSelection(item.dataset_id, $event)" /></td>
+                  <td>
+                    <div class="flex min-w-0 items-center gap-3">
+                      <component :is="getResourceIcon(item)" class="size-5 shrink-0 text-info-foreground" aria-hidden="true" />
+                      <div class="min-w-0 flex-1">
+                        <button type="button" :title="resourceName(item)" class="resource-name" @click="openDataPreview(item)">{{ resourceName(item) }}</button>
+                        <div v-if="item.kind === 'protein_context' || item.resource_file_count > 1" class="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                          <span v-if="item.kind === 'protein_context'" class="status-badge" :class="statusTone(item.status)">{{ statusLabel(item.status) }}</span>
+                          <span v-if="item.resource_file_count > 1">{{ t('platform.resourceFileCount', { count: item.resource_file_count }) }}</span>
+                        </div>
+                      </div>
+                    </div>
+                  </td>
+                  <td><span class="block truncate text-muted-foreground" :title="resourceType(item)">{{ resourceType(item) }}</span></td>
+                  <td class="whitespace-nowrap text-muted-foreground">{{ formatFileSize(item.resource_size ?? item.file_size) }}</td>
+                  <td class="whitespace-nowrap text-muted-foreground">{{ formatDate(item.created_at) }}</td>
+                  <td>
+                    <ResourceActions :item="item" :context-ready="item.kind === 'protein_context' && isProteinContextReady({ ...item.meta, status: item.status })"
+                      @download="file => downloadFile(file ? resourceFileItem(item, file) : item)" @rename="file => openRenameDialog(file ? resourceFileItem(item, file) : item)"
+                      @remove="confirmDeleteSingle(item)" @open-context="path => openContext(item, path)" @edit-context="editContext(item)" />
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div v-else class="space-y-4">
+            <section v-for="group in groupedDataList" :key="group.label">
+              <h3 v-if="resourceSort === 'time'" class="resource-group-heading">{{ t(group.label) }} <span class="ml-1 font-normal">{{ group.items.length }}</span></h3>
+              <div class="resource-grid">
+                <article v-for="item in group.items" :key="item.dataset_id" class="resource-card personal-card" :class="{ 'resource-card-selected': selectedItems.includes(item.dataset_id) }">
+                  <div class="flex items-center gap-3">
+                    <Checkbox :checked="selectedItems.includes(item.dataset_id)" :aria-label="resourceName(item)" @update:checked="toggleSelection(item.dataset_id, $event)" />
+                    <button type="button" class="resource-card-body min-w-0 flex-1 text-left" @click="openDataPreview(item)">
+                      <div class="flex items-start gap-3">
+                        <span class="resource-icon"><component :is="getResourceIcon(item)" class="size-5" aria-hidden="true" /></span>
+                        <div class="min-w-0 flex-1">
+                          <h3 class="resource-name" :title="resourceName(item)">{{ resourceName(item) }}</h3>
+                          <div class="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                            <span>{{ resourceType(item) }}</span>
+                            <span v-if="item.resource_file_count > 1">{{ t('platform.resourceFileCount', { count: item.resource_file_count }) }}</span>
+                          </div>
+                        </div>
+                        <ChevronRight class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                      </div>
+                    </button>
+                  </div>
+                  <div class="mt-auto flex items-center justify-between gap-2 border-t pt-2">
+                    <div class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                      <span>{{ formatFileSize(item.resource_size ?? item.file_size) }}</span><span>{{ formatDate(item.created_at) }}</span>
+                      <span v-if="item.kind === 'protein_context'" class="status-badge" :class="statusTone(item.status)">{{ statusLabel(item.status) }}</span>
+                    </div>
+                    <ResourceActions :item="item" :context-ready="item.kind === 'protein_context' && isProteinContextReady({ ...item.meta, status: item.status })"
+                      @download="file => downloadFile(file ? resourceFileItem(item, file) : item)" @rename="file => openRenameDialog(file ? resourceFileItem(item, file) : item)"
+                      @remove="confirmDeleteSingle(item)" @open-context="path => openContext(item, path)" @edit-context="editContext(item)" />
+                  </div>
+                </article>
+              </div>
+            </section>
+          </div>
+        </template>
+      </section>
     </div>
 
     <!-- Upload Dialog -->
     <Dialog v-model:open="showUploadDialog">
       <DialogContent class="sm:max-w-md">
         <div class="space-y-4">
-          <div class="text-center">
-            <Upload class="w-12 h-12 mx-auto mb-4 text-gray-400" />
-            <DialogTitle as="h3" class="text-lg font-semibold leading-7 tracking-normal">{{ t('data.上传文件') }}</DialogTitle>
-            <DialogDescription class="text-sm text-gray-500">{{ t('data.支持PDB、CIF、CSV/TSV、SDF、MOL、MOL2格式') }}</DialogDescription>
+          <div class="space-y-1">
+            <DialogTitle as="h3">{{ t('data.上传文件') }}</DialogTitle>
+            <DialogDescription>{{ t('data.支持PDB、CIF、CSV/TSV、SDF、MOL、MOL2格式') }}</DialogDescription>
           </div>
           
           <FileUploader
@@ -476,19 +186,32 @@
       <DialogContent class="max-w-7xl h-[85vh] flex flex-col">
         <DialogDescription class="sr-only">{{ t('platform.dialogA11y.preview') }}</DialogDescription>
         <div v-if="previewData.dataset_id" class="flex h-full min-h-0 flex-col">
-          <div class="flex shrink-0 items-center justify-between mb-4 gap-3 pr-6">
-            <DialogTitle as="h3" class="truncate text-lg font-semibold leading-7 tracking-normal">{{ previewData.name }}</DialogTitle>
+          <div class="mb-4 flex shrink-0 items-start justify-between gap-3 pr-6">
+            <div class="min-w-0 flex-1">
+              <DialogTitle as="h3" class="truncate text-base font-semibold leading-6" :title="resourceName(previewResource || previewData)">{{ resourceName(previewResource || previewData) }}</DialogTitle>
+              <div v-if="previewResource" class="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
+                <span>{{ resourceType(previewResource) }}</span>
+                <span>{{ formatFileSize(previewResource.resource_size ?? previewResource.file_size) }}</span>
+                <span v-if="previewResource.source">{{ getSourceDisplay(previewResource.source) }}</span>
+              </div>
+            </div>
             <div class="flex items-center space-x-2">
-              <Button size="sm" variant="outline" @click="downloadFile(previewData)">
+              <Button size="sm" variant="outline" :disabled="previewLoading" @click="downloadFile(previewData)">
                 <Download class="w-4 h-4 mr-2" />
                 {{ t('result.下载') }}
               </Button>
             </div>
           </div>
           
+          <div v-if="previewResource?.kind !== 'protein_context' && previewResource?.files?.length > 1" class="mb-3 flex shrink-0 items-center gap-3 rounded-md border bg-secondary p-3">
+            <Label for="preview-resource-file" class="shrink-0">{{ t('platform.datasetFile') }}</Label>
+            <select id="preview-resource-file" class="min-w-0 flex-1 rounded-md border bg-card px-3 text-sm" :value="previewData.file_id" @change="selectPreviewFile(($event.target as HTMLSelectElement).value)">
+              <option v-for="file in previewResource.files" :key="file.id" :value="file.id">{{ artifactLabel(file) }}</option>
+            </select>
+          </div>
           <dl v-if="previewData.contextDetails" class="mb-3 grid shrink-0 grid-cols-1 gap-x-6 gap-y-1 text-xs text-slate-600 sm:grid-cols-2"><div v-for="(value, label) in previewData.contextDetails" :key="label" class="flex gap-2"><dt>{{ label }}</dt><dd>{{ value }}</dd></div></dl>
-          <details v-if="previewData.resourceFiles?.length" class="mb-3 shrink-0 rounded border p-2 text-sm">
-            <summary class="cursor-pointer">{{ t('platform.resourceArtifacts') }}</summary>
+          <details v-if="previewData.resourceFiles?.length" class="mb-3 shrink-0 rounded-md border p-3 text-sm">
+            <summary class="cursor-pointer font-medium">{{ t('platform.resourceFiles') }} <span class="ml-1 font-normal text-muted-foreground">{{ previewData.resourceFiles.length }}</span></summary>
             <div class="mt-2 grid max-h-40 gap-1 overflow-auto">
               <button v-for="file in previewData.resourceFiles" :key="file.id" class="flex items-center justify-between gap-3 rounded px-2 py-1 text-left hover:bg-slate-100" @click="downloadFile({ dataset_id: file.dataset_id, file_id: file.id, name: file.original_filename })">
                 <span class="min-w-0 truncate">{{ artifactLabel(file) }}</span>
@@ -497,8 +220,10 @@
             </div>
           </details>
           <div class="min-h-0 flex-1 overflow-hidden">
+            <FeedbackState v-if="previewLoading" kind="loading" :title="t('platform.loading')" class="h-full" />
+            <FeedbackState v-else-if="previewNotice" :title="previewNotice" class="h-full" />
             <iframe
-              v-if="isPdf(previewData.name)"
+              v-else-if="isPdf(previewData.name)"
               :src="previewData.fileUrl"
               class="h-full w-full border-0"
             />
@@ -589,7 +314,7 @@
     <Dialog v-model:open="showRenameDialog">
       <DialogContent class="sm:max-w-md">
         <div class="space-y-4">
-          <DialogTitle as="h3" class="text-lg font-semibold leading-7 tracking-normal">{{ t('data.重命名文件') }}</DialogTitle>
+          <DialogTitle as="h3" class="text-base font-semibold leading-6">{{ t('data.重命名文件') }}</DialogTitle>
           <DialogDescription class="sr-only">{{ t('platform.dialogA11y.rename') }}</DialogDescription>
           <div class="space-y-2">
             <Label for="new-name">{{ t('data.新文件名') }}</Label>
@@ -604,11 +329,10 @@
                 <div class="relative flex-shrink-0">
                   <component 
                     :is="getFileIcon(`dummy.${renameForm.extension}`)" 
-                    class="w-10 h-10"
-                    :class="getFileIconColor(`dummy.${renameForm.extension}`)"
+                    class="w-10 h-10 text-muted-foreground"
                   />
                   <Badge 
-                    :class="getFileTypeBadgeClass(renameForm.extension)"
+                    variant="outline"
                     class="absolute -bottom-1 -right-1 text-xs px-1"
                   >
                     {{ renameForm.extension.toUpperCase() }}
@@ -642,10 +366,11 @@
           </AlertDialogTitle>
           <AlertDialogDescription>
             <template v-if="deleteTarget.type === 'single'">
-              {{ t('data.确认删除文件') }} <span class="font-semibold">{{ deleteTarget.item?.name }}</span>{{ t('data.此操作不可撤销') }}
+              {{ t('platform.deleteResourceConfirm', { name: resourceName(deleteTarget.item) }) }}
             </template>
             <template v-else>
-              {{ t('data.确认删除选中的') }} <span class="font-semibold">{{ selectedItems.length }}</span> {{ t('data.个文件') }}{{ t('data.此操作不可撤销') }}
+              {{ t('platform.deleteResourcesConfirm', { count: selectedItems.length }) }}
+              <span v-if="hiddenSelectedCount" class="mt-2 block">{{ t('platform.resourceHiddenSelection', { count: hiddenSelectedCount }) }}</span>
             </template>
           </AlertDialogDescription>
         </AlertDialogHeader>
@@ -664,7 +389,9 @@
 
 <script setup lang="ts">
 import PageHeader from '@/components/workbench/PageHeader.vue'
+import FeedbackState from '@/components/workbench/FeedbackState.vue'
 import { getBackendDataset, listAllBackendDatasets, listBuiltinBackendDatasets, downloadBackendDataset } from '@/api/genovaBackend'
+import type { BackendDatasetFile } from '@/api/genovaBackend'
 import { datacenterIdentity, queryClient } from '@/plugins/tanstack-vue-query'
 import { isCancelledError } from '@tanstack/vue-query'
 import { isProteinContextReady } from '@/types/proteinContext'
@@ -672,20 +399,23 @@ import i18n, { translate, statusLabel } from '@/i18n'
 import { isNotFoundError, requestErrorMessage, displayErrorMessage } from '@/utils/requestError'
 import { nonEmptyQueryValue, useQueryCleanup } from '@/utils/routeQuery'
 import { NAME_MAX_LENGTH, nameLengthHint, nameTooLong } from '@/utils/nameLength'
+import { statusTone } from '@/utils/taskPresentation'
 
 import { ref, computed, watch, nextTick, onBeforeUnmount } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { 
-  Plus, Upload, Trash2, FolderOpen, LayoutGrid, List, Search,
-  Database, Calendar, HardDrive, Edit2, Download, FileText,
-  FileIcon, File, FileSpreadsheet, Image, Server, FolderHeart, Dna, FlaskConical, Loader2
+  Plus, Trash2, LayoutGrid, List, Search, ChevronRight, X,
+  Download, FileText, File, Files, FileSpreadsheet, FileImage, FileJson, FileCode,
+  FileArchive, FileType2, FileBox, Atom, Layers3, Server, FolderHeart, Loader2
 } from 'lucide-vue-next'
 
 // Components
 import app_frame from '@/components/Layout/appFrame.vue'
+import AlphaHelixIcon from '@/components/Layout/AlphaHelixIcon.vue'
 import FileUploader from '@/components/common/fileUploader.vue'
 import ResourceSort from '@/components/common/ResourceSort.vue'
+import ResourceActions from '@/components/datacenter/ResourceActions.vue'
 import Protein3dMolstar from '@/components/molecule/protein3d_molstar.vue'
 import MoleculePreview from '@/components/common/MoleculePreview.vue'
 import { getFirstMoleculeInput } from '@/utils/rdkit'
@@ -693,7 +423,6 @@ import { inspectDelimitedText, parseDelimitedText, type DelimitedTextIssue } fro
 
 // UI Components
 import { Button } from '@/components/ui/button'
-import { Card } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -701,9 +430,6 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
-import { ScrollArea } from '@/components/ui/scroll-area'
-import { Skeleton } from '@/components/ui/skeleton'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { toast } from '@/components/ui/toast/use-toast'
 // APIs
 import { renameBackendDataset, deleteBackendDataset } from '@/api/genovaBackend'
@@ -756,17 +482,17 @@ let dataRequest = 0, builtinRequest = 0
 const isLoading = ref(false)
 const dataList = ref<any[]>([])
 const selectedItems = ref<string[]>([])
-const viewMode = ref<'grid' | 'list'>('grid')
+const viewMode = ref<'grid' | 'list'>('list')
 const searchQuery = ref('')
 const fileTypeFilter = ref('all')
 type ResourceCategory = 'raw' | 'prepared' | 'ligand' | 'other' | 'all'
-const resourceCategory = ref<ResourceCategory>('raw')
-const resourceCategories: Array<{ value: ResourceCategory; label: string; icon: any }> = [
-  { value: 'raw', label: 'platform.rawStructures', icon: Dna },
-  { value: 'prepared', label: 'platform.preparedStructure', icon: Database },
-  { value: 'ligand', label: 'platform.ligandFiles', icon: FlaskConical },
-  { value: 'other', label: 'platform.otherFiles', icon: File },
-  { value: 'all', label: 'data.全部', icon: LayoutGrid },
+const resourceCategory = ref<ResourceCategory>('all')
+const resourceCategories: Array<{ value: ResourceCategory; label: string }> = [
+  { value: 'all', label: 'data.全部' },
+  { value: 'raw', label: 'platform.rawStructures' },
+  { value: 'prepared', label: 'platform.preparedStructure' },
+  { value: 'ligand', label: 'platform.ligandFiles' },
+  { value: 'other', label: 'platform.otherFiles' },
 ]
 const preparedFileRoles = new Set(['prepared_pocket_pdb', 'prepared_complex', 'effective_receptor', 'context_receptor', 'surfgen_protein_pdb', 'ecloudgen_protein_pdb', 'delete_protein_pdb'])
 function categoryOf(item: any): Exclude<ResourceCategory, 'all'> {
@@ -800,6 +526,9 @@ const deleteTarget = ref<{
 })
 
 // Preview data
+const previewResource = ref<any>(null)
+const previewLoading = ref(false)
+const previewNotice = ref('')
 const previewData = ref<{
   file_id?: string
   dataset_id: string
@@ -864,7 +593,7 @@ const filteredDataList = computed(() => {
   if (searchQuery.value.trim()) {
     const query = searchQuery.value.trim().toLowerCase()
     filtered = filtered.filter(item => 
-      [item.name, ...(item.files || []).map((file: any) => file.original_filename)].some(name => name.toLowerCase().includes(query))
+      [resourceName(item), item.name, ...(item.files || []).map((file: any) => file.original_filename)].some(name => name.toLowerCase().includes(query))
     )
   }
   
@@ -890,8 +619,12 @@ const filteredDataList = computed(() => {
     })
   }
   
-  if (resourceSort.value === 'name') filtered = [...filtered].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }))
+  if (resourceSort.value === 'name') filtered = [...filtered].sort((a, b) => resourceName(a).localeCompare(resourceName(b), undefined, { numeric: true, sensitivity: 'base' }))
   return filtered
+})
+const hiddenSelectedCount = computed(() => {
+  const visible = new Set(filteredDataList.value.map(item => item.dataset_id))
+  return selectedItems.value.filter(id => !visible.has(id)).length
 })
 
 // 按时间分组的文件列表
@@ -927,12 +660,28 @@ const groupedDataList = computed(() => {
   return Object.values(groups).filter(group => group.items.length > 0)
 })
 
-function selectDatasetFile(item: any, fileId: string) {
-  const file = item.files.find((file: any) => file.id === fileId)
-  if (file) {
-    item.file_id = file.id; item.file_name = file.original_filename; item.file_size = file.size_bytes
-    if (item.kind !== 'prepared_receptor') item.name = file.original_filename
+function resourceName(item: any): string {
+  return item?.resource_name || item?.name || '—'
+}
+
+function resourceType(item: any): string {
+  if (item.kind === 'protein_context') return t('platform.proteinContextLabel')
+  if (item.kind === 'prepared_receptor') return t('platform.preparedStructure')
+  const extensions = [...new Set<string>((item.files || []).map((file: BackendDatasetFile) => getFileExtension(file.original_filename).toUpperCase()))]
+  return extensions.join(' / ') || getFileExtension(item.file_name || item.name).toUpperCase() || '—'
+}
+
+// A resource stays one row when an individual file is previewed or downloaded.
+function resourceFileItem(item: any, file: BackendDatasetFile) {
+  return {
+    ...item, file_id: file.id, file_name: file.original_filename, file_size: file.size_bytes,
+    name: item.kind === 'prepared_receptor' ? item.name : file.original_filename,
   }
+}
+
+function selectPreviewFile(fileId: string) {
+  const file = previewResource.value?.files?.find((file: BackendDatasetFile) => file.id === fileId)
+  if (file) void openDataPreview(resourceFileItem(previewResource.value, file))
 }
 
 const loadDataList = async (invalidate = false) => {
@@ -957,7 +706,8 @@ const loadDataList = async (invalidate = false) => {
       queryKey, staleTime: 0, gcTime: 60_000, retry: false,
       queryFn: async ({ signal }) => (await listAllBackendDatasets({ summary: true, signal })).map((item: any) => {
         const resource = ['protein_context', 'prepared_receptor'].includes(item.kind)
-        const files = (item.files || []).filter((file: any) => item.kind === 'prepared_receptor'
+        const allFiles: BackendDatasetFile[] = item.files || []
+        const files = allFiles.filter((file: BackendDatasetFile) => item.kind === 'prepared_receptor'
           ? ['prepared_complex', 'context_receptor'].includes(file.file_role)
           : item.kind === 'protein_context' ? file.file_role === 'effective_receptor' : true)
         const identity = item.kind === 'prepared_receptor' ? item.meta?.artifacts?.prepared_complex
@@ -965,6 +715,8 @@ const loadDataList = async (invalidate = false) => {
         const file = files.find((file: any) => file.id === identity?.file_id)
           || files.find((file: any) => file.file_role === 'source_structure') || files[0]
         return { ...item, files, dataset_id: item.id, file_id: file?.id, file_name: file?.original_filename, file_size: file?.size_bytes,
+          resource_name: resource || allFiles.length > 1 ? item.name : file?.original_filename || item.name,
+          resource_file_count: allFiles.length, resource_size: allFiles.reduce((sum, file) => sum + file.size_bytes, 0),
           name: resource ? item.name : file?.original_filename || item.name }
       }),
     })
@@ -1021,37 +773,41 @@ const getFileIcon = (fileName: string) => {
   switch (ext) {
     case 'csv':
     case 'tsv':
-    case 'txt': return FileSpreadsheet
-    case 'pdf': return FileText
+    case 'xls':
+    case 'xlsx': return FileSpreadsheet
+    case 'txt':
+    case 'md':
+    case 'log': return FileText
+    case 'pdf': return FileType2
+    case 'json': return FileJson
+    case 'xml':
+    case 'yaml':
+    case 'yml': return FileCode
     case 'png':
     case 'jpg':
-    case 'jpeg': return Image
+    case 'jpeg':
+    case 'gif':
+    case 'svg':
+    case 'webp': return FileImage
+    case 'zip':
+    case 'gz':
+    case 'tar': return FileArchive
     case 'sdf':
+    case 'mol':
+    case 'mol2': return Atom
     case 'pdb':
     case 'ent':
     case 'cif':
-    case 'mmcif': return FileIcon
+    case 'mmcif': return AlphaHelixIcon
     default: return File
   }
 }
 
-const getFileIconColor = (fileName: string) => {
-  const ext = getFileExtension(fileName).toLowerCase()
-  switch (ext) {
-    case 'csv':
-    case 'tsv':
-    case 'txt': return 'text-emerald-600'
-    case 'pdf': return 'text-red-600'
-    case 'png':
-    case 'jpg':
-    case 'jpeg': return 'text-purple-600'
-    case 'sdf': return 'text-violet-600'
-    case 'pdb':
-    case 'ent': return 'text-indigo-600'
-    case 'cif':
-    case 'mmcif': return 'text-blue-600'
-    default: return 'text-gray-600'
-  }
+const getResourceIcon = (item: any) => {
+  if (item.kind === 'protein_context') return Layers3
+  if (item.kind === 'prepared_receptor') return FileBox
+  if ((item.resource_file_count ?? item.files?.length ?? 0) > 1) return Files
+  return getFileIcon(item.file_name || item.name)
 }
 
 const getFileExtension = (fileName: string) => {
@@ -1061,25 +817,6 @@ const getFileExtension = (fileName: string) => {
 const getBaseName = (fileName: string) => {
   const parts = fileName.split('.')
   return parts.length > 1 ? parts.slice(0, -1).join('.') : fileName
-}
-
-const getFileTypeBadgeClass = (ext: string) => {
-  const extLower = ext.toLowerCase()
-  switch (extLower) {
-    case 'csv':
-    case 'tsv':
-    case 'txt': return 'bg-emerald-100 text-emerald-800 border-emerald-200'
-    case 'sdf': return 'bg-violet-100 text-violet-800 border-violet-200'
-    case 'pdb':
-    case 'ent': return 'bg-indigo-100 text-indigo-800 border-indigo-200'
-    case 'cif':
-    case 'mmcif': return 'bg-blue-100 text-blue-800 border-blue-200'
-    case 'pdf': return 'bg-red-100 text-red-800 border-red-200'
-    case 'png':
-    case 'jpg':
-    case 'jpeg': return 'bg-purple-100 text-purple-800 border-purple-200'
-    default: return 'bg-gray-100 text-gray-800 border-gray-200'
-  }
 }
 
 const formatDate = (dateString: string) => {
@@ -1166,7 +903,7 @@ function artifactLabel(file: any): string {
     component_manifest: 'artifactManifest', cache: 'artifactCache', input_features: 'artifactFeatures',
   }
   const label = labels[role] ? t(`platform.${labels[role]}`) : file.original_filename
-  return match ? `${match[1]} · ${label}` : label
+  return match ? `${match[1]}: ${label}` : label
 }
 
 function contextDetails(item: any, prepared?: any, source?: any): Record<string, string> {
@@ -1201,11 +938,14 @@ watch([proteinViewerRef, () => previewData.value.textContent, () => previewData.
 }, { flush: 'post' })
 // Already-rendered previews keep showing after revoke; this only releases the Blob.
 const releasePreviewUrl = () => { if (previewData.value.fileUrl) URL.revokeObjectURL(previewData.value.fileUrl) }
-watch(showPreviewDialog, open => { if (!open) { previewRequest++; releasePreviewUrl() } })
+watch(showPreviewDialog, open => { if (!open) { previewRequest++; previewLoading.value = false; releasePreviewUrl() } })
 // Leaving the page also invalidates an unfinished download, so a late response creates no Blob URL.
 onBeforeUnmount(() => { dataRequest++; builtinRequest++; previewRequest++; releasePreviewUrl() })
 const openDataPreview = async (item: any) => {
   const requestId = ++previewRequest
+  previewResource.value = item
+  previewLoading.value = true
+  previewNotice.value = ''
   try {
     releasePreviewUrl()
     previewData.value = {
@@ -1215,10 +955,10 @@ const openDataPreview = async (item: any) => {
       smilesOptions: [],
       fileUrl: '',
       textContent: '',
-      moleculeInput: ''
+      moleculeInput: '',
     }
+    showPreviewDialog.value = true
     if (item.kind === 'protein_context') {
-      showPreviewDialog.value = true
       await nextTick()
       if (requestId !== previewRequest) return
       const dataset = (await getBackendDataset(item.dataset_id)).data
@@ -1240,16 +980,15 @@ const openDataPreview = async (item: any) => {
     const size = item.files?.find((file: any) => file.id === item.file_id)?.size_bytes ?? item.file_size
     // The preview reads the whole file into the browser; large files are downloaded instead.
     if (size > 20 * 1024 * 1024) {
-      toast({ title: t('data.预览文件过大'), variant: 'destructive' })
+      previewNotice.value = t('data.预览文件过大')
       return
     }
     const res = await downloadBackendDataset(item.dataset_id, item.file_id)
     if (requestId !== previewRequest) return
     const blob = res.data as Blob
 
-    if (isPdf(item.name) || isImage(item.name)) {
+    if (isPdf(previewData.value.name) || isImage(previewData.value.name)) {
       previewData.value.fileUrl = URL.createObjectURL(blob)
-      showPreviewDialog.value = true
       return
     }
 
@@ -1258,12 +997,6 @@ const openDataPreview = async (item: any) => {
     previewData.value.textContent = text
     previewData.value.moleculeInput = isDelimitedFile(previewData.value.name) || isStructure(previewData.value.name) ? '' : getFirstMoleculeInput(previewData.value.textContent, previewData.value.name)
 
-    if (isStructure(previewData.value.name)) {
-      showPreviewDialog.value = true
-      return
-    }
-    
-    showPreviewDialog.value = true
   } catch (error: any) {
     if (requestId !== previewRequest) return
     console.error('Failed to load preview data:', error)
@@ -1274,11 +1007,9 @@ const openDataPreview = async (item: any) => {
       void loadDataList(true)
       return
     }
-    toast({
-      title: t('data.加载预览失败'),
-      description: requestErrorMessage(error, translate('platform.previewErrors.load')),
-      variant: 'destructive'
-    })
+    previewNotice.value = requestErrorMessage(error, translate('platform.previewErrors.load'))
+  } finally {
+    if (requestId === previewRequest) previewLoading.value = false
   }
 }
 
@@ -1295,12 +1026,13 @@ const editContext = (item: any) => router.push({
 const openRenameDialog = (item: any) => {
   // Protein contexts have a plain name; files keep their extension.
   const fileId = item.kind === 'protein_context' ? '' : item.file_id || ''
-  const dot = fileId ? item.name.lastIndexOf('.') : -1
+  const name = fileId ? item.file_name || item.name : item.name
+  const dot = fileId ? name.lastIndexOf('.') : -1
   renameForm.value = {
     datasetId: item.dataset_id,
     fileId,
-    newName: dot > 0 ? item.name.slice(0, dot) : item.name,
-    extension: dot > 0 ? item.name.slice(dot + 1) : ''
+    newName: dot > 0 ? name.slice(0, dot) : name,
+    extension: dot > 0 ? name.slice(dot + 1) : ''
   }
   showRenameDialog.value = true
 }
@@ -1497,6 +1229,7 @@ watch([datacenterIdentity, activeTab], ([identity, tab], previous) => {
     isLoading.value = false; isRefreshing.value = false; builtinRefreshing.value = false
     dataError.value = ''; builtinError.value = ''
     releasePreviewUrl()
+    previewResource.value = null; previewLoading.value = false; previewNotice.value = ''
     previewData.value = { dataset_id: '', name: '', smilesOptions: [] }
     showPreviewDialog.value = false; showRenameDialog.value = false; showDeleteDialog.value = false; showUploadDialog.value = false
   }
@@ -1508,7 +1241,41 @@ watch([datacenterIdentity, activeTab], ([identity, tab], previous) => {
 </script>
 
 <style scoped>
-/* Custom styles if needed */
+.resource-page { padding: 18px 24px 32px; }
+.resource-source-tabs { display: flex; align-items: center; gap: 4px; padding-bottom: 10px; border-bottom: 0.5px solid var(--border-default); }
+.resource-source-tab { display: inline-flex; min-height: 36px; align-items: center; gap: 8px; padding: 0 12px; border-radius: 6px; color: var(--text-secondary); font-size: 14px; font-weight: 500; }
+.resource-source-tab:hover, .resource-category:hover { background: var(--surface-secondary); color: var(--action-primary); }
+.resource-source-tab[aria-pressed="true"], .resource-category[aria-pressed="true"] { background: var(--selection-bg); color: var(--action-primary); font-weight: 600; }
+.resource-source-tab:focus-visible, .resource-category:focus-visible, .resource-name:focus-visible, .resource-card:focus-visible, .resource-card-body:focus-visible { outline: 2px solid var(--action-primary); outline-offset: 2px; }
+.resource-category-row, .resource-filter-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 12px; }
+.resource-category-row { justify-content: space-between; border-bottom: 0.5px solid var(--border-default); }
+.resource-categories { display: flex; min-width: 0; flex-wrap: wrap; align-items: center; gap: 4px; }
+.resource-category { display: inline-flex; min-height: 32px; align-items: center; gap: 7px; padding: 0 10px; border-radius: 6px; color: var(--text-secondary); font-size: 14px; }
+.resource-category-count { font-size: 12px; font-weight: 400; font-variant-numeric: tabular-nums; color: var(--text-secondary); }
+.resource-category[aria-pressed="true"] .resource-category-count { color: var(--action-secondary-text); }
+.resource-search { flex: 0 1 310px; min-width: 200px; }
+.resource-view-switch { display: inline-flex; height: 36px; flex-shrink: 0; align-items: center; gap: 2px; padding: 2px; border: 0.5px solid var(--border-default); border-radius: 6px; background: var(--surface-secondary); }
+.resource-view-switch .resource-view-option { width: 30px; height: 30px; border-radius: 4px; color: var(--text-secondary); }
+.resource-view-switch .resource-view-option[aria-pressed="true"] { background: var(--selection-bg); color: var(--action-primary); }
+.resource-table { min-width: 840px; table-layout: fixed; }
+.resource-table td { height: 52px; padding-block: 8px; }
+.resource-table td:first-child, .resource-table th:first-child { padding-inline: 13px; }
+.resource-table th:nth-child(2) { padding-left: 44px; }
+.resource-table .status-badge { padding: 2px 6px; }
+.resource-group td { height: auto; padding-block: 6px; background: var(--surface-secondary); font-size: 12px; font-weight: 600; color: var(--text-secondary); }
+.resource-group-heading { margin-bottom: 8px; font-size: 12px; font-weight: 600; color: var(--text-secondary); }
+.resource-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.resource-card { display: flex; min-width: 0; flex-direction: column; gap: 12px; padding: 16px; border: 0.5px solid var(--border-default); border-radius: 8px; background: var(--surface); transition: border-color 250ms ease-out, background-color 250ms ease-out; }
+.resource-card:hover { border-color: var(--border-emphasis); }
+.resource-card-selected { border-color: var(--action-primary); background: var(--selection-bg); }
+.resource-icon { display: inline-flex; width: 36px; height: 36px; flex-shrink: 0; align-items: center; justify-content: center; border-radius: 6px; background: var(--action-secondary-bg); color: var(--action-secondary-text); }
+.resource-name { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--action-primary); font-size: 14px; font-weight: 600; text-align: left; }
+.resource-name:hover, .resource-card-body:hover .resource-name { text-decoration: underline; text-underline-offset: 3px; }
+.builtin-card { min-height: 142px; text-align: left; }
+.builtin-description { display: -webkit-box; overflow: hidden; -webkit-line-clamp: 3; -webkit-box-orient: vertical; color: var(--text-secondary); font-size: 14px; line-height: 1.55; }
+.personal-card { gap: 10px; }
+.resource-card-body { display: block; }
+@media (max-width: 1279px) { .resource-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 </style>
 
 <route lang="yaml">

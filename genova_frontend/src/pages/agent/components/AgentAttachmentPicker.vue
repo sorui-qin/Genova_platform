@@ -26,7 +26,7 @@
                 <span class="min-w-0 flex-1"><span class="block truncate text-sm font-medium text-slate-800" :title="file.original_filename">{{ file.original_filename }}</span><span class="block truncate text-xs text-slate-500" :title="dataset.name">{{ dataset.name }}</span></span>
                 <ChevronDown class="h-3.5 w-3.5 shrink-0 text-slate-400" :class="{ 'rotate-180': details?.file.id === file.id }" aria-hidden="true" />
               </button>
-              <span class="shrink-0 rounded bg-slate-100 px-2 py-1 text-[11px] font-medium uppercase text-slate-600">{{ file.original_filename.split('.').pop() }}</span>
+              <span class="shrink-0 rounded bg-slate-100 px-2 py-1 text-xs font-medium uppercase text-slate-600">{{ file.original_filename.split('.').pop() }}</span>
               <Button type="button" size="sm" variant="outline" :aria-label="t('agent.attachmentPicker.selectFile', { name: file.original_filename })" @click="emit('select', dataset, file)">{{ t('agent.attachmentPicker.select') }}</Button>
             </div>
             <dl v-if="details?.file.id === file.id" class="mb-2 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 rounded-lg bg-slate-50 p-3 text-xs">

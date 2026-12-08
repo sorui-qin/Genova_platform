@@ -17,7 +17,7 @@
       <SelectTrigger><SelectValue :placeholder="$t('platform.selectLigand')" /></SelectTrigger>
       <SelectContent>
         <SelectItem v-for="ligand in ligands" :key="ligand.key" :value="ligand.key">
-          {{ ligand.key === externalLigandKey ? externalLigandLabel : ligand.key }} · {{ ligand.heavy_atom_count }} {{ $t('platform.heavyAtoms') }}
+          {{ ligand.key === externalLigandKey ? externalLigandLabel : ligand.key }} / {{ ligand.heavy_atom_count }} {{ $t('platform.heavyAtoms') }}
         </SelectItem>
       </SelectContent>
     </Select>

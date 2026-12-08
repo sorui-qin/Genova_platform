@@ -8,7 +8,7 @@
     <div class="grid grid-cols-2 gap-2">
       <label class="min-w-0 space-y-1 text-sm">{{ t('agent.session.model') }}
         <select v-model="engine" class="h-9 w-full rounded border px-2" data-testid="draft-engine">
-          <option v-for="(capability, key) in generators" :key="key" :value="key" :disabled="!capability.enabled">{{ key }}{{ !capability.enabled ? ' · ' + t('agent.ui.enabledReason') : '' }}</option>
+          <option v-for="(capability, key) in generators" :key="key" :value="key" :disabled="!capability.enabled">{{ key }}{{ !capability.enabled ? ' / ' + t('agent.ui.enabledReason') : '' }}</option>
         </select>
       </label>
       <label class="min-w-0 space-y-1 text-sm">{{ t('agent.session.generationCount') }}

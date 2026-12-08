@@ -20,7 +20,8 @@
   --border: 212.307692 23.636364% 89.215686%;
   --input: var(--border);
   --ring: var(--primary);
-  --radius: 0.75rem;
+  --radius: 0.5rem;
+  --header-control-gap: 28px;
   --page-bg-rgb: 245 247 250;
   --page-bg: rgb(var(--page-bg-rgb));
   --surface-rgb: 255 255 255;
@@ -35,6 +36,12 @@
   --action-primary: rgb(var(--action-primary-rgb));
   --action-hover-rgb: 23 59 122;
   --action-hover: rgb(var(--action-hover-rgb));
+  --action-secondary-rgb: 102 151 204;
+  --action-secondary: rgb(var(--action-secondary-rgb));
+  --action-secondary-text-rgb: 54 101 156;
+  --action-secondary-text: rgb(var(--action-secondary-text-rgb));
+  --action-secondary-bg-rgb: 232 241 251;
+  --action-secondary-bg: rgb(var(--action-secondary-bg-rgb));
   --selection-bg-rgb: 238 243 251;
   --selection-bg: rgb(var(--selection-bg-rgb));
   --border-default-rgb: 221 227 234;

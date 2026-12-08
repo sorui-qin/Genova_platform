@@ -46,7 +46,7 @@
               v-for="badge in contextBadges"
               :key="badge"
               variant="outline"
-              class="font-mono text-[11px] text-slate-700"
+              class="font-mono text-xs text-slate-700"
             >
               {{ badge }}
             </Badge>
@@ -84,7 +84,7 @@
               <thead class="bg-slate-100 text-slate-600">
                 <tr>
                   <th class="w-10 px-2 py-2 text-left font-semibold">#</th>
-                  <th class="w-[196px] px-2 py-2 text-left font-semibold">{{ $t('platform.structure') }}</th>
+                  <th class="workbench-structure-col text-left font-semibold">{{ $t('platform.structure') }}</th>
                   <th class="cursor-pointer px-2 py-2 text-left font-semibold" @click="toggleSort('smiles')">
                     SMILES {{ sortMark('smiles') }}
                   </th>
@@ -102,7 +102,7 @@
                 <tr
                   v-for="(row, idx) in pagedRows"
                   :key="row.id"
-                  class="cursor-pointer border-t border-slate-100 hover:bg-slate-50" :class="{ 'bg-accent': detailOpen && selectedRow?.id === row.id }" tabindex="0" @click="selectedRow = row; auxiliaryTab = 'details'; detailOpen = true" @keydown.enter="selectedRow = row; auxiliaryTab = 'details'; detailOpen = true"
+                  class="cursor-pointer border-t border-slate-100 hover:bg-slate-50" :class="{ 'is-selected': detailOpen && selectedRow?.id === row.id }" tabindex="0" @click="selectedRow = row; auxiliaryTab = 'details'; detailOpen = true" @keydown.enter="selectedRow = row; auxiliaryTab = 'details'; detailOpen = true"
                 >
                   <td class="px-2 py-2 text-slate-500">{{ (currentPage - 1) * pageSize + idx + 1 }}</td>
                   <td class="px-2 py-1">
@@ -134,7 +134,7 @@
           <div class="workbench-pagination">
             <div class="flex items-center gap-2 text-slate-600">
               {{ $t('platform.perPage') }}
-              <select v-model.number="pageSize" class="h-7 rounded border border-slate-300 px-1">
+              <select v-model.number="pageSize" class="h-9 rounded-md border bg-card px-2 text-sm">
                 <option :value="20">20</option>
                 <option :value="50">50</option>
                 <option :value="100">100</option>

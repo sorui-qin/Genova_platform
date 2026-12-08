@@ -1,9 +1,9 @@
 <template>
   <section class="space-y-3" data-testid="workflow-parameters">
-    <p class="text-xs text-slate-500">{{ t('agent.ui.planVersion', { version: proposal.payload.plan_version }) }} · {{ selectedEngine }}</p>
+    <p class="text-xs text-slate-500">{{ t('agent.ui.planVersion', { version: proposal.payload.plan_version }) }} / {{ selectedEngine }}</p>
     <div class="grid grid-cols-2 gap-2">
       <label class="min-w-0 space-y-1 text-sm">{{ t('agent.session.model') }}
-        <select v-model="selectedEngine" class="h-9 w-full rounded border px-2" data-testid="plan-engine"><option v-for="(capability, key) in generators" :key="key" :value="key" :disabled="!capability.enabled">{{ key }}{{ !capability.enabled ? ' · ' + t('agent.ui.enabledReason') : '' }}</option></select>
+        <select v-model="selectedEngine" class="h-9 w-full rounded border px-2" data-testid="plan-engine"><option v-for="(capability, key) in generators" :key="key" :value="key" :disabled="!capability.enabled">{{ key }}{{ !capability.enabled ? ' / ' + t('agent.ui.enabledReason') : '' }}</option></select>
       </label>
       <label class="min-w-0 space-y-1 text-sm">{{ t('agent.session.generationCount') }}
         <input v-model.number="quantity" type="number" min="1" :max="moleculeLimit" class="h-9 w-full rounded border px-2" />

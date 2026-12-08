@@ -24,7 +24,7 @@
 
             <div class="space-y-2">
               <Label for="generation-engine">{{ $t('platform.engine') }}</Label>
-              <select id="generation-engine" v-model="engine" class="h-9 w-full rounded-md border border-input bg-background px-3 text-sm">
+              <select id="generation-engine" v-model="engine" class="h-9 w-full rounded-md border border-input bg-card px-3 text-sm">
                 <option value="surfgen">SurfGen</option>
                 <option value="ecloudgen">ECloudGen</option>
               </select>
@@ -58,7 +58,7 @@
 
         </template>
         <div class="flex h-full min-h-0 min-w-0 flex-col overflow-hidden">
-          <div class="flex min-h-12 shrink-0 flex-wrap items-center gap-3 border-b bg-card px-4 py-2">
+          <div class="workbench-toolbar">
             <h2 class="shrink-0 text-sm font-semibold">{{ $t('platform.structureWorkspace') }}</h2>
           </div>
           <div class="relative isolate min-h-0 flex-1">

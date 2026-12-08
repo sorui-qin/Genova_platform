@@ -23,7 +23,7 @@
             </ProteinContextSelector>
 
             <label class="block text-sm">{{ $t('platform.epsoEngine') }}
-              <select v-model="engine" class="mt-2 h-9 w-full rounded-md border border-input bg-background px-3 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" :disabled="restoring || linkedEditor">
+              <select v-model="engine" class="mt-2 h-9 w-full rounded-md border border-input bg-card px-3 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" :disabled="restoring || linkedEditor">
                 <option value="delete">DELETE</option><option value="epso">ECloud EPSO</option>
               </select>
             </label>
@@ -102,7 +102,7 @@
               </details>
               <Button variant="outline" class="mt-3 h-9 w-full gap-2 border-dashed" :disabled="objectives.length === epsoMetrics.length" @click="addObjective"><Plus class="h-4 w-4" aria-hidden="true" />{{ $t('platform.epsoAddObjective') }}</Button>
             </section>
-            <details v-if="engine === 'epso'" :open="epsoAdvancedOpen" @toggle="epsoAdvancedOpen = ($event.target as HTMLDetailsElement).open" class="rounded-lg border border-slate-200 p-3">
+            <details v-if="engine === 'epso'" :open="epsoAdvancedOpen" @toggle="epsoAdvancedOpen = ($event.target as HTMLDetailsElement).open" class="workbench-fold">
               <summary class="cursor-pointer text-sm font-semibold text-slate-700">{{ $t('platform.epsoAdvanced') }}</summary>
               <div class="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <label class="objective-field">{{ $t('platform.epsoParticles') }}<Input v-model.number="optimizer.num_particles" type="number" min="1" max="1000" step="1" /><span class="text-xs font-normal leading-relaxed text-slate-500">{{ $t('platform.epsoParticlesHint') }}</span></label>
@@ -671,11 +671,11 @@ onBeforeUnmount(() => { active = false; stopContextPolling() })
 
 <style scoped>
 .objective-section {
-  @apply rounded-lg border border-slate-200 bg-white p-3;
+  @apply border-t pt-4;
 }
 
 .objective-card {
-  @apply overflow-hidden rounded-lg border border-slate-200 bg-white focus-within:border-blue-300;
+  @apply overflow-hidden rounded-md border bg-card focus-within:border-blue-300;
 }
 
 .objective-field {

@@ -1,122 +1,105 @@
 <template>
-  <div class="flex flex-col min-h-screen p-4">
-    <div class="flex-1 flex items-center justify-center">
-      <div class="flex flex-col gap-4">
-        <div class="flex items-center justify-start gap-3">
-          <div class="flex items-center">
-            <img :src="genovaIcon" :alt="t('brand.logoAlt') || 'Genova Logo'" class="w-8 h-8 object-contain" />
-          </div>
-          <div class="flex flex-col items-start">
-            <h1 class="text-2xl font-bold text-gray-900 leading-tight">Genova</h1>
+  <div class="w-full max-w-[420px]">
+    <Card class="w-full">
+      <CardHeader class="pb-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <CardTitle class="text-xl">{{ t('auth.signin') }}</CardTitle>
+          <Button
+            v-if="env === 'saas'"
+            type="button"
+            variant="link"
+            class="h-auto p-0"
+            @click="$router.push('/sign_up')"
+          >
+            {{ t('auth.signup') }}
+          </Button>
+        </div>
+      </CardHeader>
+      <CardContent>
+        <p v-if="pendingEmail" class="mb-4 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
+          {{ t('platform.claimedPendingSignInDescription') }}
+        </p>
+        <div v-if="failList.general && failList.general.length > 0" class="mb-4">
+          <div class="bg-red-50 border border-red-200 rounded-md p-3">
+            <div class="text-sm text-red-800">
+              <p v-for="error in failList.general" :key="error" class="mb-1 last:mb-0">
+                {{ error }}
+              </p>
+            </div>
           </div>
         </div>
-        <Card class="w-full max-w-sm w-[330px]">
-          <CardHeader>
-            <CardTitle class="text-2xl">
-              {{ t('auth.signin') || '登录' }}
-            </CardTitle>
-            <CardDescription>
-              <span>{{ t('auth.drugflowAccountLogin') || '还没有账号？' }}</span>
+
+        <form class="grid gap-4" @submit.prevent="onSubmit">
+          <!-- Email Field -->
+          <div class="space-y-2">
+            <Label for="email">
+              <span>{{ t('auth.email') || '邮箱' }}</span>
+            </Label>
+            <Input
+              id="email"
+              v-model="formData.email"
+              type="text"
+              autocomplete="username"
+              :disabled="isSubmitting"
+            />
+            <div v-if="failList.email && failList.email.length > 0" class="text-sm text-destructive mt-1">
+              <p v-for="item in failList.email" :key="item">{{ item }}</p>
+            </div>
+          </div>
+
+          <!-- Password Field -->
+          <div class="space-y-2">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <Label for="password">{{ t('auth.password') || '密码' }}</Label>
               <Button
                 v-if="env === 'saas'"
-                variant="link" 
-                class="px-0 font-medium text-primary"
-                @click="$router.push('/sign_up')"
+                type="button"
+                variant="link"
+                class="h-auto p-0"
+                @click="$router.push('/forget_password')"
               >
-                {{ t('auth.registerNow') || '立即注册' }}
+                {{ t('auth.forgetPassword') || '忘记密码？' }}
               </Button>
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <p v-if="pendingEmail" class="mb-4 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
-              {{ t('platform.claimedPendingSignInDescription') }}
-            </p>
-            <div v-if="failList.general && failList.general.length > 0" class="mb-4">
-              <div class="bg-red-50 border border-red-200 rounded-md p-3">
-                <div class="text-sm text-red-800">
-                  <p v-for="error in failList.general" :key="error" class="mb-1 last:mb-0">
-                    {{ error }}
-                  </p>
-                </div>
-              </div>
             </div>
-            
-            <form class="grid gap-4" @submit.prevent="onSubmit">
-              <!-- Email Field -->
-              <div class="space-y-2">
-                <Label for="email">
-                  <span>{{ t('auth.email') || '邮箱' }}</span>
-                </Label>
-                <Input 
-                  id="email"
-                  v-model="formData.email"
-                  type="text" 
-                  autocomplete="username"
-                  :placeholder="t('auth.emailPlaceholder') || '请输入邮箱'" 
-                  :disabled="isSubmitting"
-                />
-                <div v-if="failList.email && failList.email.length > 0" class="text-sm text-red-500 mt-1">
-                  <p v-for="item in failList.email" :key="item">{{ item }}</p>
-                </div>
-              </div>
+            <Input
+              id="password"
+              v-model="formData.password"
+              type="password"
+              autocomplete="current-password"
+              :disabled="isSubmitting"
+            />
+            <div v-if="failList.password && failList.password.length > 0" class="text-sm text-destructive mt-1">
+              <p v-for="item in failList.password" :key="item">{{ item }}</p>
+            </div>
+          </div>
 
-              <!-- Password Field -->
-              <div class="space-y-2">
-                <div class="flex items-center justify-between">
-                  <Label for="password">{{ t('auth.password') || '密码' }}</Label>
-                  <Button
-                    v-if="env === 'saas'"
-                    type="button"
-                    variant="link" 
-                    class="px-0 font-medium text-primary h-auto"
-                    @click="$router.push('/forget_password')" 
-                  >
-                    {{ t('auth.forgetPassword') || '忘记密码？' }}
-                  </Button>
-                </div>
-                <Input 
-                  id="password"
-                  v-model="formData.password"
-                  type="password" 
-                  autocomplete="current-password"
-                  :placeholder="t('auth.passwordPlaceholder')" 
-                  :disabled="isSubmitting"
-                />
-                <div v-if="failList.password && failList.password.length > 0" class="text-sm text-red-500 mt-1">
-                  <p v-for="item in failList.password" :key="item">{{ item }}</p>
-                </div>
-              </div>
+          <label class="flex items-center gap-2 text-sm text-slate-600">
+            <input v-model="rememberAccount" type="checkbox" :disabled="isSubmitting" class="h-4 w-4 accent-blue-600" />
+            {{ t('platform.rememberAccount') }}
+          </label>
 
-              <label class="flex items-center gap-2 text-sm text-slate-600">
-                <input v-model="rememberAccount" type="checkbox" :disabled="isSubmitting" class="h-4 w-4 accent-blue-600" />
-                {{ t('platform.rememberAccount') }}
-              </label>
-
-              <div v-if="guestRecoveryAvailable" class="space-y-2 rounded border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
-                <p>{{ locale.startsWith('zh') ? '登录已有账号不会转移访客草稿和文件。可先复制恢复链接，也可以直接继续登录。' : 'Signing into an existing account does not transfer guest drafts or files. Copy a recovery link first, or continue signing in.' }}</p>
-                <Button type="button" size="sm" variant="outline" :disabled="isSubmitting" @click="copyGuestRecovery">{{ locale.startsWith('zh') ? '复制恢复链接' : 'Copy recovery link' }}</Button>
-                <p v-if="recoveryCopied" role="status">{{ locale.startsWith('zh') ? '恢复链接已复制。' : 'Recovery link copied.' }}</p>
-              </div>
-              <Button type="submit" class="w-full" :disabled="isSubmitting">
-                <Loader2 v-if="isSubmitting" class="w-4 h-4 mr-2 animate-spin" />
-                {{ 
-                  isSubmitting 
-                    ? (retryCount > 0 
-                        ? (t('auth.retryingAttempt', { count: retryCount }) || `Retrying (${retryCount}/${maxRetries})...`)
-                        : (t('auth.submitting') || 'Submitting...'))
-                    : (t('auth.submit') || '提交')
-                }}
-              </Button>
-            </form>
-          </CardContent>
-        </Card>
-      </div>
-    </div>
+          <div v-if="guestRecoveryAvailable" class="space-y-2 rounded border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+            <p>{{ locale.startsWith('zh') ? '登录已有账号不会转移访客草稿和文件。可先复制恢复链接，也可以直接继续登录。' : 'Signing into an existing account does not transfer guest drafts or files. Copy a recovery link first, or continue signing in.' }}</p>
+            <Button type="button" size="sm" variant="outline" :disabled="isSubmitting" @click="copyGuestRecovery">{{ locale.startsWith('zh') ? '复制恢复链接' : 'Copy recovery link' }}</Button>
+            <p v-if="recoveryCopied" role="status">{{ locale.startsWith('zh') ? '恢复链接已复制。' : 'Recovery link copied.' }}</p>
+          </div>
+          <Button type="submit" class="w-full" :disabled="isSubmitting">
+            <Loader2 v-if="isSubmitting" class="w-4 h-4 mr-2 animate-spin" />
+            {{
+              isSubmitting
+                ? (retryCount > 0
+                    ? (t('auth.retryingAttempt', { count: retryCount }) || `Retrying (${retryCount}/${maxRetries})...`)
+                    : (t('auth.submitting') || 'Submitting...'))
+                : (t('auth.signin') || '登录')
+            }}
+          </Button>
+        </form>
+      </CardContent>
+    </Card>
   </div>
 </template>
 
 <script setup lang="ts">
-const genovaIcon = `${import.meta.env.BASE_URL}genova-icon.svg`
 
 import { ref, reactive, inject, onMounted, watch, computed } from 'vue'
 import { useRouter } from 'vue-router'
@@ -124,7 +107,7 @@ import { useI18n } from 'vue-i18n'
 
 // UI Components
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Loader2 } from 'lucide-vue-next'

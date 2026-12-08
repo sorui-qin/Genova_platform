@@ -1,9 +1,9 @@
 <template>
-  <div class="space-y-2 rounded-lg border border-slate-200 bg-white p-3">
+  <div class="space-y-2">
     <Label>{{ $t('platform.proteinContextLabel') }}</Label>
-    <input v-model="search" type="search" maxlength="200" :aria-label="$t('platform.search')" :placeholder="$t('platform.search')" class="h-9 w-full rounded-md border border-input bg-background px-3 text-sm" />
+    <input v-model="search" type="search" maxlength="200" :aria-label="$t('platform.search')" :placeholder="$t('platform.search')" class="h-9 w-full rounded-md border border-input bg-card px-3 text-sm" />
     <select
-      class="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
+      class="h-9 w-full rounded-md border border-input bg-card px-3 text-sm"
       :value="modelValue"
       :aria-label="$t('platform.proteinContextLabel')"
       :disabled="loading"
@@ -12,7 +12,7 @@
       <option value="">{{ loading ? $t('platform.loading') : $t('platform.selectAPreparedContext') }}</option>
       <option v-if="modelValue && !contexts.some(item => item.id === modelValue)" :value="modelValue">{{ context?.id === modelValue ? context.name : selectedContext?.id === modelValue ? selectedContext.name : modelValue }}</option>
       <option v-for="item in contexts" :key="item.id" :value="item.id" :disabled="!item.ready">
-        {{ item.name }}{{ item.ready ? '' : ' · ' + $t('platform.structureNotReady') }}
+        {{ item.name }}{{ item.ready ? '' : ' (' + $t('platform.structureNotReady') + ')' }}
       </option>
     </select>
     <div v-if="page || hasMore" class="flex items-center gap-2">
@@ -22,8 +22,8 @@
     </div>
     <slot />
     <slot name="actions"><div class="flex flex-wrap gap-2">
-      <Button size="sm" variant="outline" class="border-primary/30 bg-accent text-primary hover:bg-primary/15 hover:text-primary" @click="$emit('create')">{{ $t('platform.createProteinContext') }}</Button>
-      <Button v-if="modelValue" size="sm" variant="outline" class="border-primary/30 bg-accent text-primary hover:bg-primary/15 hover:text-primary" @click="$emit('edit')">{{ $t('platform.editReprepare') }}</Button>
+      <Button size="sm" variant="outline" class="text-primary" @click="$emit('create')">{{ $t('platform.createProteinContext') }}</Button>
+      <Button v-if="modelValue" size="sm" variant="outline" class="text-primary" @click="$emit('edit')">{{ $t('platform.editReprepare') }}</Button>
     </div></slot>
     <p v-if="!loading && !contexts.length" class="text-xs text-slate-500">{{ $t('platform.noPreparedProteinContextYet') }}</p>
   </div>

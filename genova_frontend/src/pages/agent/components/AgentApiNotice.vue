@@ -1,10 +1,12 @@
 <template>
   <div v-if="configured === false" role="note" class="flex shrink-0 flex-wrap items-start gap-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
     <Info class="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-    <div class="min-w-0 flex-1 space-y-2">
-      <p class="font-medium">{{ t('agent.apiSetup.title') }}</p>
-      <p>{{ t('agent.apiSetup.description') }}</p>
-      <Button type="button" size="sm" variant="outline" @click="settingsOpen = true">{{ t('agent.apiSetup.configure') }}</Button>
+    <div class="min-w-0 flex-1">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <p class="font-medium">{{ t('agent.apiSetup.title') }}</p>
+        <Button type="button" size="sm" variant="outline" @click="settingsOpen = true">{{ t('agent.apiSetup.configure') }}</Button>
+      </div>
+      <p class="mt-1 text-xs leading-relaxed">{{ t('agent.apiSetup.description') }}</p>
     </div>
   </div>
   <Dialog v-model:open="settingsOpen">

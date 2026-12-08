@@ -1,5 +1,5 @@
 <template>
-  <section class="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
+  <section class="space-y-3 rounded-lg border border-slate-200 bg-white p-4">
     <header class="flex flex-wrap items-center justify-between gap-2"><h3 class="font-semibold">{{ title }}</h3><span class="text-xs text-slate-500">{{ total }} {{ L('条结果','results') }}</span></header>
     <p v-if="loading" role="status" class="text-sm">{{ L('加载结果摘要…','Loading result summary…') }}</p>
     <p v-if="error" role="alert" class="text-sm text-red-700">{{ error }} <Button size="sm" variant="ghost" @click="load">{{ L('重试','Retry') }}</Button></p>

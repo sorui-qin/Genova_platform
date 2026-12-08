@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import '@/assets/module-workbench.css'
 import { createPagePoller } from '@/utils/pagePolling'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch, inject, watchEffect, defineAsyncComponent } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -106,11 +107,11 @@ const standardizationDetails = computed(() => {
     const operation = prepared.value?.capabilities?.operations?.standardization;
     if (!operation?.requested) return [];
     const name = (row: Record<string, any>) => `${row.residue_name || row.from_residue_name || ''}${row.chain_id ? ` ${row.chain_id}:${row.residue_number}${row.insertion_code || ''}` : ''}`;
-    const impact = (row: Record<string, any>) => (row.impact || []).length ? ` · ${L('影响', 'Impact')}: ${row.impact.join(', ')}` : '';
+    const impact = (row: Record<string, any>) => (row.impact || []).length ? ` / ${L('影响', 'Impact')}: ${row.impact.join(', ')}` : '';
     return [
         ...(operation.converted || []).map((row: Record<string, any>) => `${L('转换', 'Converted')}: ${name(row)} → ${row.to_residue_name}`),
-        ...(operation.preserved || []).map((row: Record<string, any>) => `${L('保留', 'Preserved')}: ${name(row)}${row.reason ? ' · ' + row.reason : ''}${impact(row)}`),
-        ...(operation.failed || []).map((row: Record<string, any>) => `${L('失败', 'Failed')}: ${name(row)}${row.reason ? ' · ' + row.reason : ''}${impact(row)}`),
+        ...(operation.preserved || []).map((row: Record<string, any>) => `${L('保留', 'Preserved')}: ${name(row)}${row.reason ? ' / ' + row.reason : ''}${impact(row)}`),
+        ...(operation.failed || []).map((row: Record<string, any>) => `${L('失败', 'Failed')}: ${name(row)}${row.reason ? ' / ' + row.reason : ''}${impact(row)}`),
     ];
 });
 const referenceText = ref('');
@@ -220,7 +221,7 @@ const alternateResidues = computed(() => {
         if (excluded.value.includes(c.component_id)) continue;
         for (const a of c.atoms) {
             if (!a.altloc) continue;
-            const row = rows.get(a.residue_id) || {id: a.residue_id, label: `${a.author_chain_id || '∅'} · ${a.residue_name} ${a.author_residue_number}${a.insertion_code}`, choices: []};
+            const row = rows.get(a.residue_id) || {id: a.residue_id, label: `${a.author_chain_id || '∅'} / ${a.residue_name} ${a.author_residue_number}${a.insertion_code}`, choices: []};
             if (!row.choices.includes(a.altloc)) row.choices.push(a.altloc);
             rows.set(a.residue_id, row);
         }
@@ -238,9 +239,9 @@ function label(component: ComponentManifest['components'][number]) {
         const duplicateAuthorChain = proteinComponents.value.filter(c => (c.atoms[0].author_chain_id || '∅') === authorChain).length > 1;
         const chainIdentity = atom.label_asym_id || atom.chain_instance_id.split(':chain:').pop() || atom.chain_instance_id;
         const disambiguator = duplicateAuthorChain || atom.label_asym_id && atom.label_asym_id !== authorChain ? ` (${chainIdentity})` : '';
-        return `${authorChain}${disambiguator} · ${new Set(component.atoms.map(a => a.residue_id)).size} ${L('个残基', 'residues')}`;
+        return `${authorChain}${disambiguator} / ${new Set(component.atoms.map(a => a.residue_id)).size} ${L('个残基', 'residues')}`;
     }
-    return `${atom.author_chain_id || '∅'} · ${atom.residue_name} · ${atom.author_residue_number}${atom.insertion_code} · ${component.atoms.length} ${L('原子', 'atoms')}`;
+    return `${atom.author_chain_id || '∅'} / ${atom.residue_name} / ${atom.author_residue_number}${atom.insertion_code} / ${component.atoms.length} ${L('原子', 'atoms')}`;
 }
 function toggle(values: string[], id: string) {
     const i = values.indexOf(id);
@@ -865,10 +866,11 @@ onUnmounted(() => {
   <WorkspaceLayout v-model:open="panelOpen" :title="L('结构操作', 'Structure controls')" :resizable="!embedded">
     <template #auxiliary>
       <div v-show="panelTab === 'parameters'">
-    <fieldset class="min-w-0 space-y-4" :disabled="readonly || busy || prepared?.status === 'processing'">
-      <ol class="flex gap-2 text-sm font-medium" :aria-label="L('准备流程', 'Preparation steps')">
-        <li :class="step === 1 ? 'text-primary' : 'text-slate-500'">1 · {{ L('蛋白准备', 'Prepare protein') }}</li><li aria-hidden="true">→</li>
-        <li :class="step === 2 ? 'text-primary' : 'text-slate-500'">2 · {{ L('选择位点', 'Select site') }}</li>
+    <fieldset class="workbench-form" :disabled="readonly || busy || prepared?.status === 'processing'">
+      <ol class="workbench-stage-list" :aria-label="L('准备流程', 'Preparation steps')">
+        <li :aria-current="step === 1 ? 'step' : undefined"><span class="stage-number">1</span>{{ L('蛋白准备', 'Prepare protein') }}</li>
+        <li aria-hidden="true">→</li>
+        <li :aria-current="step === 2 ? 'step' : undefined"><span class="stage-number">2</span>{{ L('选择位点', 'Select site') }}</li>
       </ol>
       <p v-if="preparedLoading" role="status" class="text-sm text-muted-foreground">{{ L('正在读取已准备结构…', 'Loading the prepared structure…') }}</p>
       <PreparationErrorDetails v-if="error" :error="errorInfo" :fallback="error" class="rounded border border-red-200 p-2" />
@@ -878,7 +880,7 @@ onUnmounted(() => {
       <template v-if="step === 1">
         <ProteinInputPanel v-if="!embedded && !prepared?.artifacts" :label="sourceLabel" :loading="busy" @upload="upload" @choose="dataOpen = true" />
         <p v-else class="text-sm">{{ sourceLabel }}</p>
-        <details v-if="!embedded" class="rounded border p-3 text-sm">
+        <details v-if="!embedded" class="workbench-fold">
           <summary class="cursor-pointer">{{ L('使用已准备结构', 'Use a prepared structure') }}</summary>
           <select class="mt-2 w-full rounded border p-2" :aria-label="L('已准备结构', 'Prepared structure')" value="" @change="loadPrepared(($event.target as HTMLSelectElement).value, true)">
             <option value="">{{ L('选择结构，直接设置位点', 'Choose a structure and define a site') }}</option>
@@ -887,7 +889,7 @@ onUnmounted(() => {
         </details>
         <template v-if="manifest">
           <label class="block space-y-2 text-sm">{{ L('结构名称', 'Structure name') }}<Input v-model="name" :aria-label="L('结构名称', 'Structure name')" /></label>
-          <p role="status" class="text-sm">{{ chainScope === 'all' ? L('完整蛋白', 'Whole protein') : L('指定链', 'Selected chains') }} · {{ selectedChains.map(c => c.atoms[0].author_chain_id || '∅').join(' + ') || L('未选择蛋白链', 'No protein chain selected') }} · {{ selectedChains.reduce((n, c) => n + new Set(c.atoms.map(a => a.residue_id)).size, 0) }} {{ L('个残基', 'residues') }}</p>
+          <p role="status" class="text-sm">{{ chainScope === 'all' ? L('完整蛋白', 'Whole protein') : L('指定链', 'Selected chains') }} / {{ selectedChains.map(c => c.atoms[0].author_chain_id || '∅').join(' + ') || L('未选择蛋白链', 'No protein chain selected') }} / {{ selectedChains.reduce((n, c) => n + new Set(c.atoms.map(a => a.residue_id)).size, 0) }} {{ L('个残基', 'residues') }}</p>
           <template v-if="!prepared?.artifacts">
             <p v-if="manifest.inventory_error" class="text-xs text-amber-700">{{ L('预览清单暂不可用，可按完整结构提交并在任务中解析。', 'Preview inventory is unavailable. Submit the full structure for parsing during the task.') }}</p>
             <p v-if="manifest.external_coordination_connections?.length" role="status" class="text-xs text-amber-700">{{ L('存在晶体邻居的金属配位：继续准备当前输入，未包含晶体邻居的原子或参数。', 'Metal coordination with crystal neighbors is recorded. Preparation uses the current input; crystal-neighbor atoms and parameters are not included.') }}</p>
@@ -933,7 +935,7 @@ onUnmounted(() => {
             </details>
             <p v-if="pendingSubmission && !busy" role="status" class="text-sm text-amber-700">{{ $t('platform.submissionUnknown') }}</p>
             <p v-else-if="confirmedJob && !busy && prepared?.status !== 'processing'" role="status" class="text-sm text-green-700">{{ $t('platform.originalSubmissionConfirmed') }}</p>
-            <Button v-if="!embedded" class="w-full" :disabled="busy || (!pendingSubmission && (!validPreparation || prepared?.status === 'processing'))" @click="prepare">{{ pendingSubmission ? $t('platform.retryOriginalSubmission') : prepared?.status === 'processing' ? L('正在准备…', 'Preparing…') + (preparationStage ? ' · ' + preparationStage : '') : L('开始准备', 'Start preparation') }}</Button>
+            <Button v-if="!embedded" class="w-full" :disabled="busy || (!pendingSubmission && (!validPreparation || prepared?.status === 'processing'))" @click="prepare">{{ pendingSubmission ? $t('platform.retryOriginalSubmission') : prepared?.status === 'processing' ? L('正在准备…', 'Preparing…') + (preparationStage ? ' / ' + preparationStage : '') : L('开始准备', 'Start preparation') }}</Button>
             <p v-if="prepared?.status === 'failed'" class="text-xs text-red-700">{{ prepared.execution?.error }}</p>
             <Button v-if="prepared?.failure_artifacts?.report" variant="outline" @click="downloadPreparationReport">{{ L('下载诊断报告', 'Download diagnostic report') }}</Button>
           </template>
@@ -942,7 +944,7 @@ onUnmounted(() => {
             <details class="rounded border p-3 text-sm"><summary class="cursor-pointer">{{ L('处理详情', 'Processing details') }}</summary>
               <Button variant="outline" class="mt-2" @click="downloadPreparationReport">{{ L('下载完整报告', 'Download full report') }}</Button>
               <p class="mt-2 text-xs">{{ L('排除组分：', 'Excluded components: ') }}{{ preparationReport?.excluded_component_ids?.length ?? excluded.length }}</p>
-              <p v-for="(operation, key) in prepared.capabilities?.operations || {}" :key="key" class="mt-2 text-xs">{{ ({repair: L('结构修复', 'Structure repair'), protonation: L('质子化', 'Protonation'), minimization: L('最小化', 'Minimization'), standardization: L('修饰标准化', 'Modification standardization')} as Record<string, string>)[key] }} · {{ operation.status === 'completed' ? L('已完成', 'Completed') : operation.status === 'not_requested' ? L('未启用', 'Not requested') : operation.status === 'not_applicable' ? L('无需处理', 'Not applicable') : operation.status === 'skipped' ? L('已跳过', 'Skipped') : L('未完成', 'Incomplete') }}<span v-if="operation.requested && operation.reason"> · {{ operation.reason }}</span></p>
+              <p v-for="(operation, key) in prepared.capabilities?.operations || {}" :key="key" class="mt-2 text-xs">{{ ({repair: L('结构修复', 'Structure repair'), protonation: L('质子化', 'Protonation'), minimization: L('最小化', 'Minimization'), standardization: L('修饰标准化', 'Modification standardization')} as Record<string, string>)[key] }} / {{ operation.status === 'completed' ? L('已完成', 'Completed') : operation.status === 'not_requested' ? L('未启用', 'Not requested') : operation.status === 'not_applicable' ? L('无需处理', 'Not applicable') : operation.status === 'skipped' ? L('已跳过', 'Skipped') : L('未完成', 'Incomplete') }}<span v-if="operation.requested && operation.reason"> / {{ operation.reason }}</span></p>
               <p v-for="line in standardizationDetails" :key="line" class="mt-1 text-xs text-slate-600">{{ line }}</p>
             </details>
             <Button class="w-full" @click="step = 2; preview()">{{ L('下一步：选择位点', 'Next: select a site') }}</Button>
@@ -979,17 +981,17 @@ onUnmounted(() => {
     </template>
     <template #panel-header><WorkspacePanelTabs v-model="panelTab" :label="L('操作面板', 'Controls')" :tabs="[{ value: 'parameters', label: L('参数', 'Parameters') }, { value: 'assistant', label: L('助手', 'Assistant') }]" /></template>
     <div class="relative flex h-full min-h-0 min-w-0 flex-col overflow-hidden bg-white">
-      <div class="flex min-h-12 shrink-0 flex-wrap items-center justify-between gap-2 border-b bg-card px-4 py-2">
+      <div class="workbench-toolbar justify-between">
         <h2 class="shrink-0 text-sm font-semibold">{{ L('结构工作区', 'Structure workspace') }}</h2>
         <Button v-if="!panelOpen" variant="outline" size="sm" @click="panelOpen = true">{{ L('打开操作面板', 'Open controls') }}</Button><span v-else class="max-w-40 truncate text-xs text-muted-foreground">{{ sourceLabel }}</span>
       </div>
-      <details v-if="manifest" class="shrink-0 border-b bg-white px-3 py-2 text-xs"><summary class="cursor-pointer">{{ L('预览显示', 'Preview visibility') }}</summary><div class="flex max-h-32 flex-wrap gap-2 overflow-auto pt-2"><button v-for="component in previewComponents.filter(c => c.selection_kind === 'chain_records' || !solventNames.has(c.atoms[0].residue_name))" :key="component.component_id" type="button" class="rounded border px-2 py-1" :aria-pressed="!hidden.includes(component.component_id)" @click="toggle(hidden, component.component_id)">{{ label(component) }} · {{ hidden.includes(component.component_id) ? L('显示', 'Show') : L('隐藏', 'Hide') }}</button></div></details>
+      <details v-if="manifest" class="shrink-0 border-b bg-white px-3 py-2 text-xs"><summary class="cursor-pointer">{{ L('预览显示', 'Preview visibility') }}</summary><div class="flex max-h-32 flex-wrap gap-2 overflow-auto pt-2"><button v-for="component in previewComponents.filter(c => c.selection_kind === 'chain_records' || !solventNames.has(c.atoms[0].residue_name))" :key="component.component_id" type="button" class="rounded border px-2 py-1" :aria-pressed="!hidden.includes(component.component_id)" @click="toggle(hidden, component.component_id)">{{ label(component) }} / {{ hidden.includes(component.component_id) ? L('显示', 'Show') : L('隐藏', 'Hide') }}</button></div></details>
       <p v-if="prepared?.status === 'processing'" role="status" class="shrink-0 border-b bg-violet-50 p-3 text-sm text-violet-700">{{ preparationJobStatus === 'succeeded' ? L('准备已完成，正在加载结构。', 'Preparation is complete. Loading the structure.') : preparationJobStatus === 'running' ? L('正在准备蛋白，完成后将显示准备结构。', 'Preparing the protein. The prepared structure will appear when ready.') : L('准备任务已进入队列，正在等待执行。', 'Preparation is queued and waiting to run.') }}</p>
       <div v-if="pollError" role="alert" class="shrink-0 p-3 text-sm text-amber-700">{{ pollError }} <Button size="sm" variant="outline" @click="poll(prepared!.id, prepared!.execution!.job_id)">{{ L('重试获取状态', 'Retry status') }}</Button></div>
       <div v-if="previewError" role="alert" class="shrink-0 p-3 text-sm text-amber-700">{{ L('结构预览失败：', 'Structure preview failed: ') }}{{ previewError }} <Button size="sm" variant="outline" @click="scenePreviewKey = ''; preview()">{{ L('重试预览', 'Retry preview') }}</Button></div>
-      <FeedbackState v-if="!visibleComponents.length" class="flex-1" :title="L('选择结构开始准备', 'Choose a structure to prepare')" :description="L('上传结构或打开已有数据，检查组分并定义位点。', 'Upload a structure or open existing data to inspect components and define a site.')"><Button v-if="!panelOpen" variant="outline" @click="panelOpen = true">{{ L('上传结构', 'Upload structure') }}</Button></FeedbackState>
+      <FeedbackState v-if="!visibleComponents.length" class="flex-1" :title="L('选择结构开始准备', 'Choose a structure to prepare')"><Button v-if="!panelOpen" variant="outline" @click="panelOpen = true">{{ L('上传结构', 'Upload structure') }}</Button></FeedbackState>
       <ProteinViewer v-show="visibleComponents.length" ref="viewer" class="min-h-0 flex-1" compact :if-show-box="step === 2" :selection-mode="readonly || step !== 2 ? 'none' : referenceMode === 'residues' ? 'residue' : referenceMode === 'coordinates' ? 'point' : 'ligand'" :selected-residues="selectedResidueRows" @ligand-select="selectLigand" @residue-toggle="toggleResidue($event); recenter()" @point-pick="point = [...$event.center]; recenter()" />
-      <div v-if="manifest" class="shrink-0 border-t bg-card px-4 py-2 text-xs text-muted-foreground" role="status">{{ visibleComponents.length }} {{ L('个可见组分', 'visible components') }}<span v-if="anchorResidues.length"> · {{ anchorResidues.length }} {{ L('个选中残基', 'selected residues') }}</span><span v-if="step === 2"> · {{ L('位点中心', 'Site center') }} {{ center.map(v => v.toFixed(1)).join(', ') }} Å</span></div>
+      <div v-if="manifest" class="flex shrink-0 flex-wrap gap-x-4 gap-y-1 border-t bg-card px-4 py-2 text-xs text-muted-foreground" role="status">{{ visibleComponents.length }} {{ L('个可见组分', 'visible components') }}<span v-if="anchorResidues.length">{{ anchorResidues.length }} {{ L('个选中残基', 'selected residues') }}</span><span v-if="step === 2">{{ L('位点中心', 'Site center') }} {{ center.map(v => v.toFixed(1)).join(', ') }} Å</span></div>
     </div>
     <Dialog v-model:open="dataOpen"><DialogContent class="max-h-[80vh] max-w-4xl overflow-auto"><DialogTitle>{{ L('选择结构', 'Select structure') }}</DialogTitle><DialogDescription class="sr-only">{{ $t('platform.dialogA11y.chooseData') }}</DialogDescription><DataCenterSelector :filetypes="['pdb', 'cif', 'mmcif']" @select="selectSource" @error="error = $event" /></DialogContent></Dialog>
     <Dialog v-model:open="referenceDataOpen"><DialogContent class="max-h-[80vh] max-w-4xl overflow-auto"><DialogTitle>{{ L('选择参考配体', 'Select reference ligand') }}</DialogTitle><DialogDescription class="sr-only">{{ $t('platform.dialogA11y.chooseData') }}</DialogDescription><DataCenterSelector :filetypes="['sdf', 'mol', 'mol2']" select-file @select="selectReference" @error="error = $event" /></DialogContent></Dialog>

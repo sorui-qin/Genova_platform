@@ -119,7 +119,7 @@ export default {
     environmentWarning: 'Unable to load environment settings. Using defaults.',
     // Forgot password related
     forgotPasswordDescription: 'Use your account email and saved recovery code to set a new password.',
-    backToLogin: 'Back to Login',
+    backToLogin: 'Back to sign in',
     backToHome: 'Back to Home',
     recoveryCode: 'Account recovery code',
     recoveryCodePlaceholder: 'Enter your saved recovery code',
@@ -155,6 +155,7 @@ export default {
     namePlaceholder: 'Please enter your name',
     email: 'Email',
     emailPlaceholder: 'input your correct email address',
+    passwordRequirements: '8–20 characters, including letters and numbers.',
     passwordHint: 'Password (at least 8 characters, including numbers and letters)',
     confirmPassword: 'Confirm Password',
     confirmPasswordHint: 'Confirm password (at least 8 characters, including numbers and letters)',

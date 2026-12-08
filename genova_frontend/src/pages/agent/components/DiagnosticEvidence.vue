@@ -25,7 +25,7 @@ const excerpts = computed(() => (props.evidence.evidence || []).map((entry: any)
       <section v-if="errors.length" class="space-y-3">
         <h4 class="font-medium">{{ t('agent.session.diagnosticErrors') }}</h4>
         <div v-for="error in errors" :key="error.task_id" class="space-y-1">
-          <p class="break-words font-medium">{{ error.engine || error.task_code }}<span v-if="error.error_code"> · {{ error.error_code }}</span></p>
+          <p class="break-words font-medium">{{ error.engine || error.task_code }}<span v-if="error.error_code"> / {{ error.error_code }}</span></p>
           <p v-if="error.stage">{{ t('agent.session.failureStage') }}: {{ error.stage }}</p>
           <pre class="max-h-64 overflow-auto whitespace-pre-wrap break-words rounded bg-white p-2">{{ error.error }}</pre>
           <p v-if="error.error_truncated">{{ t('agent.session.diagnosticErrorTruncated') }}</p>

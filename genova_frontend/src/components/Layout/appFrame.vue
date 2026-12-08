@@ -1,13 +1,13 @@
 <template>
   <div class="workbench relative flex h-dvh overflow-hidden">
     <button v-if="isMobile && mobileSidebarOpen" type="button" tabindex="-1" aria-hidden="true" class="fixed inset-0 z-[49] bg-slate-900/30" @click="closeMobileSidebar" />
-    <div class="h-full shrink-0 transition-[width] duration-200 motion-reduce:transition-none" :class="isMobile ? 'w-0' : isSidebarExpanded ? 'sidebar-expanded w-56' : 'w-16'">
+    <div class="h-full shrink-0" :class="isMobile ? 'w-0' : isSidebarExpanded ? 'sidebar-expanded w-56' : 'w-16'">
       <FocusScope as-child :trapped="isMobile && mobileSidebarOpen" :loop="isMobile && mobileSidebarOpen" @mount-auto-focus.prevent @unmount-auto-focus.prevent>
         <aside id="app-sidebar" :role="isMobile && mobileSidebarOpen ? 'dialog' : undefined" :aria-modal="isMobile && mobileSidebarOpen ? true : undefined" :aria-label="t('platform.appNavigation')" class="app-sidebar" :class="isMobile ? mobileSidebarOpen ? 'fixed inset-y-0 left-0 z-50 w-56' : 'hidden' : 'relative h-full w-full'">
           <div class="flex h-14 shrink-0 items-center gap-2 px-4">
             <RouterLink to="/" :aria-label="t('platform.home')" :title="t('platform.home')" class="flex min-w-0 flex-1 items-center gap-3">
-              <img :src="genovaIcon" alt="Genova" class="h-8 w-8 shrink-0 object-contain" />
-              <span v-if="isSidebarExpanded" class="truncate text-lg font-semibold tracking-tight">Genova</span>
+              <img v-if="isSidebarExpanded" :src="genovaLogo" alt="Genova" class="h-10 w-auto max-w-full object-contain object-left" />
+              <img v-else :src="genovaIcon" alt="Genova" class="h-8 w-8 shrink-0 object-contain" />
             </RouterLink>
             <button v-if="isMobile" ref="sidebarClose" type="button" :aria-label="t('platform.closeNavigation')" class="nav-icon" @click="closeMobileSidebar"><X class="h-4 w-4" /></button>
           </div>
@@ -21,7 +21,7 @@
                 </DropdownMenuContent>
               </DropdownMenu>
               <template v-else-if="item.key === 'tools'">
-                <button type="button" class="nav-link" :class="{ active: toolActive }" :aria-expanded="toolsOpen" aria-controls="design-tools" @click="toolsOpen = !toolsOpen"><span class="nav-icon"><Wrench class="h-5 w-5" aria-hidden="true" /></span><span class="flex-1 text-left">{{ item.title }}</span><ChevronDown class="mr-2 h-4 w-4 transition-transform duration-150" :class="{ 'rotate-180': toolsOpen }" /></button>
+                <button type="button" class="nav-link" :class="{ active: toolActive }" :aria-expanded="toolsOpen" aria-controls="design-tools" @click="toolsOpen = !toolsOpen"><span class="nav-icon"><Wrench class="h-5 w-5" aria-hidden="true" /></span><span class="flex-1 text-left">{{ item.title }}</span><ChevronDown class="mr-2 h-4 w-4" :class="{ 'rotate-180': toolsOpen }" /></button>
                 <div id="design-tools" v-show="toolsOpen" class="ml-6 space-y-1 border-l pl-2">
                   <RouterLink v-for="tool in moduleNav" :key="tool.to" :to="tool.to" class="nav-link tool-link" :class="{ active: isActive(tool) }" :aria-current="isActive(tool) ? 'page' : undefined"><component :is="tool.icon" class="h-4 w-4 shrink-0" aria-hidden="true" /><span>{{ tool.title }}</span></RouterLink>
                 </div>
@@ -30,7 +30,6 @@
             </template>
             <div class="min-h-4 flex-1" />
             <Tooltip v-for="item in settingsNav" :key="item.to"><TooltipTrigger as-child><RouterLink :to="item.to" class="nav-link" :class="{ active: isActive(item) }" :aria-current="isActive(item) ? 'page' : undefined" :aria-label="item.title" :title="!isSidebarExpanded ? item.title : undefined"><span class="nav-icon"><component :is="item.icon" class="h-5 w-5" aria-hidden="true" /></span><span v-if="isSidebarExpanded" class="truncate">{{ item.title }}</span></RouterLink></TooltipTrigger><TooltipContent v-if="!isSidebarExpanded" side="right">{{ item.title }}</TooltipContent></Tooltip>
-            <div class="mt-2 border-t pt-3" :class="isSidebarExpanded ? 'px-2' : 'account-collapsed'"><AccountMenu /></div>
           </nav>
         </aside>
       </FocusScope>
@@ -41,7 +40,7 @@
         <div ref="headerTarget" class="order-3 w-full min-w-0 sm:order-none sm:w-auto sm:flex-1">
           <nav v-if="!hasPageHeader" :aria-label="t('platform.navigationPath')" class="flex min-w-0 items-center gap-2 text-sm text-muted-foreground"><span v-if="toolActive" class="max-sm:hidden">{{ t('platform.designTools') }}</span><ChevronRight v-if="toolActive" class="h-3 w-3 shrink-0 max-sm:hidden" aria-hidden="true" /><span class="truncate font-medium text-foreground">{{ currentTitle }}</span><template v-if="resultPage"><ChevronRight class="h-3 w-3 shrink-0" aria-hidden="true" /><span class="truncate">{{ t('platform.results') }}</span></template></nav>
         </div>
-        <div class="ml-auto flex shrink-0 items-center gap-3"><TaskNotify task-type="all" /><LanguageSwitcher /><div class="mx-1 h-5 border-l max-sm:hidden" /><AccountMenu /></div>
+        <div class="app-header-actions"><TaskNotify task-type="all" /><LanguageSwitcher /><AccountMenu /></div>
       </header>
       <TaskSummary v-if="summary" :task="summary" />
       <DataRetentionNotice />
@@ -74,6 +73,7 @@ import websocket from '@/utils/websocket'
 import { getBackendJob, type BackendJobOut } from '@/api/genovaBackend'
 
 const props = defineProps<{ task?: WorkspaceTask | null }>()
+const genovaLogo = `${import.meta.env.BASE_URL}genova-logo.svg`
 const genovaIcon = `${import.meta.env.BASE_URL}genova-icon.svg`
 const { t } = useI18n()
 const route = useRoute(), router = useRouter()
@@ -137,15 +137,15 @@ const currentTitle = computed(() => (resultPage.value ? moduleNav.value : [...pr
 onMounted(() => websocket.setWs())
 </script>
 <style scoped>
-.app-sidebar { display: flex; flex-direction: column; overflow-y: auto; border-right: 1px solid var(--border-default); background: var(--surface); }
-.nav-link { display: flex; align-items: center; gap: 8px; min-height: 40px; border-radius: 8px; color: var(--text-secondary); font-size: 14px; transition: background 150ms, color 150ms; }
+.app-sidebar { display: flex; flex-direction: column; overflow-y: auto; border-right: 0.5px solid var(--border-default); background: var(--surface); }
+.nav-link { display: flex; align-items: center; gap: 8px; min-height: 40px; border-radius: 6px; color: var(--text-secondary); font-size: 14px; transition: background-color 250ms ease-out, color 250ms ease-out; }
 .nav-link:hover { background: var(--surface-secondary); color: var(--text-primary); }
 .nav-link.active { background: var(--selection-bg); color: var(--action-primary); font-weight: 600; }
-.nav-icon { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; margin: 0 8px; flex-shrink: 0; border-radius: 8px; }
+.nav-icon { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; margin: 0 8px; flex-shrink: 0; border-radius: 6px; }
 .tool-link { line-height: 20px; padding: 8px; gap: 8px; min-height: 36px; }
 @media (min-width: 768px) {
   .sidebar-expanded:lang(en) { width: 256px; }
 }
-.account-collapsed :deep(button > span:not(:first-child)), .account-collapsed :deep(button > svg) { display: none; }
-.account-collapsed :deep(button) { justify-content: center; width: 100%; }
+.app-header-actions { display: flex; align-items: center; flex-shrink: 0; gap: var(--header-control-gap); margin-left: auto; }
+@media (max-width: 767px) { .app-header-actions { gap: 12px; } }
 </style>

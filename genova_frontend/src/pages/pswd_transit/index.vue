@@ -1,143 +1,113 @@
 <template>
-  <div class="flex flex-col min-h-screen p-4">
-    <div class="flex-1 flex items-center justify-center">
-      <div class="flex flex-col gap-4">
-        <div class="flex items-center justify-start gap-3">
-          <div class="flex items-center">
-            <img :src="genovaIcon" :alt="t('brand.logoAlt')" class="w-8 h-8 object-contain" />
-          </div>
-          <div class="flex flex-col items-start">
-            <h1 class="text-2xl font-bold text-gray-900 leading-tight">Genova</h1>
+  <div class="w-full max-w-[420px]">
+    <Card v-if="newRecoveryCode" class="w-full">
+      <CardHeader class="pb-4"><CardTitle class="text-xl">{{ succInfo }}</CardTitle></CardHeader>
+      <CardContent class="space-y-4">
+        <RecoveryCodeDisplay :code="newRecoveryCode" />
+        <Button class="w-full" @click="router.push('/login')">{{ t('auth.recoveryCodeContinueLogin') }}</Button>
+      </CardContent>
+    </Card>
+    <!-- Administrator-issued link password reset form -->
+    <Card v-else-if="ifAuthed" class="w-full">
+      <CardHeader class="pb-4">
+        <CardTitle class="text-xl">
+          {{ pswdTitle }}
+        </CardTitle>
+        <CardDescription>
+          {{ queryType === 'reset_password' ? (t('auth.resetPasswordDesc') || '请输入您的新密码') : (t('auth.setPasswordDesc') || '请设置您的账户密码') }}
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <div v-if="failList.general && failList.general.length > 0" class="mb-4">
+          <div class="bg-red-50 border border-red-200 rounded-md p-3">
+            <div class="text-sm text-red-800">
+              <p v-for="error in failList.general" :key="error" class="mb-1 last:mb-0">
+                {{ error }}
+              </p>
+            </div>
           </div>
         </div>
-        
-        <Card v-if="newRecoveryCode" class="w-full max-w-md w-[400px]">
-          <CardHeader><CardTitle>{{ succInfo }}</CardTitle></CardHeader>
-          <CardContent class="space-y-4">
-            <RecoveryCodeDisplay :code="newRecoveryCode" />
-            <Button class="w-full" @click="router.push('/login')">{{ t('auth.recoveryCodeContinueLogin') }}</Button>
-          </CardContent>
-        </Card>
-        <!-- Administrator-issued link password reset form -->
-        <Card v-else-if="ifAuthed" class="w-full max-w-sm w-[400px]">
-          <CardHeader>
-            <CardTitle class="text-2xl">
-              {{ pswdTitle }}
-            </CardTitle>
-            <CardDescription>
-              {{ queryType === 'reset_password' ? (t('auth.resetPasswordDesc') || '请输入您的新密码') : (t('auth.setPasswordDesc') || '请设置您的账户密码') }}
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div v-if="failList.general && failList.general.length > 0" class="mb-4">
-              <div class="bg-red-50 border border-red-200 rounded-md p-3">
-                <div class="text-sm text-red-800">
-                  <p v-for="error in failList.general" :key="error" class="mb-1 last:mb-0">
-                    {{ error }}
-                  </p>
-                </div>
-              </div>
-            </div>
-            
-            <div class="grid gap-4">
-              <!-- Password Field -->
-              <div class="space-y-2">
-                <Label for="password">
-                  {{ t('auth.password') || '密码' }}
-                </Label>
-                <Input 
-                  id="password"
-                  v-model="formData.password"
-                  type="password" 
-                  :placeholder="t('auth.passwordHint') || '至少8个字符，包含数字和字母'"
-                  :disabled="isSubmitting"
-                  maxlength="20"
-                  autocomplete="new-password"
-                />
-                <div v-if="failList.password && failList.password.length > 0" class="text-sm text-red-500 mt-1">
-                  <p v-for="item in failList.password" :key="item">{{ item }}</p>
-                </div>
-              </div>
 
-              <!-- Confirm Password Field -->
-              <div class="space-y-2">
-                <Label for="confirmPassword">
-                  {{ t('auth.confirmPassword') || '确认密码' }}
-                </Label>
-                <Input 
-                  id="confirmPassword"
-                  v-model="formData.confirmPassword"
-                  type="password" 
-                  :placeholder="t('auth.confirmPasswordHint') || '再次输入密码'"
-                  :disabled="isSubmitting"
-                  maxlength="20"
-                  autocomplete="new-password"
-                />
-                <div v-if="failList.confirmPassword && failList.confirmPassword.length > 0" class="text-sm text-red-500 mt-1">
-                  <p v-for="item in failList.confirmPassword" :key="item">{{ item }}</p>
-                </div>
-              </div>
-
-              <div class="flex gap-2 mt-2">
-                <Button 
-                  type="submit" 
-                  class="flex-1" 
-                  :disabled="isSubmitting" 
-                  @click="onSubmit"
-                >
-                  <Loader2 v-if="isSubmitting" class="w-4 h-4 mr-2 animate-spin" />
-                  {{ isSubmitting ? (t('auth.submitting') || '提交中...') : (t('task.确认') || '确认') }}
-                </Button>
-              </div>
+        <div class="grid gap-4">
+          <!-- Password Field -->
+          <div class="space-y-2">
+            <Label for="password">
+              {{ t('auth.password') || '密码' }}
+            </Label>
+            <Input
+              id="password"
+              v-model="formData.password"
+              type="password"
+              :disabled="isSubmitting"
+              maxlength="20"
+              autocomplete="new-password"
+            />
+            <p class="text-xs text-muted-foreground">{{ t('auth.passwordRequirements') }}</p>
+            <div v-if="failList.password && failList.password.length > 0" class="text-sm text-destructive mt-1">
+              <p v-for="item in failList.password" :key="item">{{ item }}</p>
             </div>
-          </CardContent>
-        </Card>
+          </div>
 
-        <!-- Unauthenticated state - validation message -->
-        <Card v-else class="w-full max-w-sm w-[400px]">
-          <CardContent class="pt-6">
-            <div class="flex flex-col items-center justify-center gap-4 py-8">
-              <Loader2 v-if="isValidating" class="w-12 h-12 animate-spin text-primary" />
-              <div v-else class="w-12 h-12 rounded-full bg-red-100 flex items-center justify-center">
-                <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-red-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
-                </svg>
-              </div>
-              <p class="text-lg font-medium text-center">
-                {{ t(showText) }}
-              </p>
-              <Button 
-                v-if="!isValidating" 
-                variant="outline"
-                @click="$router.push('/login')"
-              >
-                {{ t('auth.backToLogin') || '返回登录' }}
-              </Button>
+          <!-- Confirm Password Field -->
+          <div class="space-y-2">
+            <Label for="confirmPassword">
+              {{ t('auth.confirmPassword') || '确认密码' }}
+            </Label>
+            <Input
+              id="confirmPassword"
+              v-model="formData.confirmPassword"
+              type="password"
+              :disabled="isSubmitting"
+              maxlength="20"
+              autocomplete="new-password"
+            />
+            <div v-if="failList.confirmPassword && failList.confirmPassword.length > 0" class="text-sm text-destructive mt-1">
+              <p v-for="item in failList.confirmPassword" :key="item">{{ item }}</p>
             </div>
-          </CardContent>
-        </Card>
-      </div>
-    </div>
-    
-    <!-- Footer fixed at bottom -->
-    <div class="text-center pb-4">
-      <div class="flex items-center justify-center space-x-4 text-xs text-gray-500">
-        <a href="#" class="hover:text-gray-700">{{ t('legal.privacyPolicy') || '隐私政策' }}</a>
-        <span>•</span>
-        <a href="#" class="hover:text-gray-700">{{ t('legal.legalStatement') || '法律声明' }}</a>
-        <span>•</span>
-        <a href="#" class="hover:text-gray-700">{{ t('legal.businessLicense') || '营业执照' }}</a>
-        <span>•</span>
-        <a href="http://beian.miit.gov.cn/" class="hover:text-gray-700" target="_blank">
-          浙ICP备2021033527号
-        </a>
-      </div>
-    </div>
+          </div>
+
+          <div class="flex gap-2 mt-2">
+            <Button
+              type="submit"
+              class="flex-1"
+              :disabled="isSubmitting"
+              @click="onSubmit"
+            >
+              <Loader2 v-if="isSubmitting" class="w-4 h-4 mr-2 animate-spin" />
+              {{ isSubmitting ? (t('auth.submitting') || '提交中...') : (t('task.确认') || '确认') }}
+            </Button>
+          </div>
+        </div>
+      </CardContent>
+    </Card>
+
+    <!-- Unauthenticated state - validation message -->
+    <Card v-else class="w-full">
+      <CardContent class="pt-6">
+        <div class="flex flex-col items-center justify-center gap-4 py-8">
+          <Loader2 v-if="isValidating" class="w-8 h-8 animate-spin text-primary" />
+          <div v-else class="w-10 h-10 rounded-lg bg-red-100 flex items-center justify-center">
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-red-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </div>
+          <p class="text-base font-medium text-center">
+            {{ t(showText) }}
+          </p>
+          <Button
+            v-if="!isValidating"
+            variant="outline"
+            @click="$router.push('/login')"
+          >
+            {{ t('auth.backToLogin') || '返回登录' }}
+          </Button>
+        </div>
+      </CardContent>
+    </Card>
   </div>
 </template>
 
 <script setup lang="ts">
-const genovaIcon = `${import.meta.env.BASE_URL}genova-icon.svg`
 
 import { computed } from 'vue'
 import { ref, reactive, onMounted } from 'vue'

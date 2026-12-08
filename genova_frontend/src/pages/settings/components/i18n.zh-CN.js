@@ -1,5 +1,6 @@
 export default {
   settings: {
+    agent_configuration: '智能体配置',
     agent_context_window: '模型总窗口（token）',
     agent_context_window_hint: '优先读取接口提供的窗口值；未提供时可填写已确认的模型规格。窗口包含输入和输出，平台单次输入预算另行限制。',
     reasoning_title: '推理设置',

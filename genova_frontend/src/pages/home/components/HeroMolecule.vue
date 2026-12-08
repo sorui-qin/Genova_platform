@@ -28,9 +28,9 @@ const BONDS: Bond[] = [
   [4, 22, 1], [22, 23, 1], [23, 24, 1], [24, 25, 1], [25, 26, 1], [26, 27, 1], [27, 28, 1], [28, 29, 1], [29, 30, 1], [30, 31, 1],
   [31, 32, 1], [32, 33, 1], [33, 34, 1], [34, 35, 1], [29, 36, 1], [23, 1, 1], [36, 25, 1], [21, 8, 1], [35, 30, 1], [19, 13, 1],
 ]
-const W = 600, H = 440, FOCAL = 900, REST_X = 0.3, REST_Y = 0.45
+const W = 600, H = 360, FOCAL = 900, REST_X = 0.2, REST_Y = 0.3
 const RADIUS: Record<string, number> = { C: 0.38, N: 0.36, O: 0.35 }
-const SCALE = Math.min(21, (W / 2 - 24) / Math.max(...ATOMS.map(([, x, y, z]) => Math.hypot(x, y, z))))
+const SCALE = Math.min(22, (W / 2 - 24) / Math.max(...ATOMS.map(([, x, y, z]) => Math.hypot(x, y, z))))
 
 const canvas = ref<HTMLCanvasElement>()
 let frame = 0
@@ -51,8 +51,9 @@ onMounted(() => {
   const text = theme.getPropertyValue('--text-primary-rgb').trim()
   const rgb = (value: string, alpha = 1) => `rgb(${value} / ${alpha})`
   const atomColour: Record<string, string> = { C: action, N: '255 255 255', O: text }
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
 
-  const tilt = (value: number) => Math.min(REST_X + 0.25, Math.max(REST_X - 0.25, value))
+  const tilt = (value: number) => Math.min(REST_X + 0.15, Math.max(REST_X - 0.15, value))
   let baseY = REST_Y, baseX = REST_X          // where it rests
   let angleY = baseY, angleX = baseX          // where it is drawn
   let targetY = baseY, targetX = baseX        // where it is heading
@@ -74,7 +75,7 @@ onMounted(() => {
     ctx.fillRect(0, 0, W, H)
     ctx.fillStyle = rgb(action, 0.045)
     ctx.beginPath()
-    ctx.ellipse(W / 2, H / 2 + 115, 160, 12, 0, 0, Math.PI * 2)
+    ctx.ellipse(W / 2, H / 2 + 98, 155, 10, 0, 0, Math.PI * 2)
     ctx.fill()
 
     const zs = points.map(p => p.Z), zMin = Math.min(...zs), zSpan = Math.max(0.01, Math.max(...zs) - zMin)
@@ -145,15 +146,20 @@ onMounted(() => {
       angleY = targetY = baseY
       angleX = targetX = baseX
     } else {
+      if (reducedMotion.matches) return
       const box = el.getBoundingClientRect()
       targetY = baseY + ((event.clientX - box.left) / box.width - 0.5) * 0.5
-      targetX = baseX + ((event.clientY - box.top) / box.height - 0.5) * 0.25
+      targetX = baseX + ((event.clientY - box.top) / box.height - 0.5) * 0.16
     }
     wake()
   }
   const onLeave = () => { if (!drag) { targetY = baseY; targetX = baseX; wake() } }
   const onDown = (event: PointerEvent) => { el.setPointerCapture(event.pointerId); drag = { x: event.clientX, y: event.clientY }; spinY = spinX = 0 }
-  const onUp = () => { drag = null; wake() }
+  const onUp = () => {
+    drag = null
+    if (reducedMotion.matches) spinY = spinX = 0
+    wake()
+  }
   el.addEventListener('pointermove', onMove)
   el.addEventListener('pointerleave', onLeave)
   el.addEventListener('pointerdown', onDown)
@@ -166,7 +172,6 @@ onBeforeUnmount(() => cancelAnimationFrame(frame))   // the listeners go away wi
 </script>
 
 <style scoped>
-.hero-molecule { position: absolute; right: 0; top: -60px; width: 600px; height: 440px; cursor: grab; touch-action: none; }
+.hero-molecule { display: block; width: 100%; max-width: 600px; height: auto; aspect-ratio: 600 / 360; margin-left: auto; cursor: grab; touch-action: none; }
 .hero-molecule:active { cursor: grabbing; }
-@media (max-width: 1180px) { .hero-molecule { display: none; } }
 </style>

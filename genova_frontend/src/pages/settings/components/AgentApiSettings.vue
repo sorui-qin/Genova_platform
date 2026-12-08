@@ -1,31 +1,31 @@
 <template>
-  <Card id="agent-api" class="mb-4 overflow-hidden shadow-none">
+  <Card id="agent-api" class="overflow-hidden">
     <Collapsible v-model:open="open">
       <h2>
-        <CollapsibleTrigger class="group flex w-full items-center gap-3 p-4 text-left transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-violet-500 sm:p-5">
+        <CollapsibleTrigger class="group flex w-full items-center gap-3 p-4 text-left transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary">
           <span class="min-w-0 flex-1">
-            <span class="block text-lg font-semibold text-slate-900">{{ t('settings.agent_api') }}</span>
-            <span class="mt-1 block truncate text-sm font-normal text-slate-500" :title="activeProfile ? `${activeProfile.name} · ${activeProfile.model}` : undefined">
-              {{ activeProfile ? `${activeProfile.name} · ${activeProfile.model}` : t('settings.not_set') }}
+            <span class="block text-base font-semibold text-slate-900">{{ t('settings.agent_api') }}</span>
+            <span class="mt-1 block truncate text-sm font-normal text-slate-500" :title="activeProfile ? `${activeProfile.name} (${activeProfile.model})` : undefined">
+              {{ activeProfile ? `${activeProfile.name} (${activeProfile.model})` : t('settings.not_set') }}
             </span>
           </span>
-          <ChevronDown class="h-4 w-4 shrink-0 text-slate-400 transition-transform group-data-[state=open]:rotate-180" aria-hidden="true" />
+          <ChevronDown class="h-4 w-4 shrink-0 text-slate-400 group-data-[state=open]:rotate-180" aria-hidden="true" />
         </CollapsibleTrigger>
       </h2>
       <CollapsibleContent v-show="open" force-mount>
-        <form ref="form" class="grid gap-4 border-t border-slate-100 p-4 sm:grid-cols-2 sm:p-5" @submit.prevent="submit('save')">
+        <form ref="form" class="grid gap-4 border-t border-slate-100 p-4 sm:grid-cols-2" @submit.prevent="submit('save')">
           <p class="text-sm leading-relaxed text-slate-500 sm:col-span-2">{{ t('settings.agent_api_protocol') }}</p>
-          <div class="min-w-0 space-y-1.5 sm:col-span-2">
+          <div class="min-w-0 space-y-1.5">
             <Label for="agent-profile">{{ t('settings.api_saved_profiles') }}</Label>
             <Select :model-value="selectedId" :disabled="busy" @update:model-value="chooseProfile">
               <SelectTrigger id="agent-profile"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="new">{{ t('settings.api_new_profile') }}</SelectItem>
-                <SelectItem v-for="p in profiles" :key="p.id" :value="p.id">{{ p.name }} · {{ p.auth_type === 'chatgpt' ? 'ChatGPT' : p.base_url }}{{ p.id === activeId ? ` (${t('settings.api_active_profile')})` : '' }}</SelectItem>
+                <SelectItem v-for="p in profiles" :key="p.id" :value="p.id">{{ p.name }} / {{ p.auth_type === 'chatgpt' ? 'ChatGPT' : p.base_url }}{{ p.id === activeId ? ` (${t('settings.api_active_profile')})` : '' }}</SelectItem>
               </SelectContent>
             </Select>
           </div>
-          <div class="min-w-0 space-y-1.5 sm:col-span-2">
+          <div class="min-w-0 space-y-1.5">
             <Label for="agent-auth-type">{{ t('settings.agent_auth_type') }}</Label>
             <Select v-model="authType" :disabled="busy || selectedId !== 'new'">
               <SelectTrigger id="agent-auth-type"><SelectValue /></SelectTrigger>
@@ -37,12 +37,12 @@
           </div>
           <div v-if="isChatGPT" class="space-y-3 sm:col-span-2">
             <p v-if="selectedProfile" class="text-sm text-slate-600">
-              {{ selectedProfile.account_label }} · {{ t(`settings.chatgpt_${selectedProfile.connection_status || 'disconnected'}`) }}
+              {{ selectedProfile.account_label }} / {{ t(`settings.chatgpt_${selectedProfile.connection_status || 'disconnected'}`) }}
             </p>
             <div class="flex flex-wrap items-center gap-2">
               <Button
                 type="button"
-                class="h-11 w-full gap-3 rounded-xl bg-slate-900 px-4 text-white shadow-sm hover:bg-slate-800 focus-visible:ring-slate-900 active:bg-slate-950 sm:w-auto sm:px-5"
+                class="w-full gap-2 sm:w-auto"
                 :disabled="busy"
                 :aria-busy="loginPending"
                 @click="loginChatGPT"
@@ -205,7 +205,7 @@ function displayError(e: any) {
   const recoveryKey = recovery ? `settings.agent_recovery_${recovery}` : ''
   const recoveryHint = recoveryKey && t(recoveryKey) !== recoveryKey ? t(recoveryKey) : ''
   const base = diagnostics.length ? `[${diagnostics.join(' / ')}] ${translated}` : translated
-  const withMessage = detail?.message && detail.message !== translated ? `${base} · ${detail.message}` : base
+  const withMessage = detail?.message && detail.message !== translated ? `${base}: ${detail.message}` : base
   error.value = recoveryHint ? `${withMessage} ${t('settings.agent_try_this')}: ${recoveryHint}` : withMessage
 }
 
