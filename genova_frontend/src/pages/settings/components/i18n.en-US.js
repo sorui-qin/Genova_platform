@@ -75,6 +75,7 @@ export default {
     recovery_code_replace: 'Replace recovery code',
     recovery_code_description: 'Use your recovery code to reset a forgotten password. Replacing it invalidates the previous code.',
     recovery_code_confirm: 'Enter your current password to generate a recovery code.',
+    recovery_code_replace_confirm: 'Enter your current password to replace the recovery code. The previous code will be invalidated.',
     recovery_code_failed: 'Failed to generate a recovery code. Please try again.',
     RECOVERY_ACCOUNT_UNAVAILABLE: 'Account recovery codes are available only for registered accounts.',
     AGENT_AUTH_FAILED: 'API authentication failed. Check the API key.',

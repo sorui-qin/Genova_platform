@@ -1,7 +1,6 @@
 <template>
   <Card id="agent-preferences" class="p-4">
-    <h2 class="mb-2 text-base font-semibold text-slate-900">{{ t('settings.work_preferences_title') }}</h2>
-    <p class="mb-4 text-sm text-slate-500">{{ t('settings.work_preferences_hint') }}</p>
+    <h2 class="mb-3 text-base font-semibold text-foreground" :title="t('settings.work_preferences_hint')">{{ t('settings.work_preferences_title') }}</h2>
     <p v-if="loaded && !items.length" class="text-sm text-gray-500">{{ t('settings.work_preferences_empty') }}</p>
     <ul v-else class="space-y-2">
       <li v-for="item in items" :key="item.id" class="flex items-start justify-between gap-3 border-t py-3">

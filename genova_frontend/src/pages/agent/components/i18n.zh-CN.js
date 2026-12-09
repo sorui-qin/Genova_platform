@@ -1,9 +1,8 @@
 export default {
   "agent": {
     "apiSetup": {
-      "title": "尚未配置 Agent API",
-      "description": "使用助手前，请先配置个人模型 API，或通过 ChatGPT OAuth 登录并保存模型配置。",
-      "configure": "配置 API"
+      "title": "尚未配置 LLM",
+      "configure": "LLM 配置"
     },
     "inputSelection": {
       "confirm": "找到以下结构，是否使用？",
@@ -87,7 +86,7 @@ export default {
       "savedProposal": "修改已保存，请审核新方案后批准。",
       "pending": "有待确认方案；查看方案",
       "latest": "查看最新方案",
-      "advanced": "高级详情与原始数据",
+      "advanced": "原始数据",
       "choose": "请选择",
       "defaultsYes": "采用所示默认值，仅用于拟定方案",
       "defaultsNo": "不采用，需要修改参数",

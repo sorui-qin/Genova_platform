@@ -93,7 +93,7 @@
         <template v-else-if="dataLoaded">
           <div v-if="viewMode === 'list'" class="workbench-panel overflow-x-auto">
             <table class="workbench-list-table resource-table">
-              <colgroup><col class="w-11" /><col /><col class="w-[18%]" /><col class="w-[13%]" /><col class="w-[17%]" /><col class="w-[100px]" /></colgroup>
+              <colgroup><col class="w-11" /><col /><col class="w-[18%]" /><col class="w-[13%]" /><col class="w-[17%]" /><col class="w-[168px]" /></colgroup>
               <thead>
                 <tr><th></th><th>{{ t('platform.resourceName') }}</th><th>{{ t('platform.resourceType') }}</th><th>{{ t('platform.resourceSize') }}</th><th>{{ t('platform.created') }}</th><th class="text-right">{{ t('task.操作') }}</th></tr>
               </thead>
@@ -146,7 +146,7 @@
                       </div>
                     </button>
                   </div>
-                  <div class="mt-auto flex items-center justify-between gap-2 border-t pt-2">
+                  <div class="mt-auto flex flex-wrap items-center justify-between gap-2 border-t pt-2">
                     <div class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
                       <span>{{ formatFileSize(item.resource_size ?? item.file_size) }}</span><span>{{ formatDate(item.created_at) }}</span>
                       <span v-if="item.kind === 'protein_context'" class="status-badge" :class="statusTone(item.status)">{{ statusLabel(item.status) }}</span>

@@ -70,7 +70,7 @@ watch([message, composer], () => {
     const el = composer.value
     if (!el) return
     el.style.height = '0px'
-    el.style.height = `${Math.max(36, Math.min(120, el.scrollHeight))}px`
+    el.style.height = `${Math.max(32, Math.min(120, el.scrollHeight))}px`
   })
 })
 const { applied } = useWorkspaceState('module-assistant', () => `${props.module}:${props.jobId || 'draft'}`, { applied: [] as string[] })

@@ -1,6 +1,6 @@
 <template>
   <section class="space-y-3" data-testid="workflow-parameters">
-    <p class="text-xs text-slate-500">{{ t('agent.ui.planVersion', { version: proposal.payload.plan_version }) }} / {{ selectedEngine }}</p>
+    <p class="flex flex-wrap gap-x-2 text-xs text-slate-500"><span v-if="showVersion">{{ t('agent.ui.planVersion', { version: proposal.payload.plan_version }) }}</span><span>{{ selectedEngine }}</span></p>
     <div class="grid grid-cols-2 gap-2">
       <label class="min-w-0 space-y-1 text-sm">{{ t('agent.session.model') }}
         <select v-model="selectedEngine" class="h-9 w-full rounded border px-2" data-testid="plan-engine"><option v-for="(capability, key) in generators" :key="key" :value="key" :disabled="!capability.enabled">{{ key }}{{ !capability.enabled ? ' / ' + t('agent.ui.enabledReason') : '' }}</option></select>
@@ -15,13 +15,7 @@
       <p>{{ L('请先在结构编辑器中选择 DELETE 片段并保存，之后才能批准。','Choose and save DELETE fragments in the structure editor before approving this plan.') }}</p>
       <Button size="sm" variant="outline" :disabled="busy" @click="emit('editDelete')">{{ L('编辑片段','Edit fragments') }}</Button>
     </div>
-    <details v-if="['surfgen','ecloudgen'].includes(selectedEngine)" class="rounded border px-2 py-1">
-      <summary class="cursor-pointer text-sm">{{ L('高级参数','Advanced parameters') }}</summary>
-      <div class="mt-2 space-y-3">
-        <GenerationAdvanced v-if="['surfgen','ecloudgen'].includes(selectedEngine)" ref="advanced" v-model="sampling[selectedEngine]" :engine="selectedEngine as 'surfgen' | 'ecloudgen'" :planning="samplingLoading" :platform-seeds="selectedEngine === 'surfgen' && quantity > SURFGEN_ROUND_TARGET" :cloud-estimate="cloudEstimate" />
-
-      </div>
-    </details>
+    <GenerationAdvanced v-if="['surfgen','ecloudgen'].includes(selectedEngine)" ref="advanced" v-model="sampling[selectedEngine]" :engine="selectedEngine as 'surfgen' | 'ecloudgen'" :planning="samplingLoading" :platform-seeds="selectedEngine === 'surfgen' && quantity > SURFGEN_ROUND_TARGET" :cloud-estimate="cloudEstimate" />
     <section v-if="selectedEngine === 'epso'" class="space-y-3">
       <h4 class="text-sm font-medium">{{ L('优化目标', 'Optimization objectives') }}</h4>
           <div v-for="objective in objectives" :key="objective.metric" class="space-y-2 rounded border bg-slate-50 p-2 text-sm">
@@ -79,11 +73,12 @@ const props = withDefaults(defineProps<{
   filters?: Array<Record<string, any>>
   busy: boolean
   showActions?: boolean
+  showVersion?: boolean
   generators: Record<string, any>
   editSpec?: string
   editMode?: string
   initialDraft?: Record<string, any> | null
-}>(), { showActions: true })
+}>(), { showActions: true, showVersion: true })
 
 const emit = defineEmits<{
   save: [patch: Record<string, any>, version: number]

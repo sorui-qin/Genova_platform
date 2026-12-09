@@ -114,10 +114,6 @@
             <Button v-if="editSession" variant="outline" @click="cancelEdit">{{ L('取消并返回', 'Cancel and return') }}</Button>
             <p v-if="pendingSubmission && !submitting" role="status" class="text-sm text-amber-700">{{ L('暂未确认任务是否创建，请重试原提交；当前参数改动仍保留。', 'Task creation is not confirmed. Retry the original submission; your edits are preserved.') }}</p>
             <p v-else-if="confirmedJob && !submitting" role="status" class="text-sm text-green-700">{{ L('原任务已确认，可明确发起新任务。', 'Original task confirmed. You may submit a new task.') }} <RouterLink :to="{path:'/dashboard',query:{job_id:confirmedJob}}" class="underline">{{ L('查看任务', 'View task') }}</RouterLink></p>
-            <SubmitNotice v-if="store.context && !pendingSubmission && !linkedEditor" job-type="property_optimization" :engine="engine" :engine-label="engine === 'epso' ? 'ECloud EPSO' : 'DELETE'">
-              <template v-if="$i18n.locale.startsWith('zh')">用 <b>{{ engine === 'epso' ? 'ECloud EPSO' : 'DELETE' }}</b> 在蛋白环境 <b>{{ store.context.name }}</b> 里{{ engine === 'epso' ? '优化参考分子的性质' : '延伸参考分子的片段' }}，最多返回 <b>{{ numMolecules }}</b> 个。</template>
-              <template v-else><b>{{ engine === 'epso' ? 'ECloud EPSO' : 'DELETE' }}</b> will {{ engine === 'epso' ? 'optimize the properties of the reference molecule' : 'grow fragments of the reference molecule' }} in Protein Context <b>{{ store.context.name }}</b>, at most <b>{{ numMolecules }}</b>.</template>
-            </SubmitNotice>
             <Button class="w-full" :disabled="submitting || (!pendingSubmission && !canSubmit)" @click="submit">
               {{ linkedEditor ? L('确认编辑并返回', 'Confirm edit and return') : submitting ? $t('platform.submitting') : pendingSubmission ? L('重试原提交', 'Retry original submission') : $t('platform.submitTask') }}
             </Button>
@@ -215,7 +211,6 @@ import {
   uploadBackendDataset,
 } from '@/api/genovaBackend'
 import PageHeader from '@/components/workbench/PageHeader.vue'
-import SubmitNotice from '@/components/workbench/SubmitNotice.vue'
 import WorkspaceLayout from '@/components/workbench/WorkspaceLayout.vue'
 import { useWorkspaceState } from '@/composables/useWorkspace'
 import AppFrame from '@/components/Layout/appFrame.vue'

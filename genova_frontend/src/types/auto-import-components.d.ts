@@ -265,7 +265,6 @@ declare module 'vue' {
     WorkbenchFeedbackState: typeof import('./../components/workbench/FeedbackState.vue')['default']
     WorkbenchMoleculeDetails: typeof import('./../components/workbench/MoleculeDetails.vue')['default']
     WorkbenchPageHeader: typeof import('./../components/workbench/PageHeader.vue')['default']
-    WorkbenchSubmitNotice: typeof import('./../components/workbench/SubmitNotice.vue')['default']
     WorkbenchTaskSummary: typeof import('./../components/workbench/TaskSummary.vue')['default']
     WorkbenchWorkspaceLayout: typeof import('./../components/workbench/WorkspaceLayout.vue')['default']
     WorkbenchWorkspacePanelTabs: typeof import('./../components/workbench/WorkspacePanelTabs.vue')['default']

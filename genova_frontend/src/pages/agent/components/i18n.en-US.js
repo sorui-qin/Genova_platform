@@ -1,9 +1,8 @@
 export default {
   "agent": {
     "apiSetup": {
-      "title": "Agent API not configured",
-      "description": "Before using the Agent, configure your own model API or sign in with ChatGPT OAuth and save a model configuration.",
-      "configure": "Configure API"
+      "title": "LLM not configured",
+      "configure": "LLM settings"
     },
     "inputSelection": {
       "confirm": "Use one of these matching structures?",
@@ -87,7 +86,7 @@ export default {
       "savedProposal": "Changes saved. Review the new proposal before approval.",
       "pending": "Proposal awaiting confirmation; Review",
       "latest": "View latest proposal",
-      "advanced": "Advanced details and raw data",
+      "advanced": "Raw data",
       "choose": "Choose an option",
       "defaultsYes": "Use shown defaults to draft a proposal",
       "defaultsNo": "Adjust parameters before drafting",

@@ -75,6 +75,7 @@ export default {
     recovery_code_replace: '更换恢复码',
     recovery_code_description: '恢复码用于忘记密码时重置密码。更换后旧码立即失效。',
     recovery_code_confirm: '请输入当前密码以生成恢复码。',
+    recovery_code_replace_confirm: '请输入当前密码以更换恢复码。更换后旧码立即失效。',
     recovery_code_failed: '生成恢复码失败，请重试。',
     RECOVERY_ACCOUNT_UNAVAILABLE: '仅正式账号可以设置账户恢复码。',
     AGENT_AUTH_FAILED: '接口鉴权失败，请检查 API Key。',

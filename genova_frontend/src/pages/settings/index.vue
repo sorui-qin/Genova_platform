@@ -118,7 +118,7 @@
       <DialogContent class="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{{ t('auth.recoveryCode') }}</DialogTitle>
-          <DialogDescription>{{ t(recoveryCode ? 'settings.recovery_code_description' : 'settings.recovery_code_confirm') }}</DialogDescription>
+          <DialogDescription>{{ t(recoveryCode ? 'settings.recovery_code_description' : hasRecoveryCode ? 'settings.recovery_code_replace_confirm' : 'settings.recovery_code_confirm') }}</DialogDescription>
         </DialogHeader>
         <div v-if="recoveryCode" class="space-y-4">
           <RecoveryCodeDisplay :code="recoveryCode" :email="recoveryEmail" />

@@ -19,10 +19,10 @@
     </div>
     <p v-if="engine === 'delete' && !editSpec" role="status" class="text-sm text-amber-800">{{ contextPreparing ? L('正在准备模型输入，完成后可编辑片段。','Model inputs are being prepared. Fragment editing will be available when ready.') : L('请先在结构编辑器中选择需要保留和生成的片段。','Choose the fragment to retain and regenerate in the structure editor first.') }}</p>
     <Button v-if="engine === 'delete' && !editSpec" size="sm" variant="outline" :disabled="busy || contextPreparing || !contextId" @click="emit('editDelete')">{{ L('编辑片段','Edit fragments') }}</Button>
-    <details v-if="['surfgen','ecloudgen'].includes(engine) || engine === 'epso'" class="rounded border px-2 py-1">
+    <GenerationAdvanced v-if="['surfgen','ecloudgen'].includes(engine)" ref="advanced" v-model="sampling[engine]" :engine="engine as 'surfgen' | 'ecloudgen'" :planning="samplingLoading" :platform-seeds="engine === 'surfgen' && quantity > SURFGEN_ROUND_TARGET" :cloud-estimate="cloudEstimate" />
+    <details v-if="engine === 'epso'" class="rounded border px-2 py-1">
       <summary class="cursor-pointer text-sm">{{ L('高级参数','Advanced parameters') }}</summary>
       <div class="mt-2 space-y-3">
-        <GenerationAdvanced v-if="['surfgen','ecloudgen'].includes(engine)" ref="advanced" v-model="sampling[engine]" :engine="engine as 'surfgen' | 'ecloudgen'" :planning="samplingLoading" :platform-seeds="engine === 'surfgen' && quantity > SURFGEN_ROUND_TARGET" :cloud-estimate="cloudEstimate" />
         <template v-if="engine === 'epso'">
           <div class="grid grid-cols-2 gap-2">
             <label v-for="key in ['num_particles', 'num_steps', 'seed']" :key="key" class="space-y-1 text-sm">{{ t(optimizerLabels[key]) }}<input v-model.number="optimizer[key]" type="number" min="0" class="h-9 w-full rounded border px-2" /></label>
