@@ -2,7 +2,7 @@
   <AppFrame>
     <WorkspaceLayout v-model:open="detailOpen" :title="$t('platform.resultDetails')" class="module-workbench workbench-results" resizable :initial-left="70">
     <div class="flex h-full min-h-0 flex-col overflow-hidden">
-      <PageHeader :title="jobName || $t('platform.generationResults')" :help="{ path: '/help', query: { article: 'exports' } }" :help-label="$t('platform.operationGuide')"><Button variant="outline" @click="auxiliaryTab = 'assistant'; assistantOpened = true; detailOpen = true">{{ L('助手', 'Assistant') }}</Button><template #breadcrumb>
+      <PageHeader :title="jobName || $t('platform.generationResults')" :help="{ path: '/help', query: { article: 'exports' } }" :help-label="$t('platform.operationGuide')"><Button variant="outline" @click="auxiliaryTab = 'assistant'; assistantOpened = true; detailOpen = true">{{ L('助手', 'Assistant') }}</Button><Button v-if="jobStatus === 'succeeded' && artifactKey" as-child><router-link :to="{ path: '/postprocessing', query: { source_job_id: jobId } }">{{ $t('platform.openInPostprocessing') }}</router-link></Button><template #breadcrumb>
           <nav class="flex items-center space-x-1.5 text-xs">
             <router-link to="/molgen" class="font-medium text-blue-600 transition-colors hover:text-blue-700 hover:underline">
               {{ $t('platform.deNovoGeneration') }}
@@ -28,7 +28,7 @@
           </div>
           <div class="h-4 w-px bg-slate-200" />
           <div class="flex items-center gap-2 px-3 py-2">
-            <Sparkles class="h-3.5 w-3.5 shrink-0 text-blue-600" />
+            <Atom class="h-3.5 w-3.5 shrink-0 text-blue-600" />
             <span class="font-semibold capitalize text-slate-900">{{ engineLabel }}</span>
             <span class="text-slate-500">{{ $t('platform.engine') }}</span>
           </div>
@@ -46,7 +46,7 @@
               v-for="badge in contextBadges"
               :key="badge"
               variant="outline"
-              class="font-mono text-[11px] text-slate-700"
+              class="font-mono text-xs text-slate-700"
             >
               {{ badge }}
             </Badge>
@@ -70,7 +70,6 @@
         </p>
         <p v-if="quantityWarning" role="status" class="border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">{{ quantityWarning }}</p>
         <p v-else-if="deliverySummary" role="status" class="px-3 py-2 text-sm text-slate-700">{{ deliverySummary }}</p>
-        <router-link v-if="jobStatus === 'succeeded' && artifactKey" :to="{ path: '/postprocessing', query: { source_job_id: jobId } }" class="inline-block border border-slate-200 px-4 py-2 text-blue-700">{{ $t('platform.openInPostprocessing') }}</router-link>
 
         <PreparationErrorDetails v-if="preparationError" :error="preparationError" class="border border-red-200 bg-red-50 px-3 py-2" />
         <div v-if="errorMessage" class="border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
@@ -85,7 +84,7 @@
               <thead class="bg-slate-100 text-slate-600">
                 <tr>
                   <th class="w-10 px-2 py-2 text-left font-semibold">#</th>
-                  <th class="w-[196px] px-2 py-2 text-left font-semibold">{{ $t('platform.structure') }}</th>
+                  <th class="workbench-structure-col text-left font-semibold">{{ $t('platform.structure') }}</th>
                   <th class="cursor-pointer px-2 py-2 text-left font-semibold" @click="toggleSort('smiles')">
                     SMILES {{ sortMark('smiles') }}
                   </th>
@@ -103,7 +102,7 @@
                 <tr
                   v-for="(row, idx) in pagedRows"
                   :key="row.id"
-                  class="cursor-pointer border-t border-slate-100 hover:bg-slate-50" :class="{ 'bg-accent': detailOpen && selectedRow?.id === row.id }" tabindex="0" @click="selectedRow = row; auxiliaryTab = 'details'; detailOpen = true" @keydown.enter="selectedRow = row; auxiliaryTab = 'details'; detailOpen = true"
+                  class="cursor-pointer border-t border-slate-100 hover:bg-slate-50" :class="{ 'is-selected': detailOpen && selectedRow?.id === row.id }" tabindex="0" @click="selectedRow = row; auxiliaryTab = 'details'; detailOpen = true" @keydown.enter="selectedRow = row; auxiliaryTab = 'details'; detailOpen = true"
                 >
                   <td class="px-2 py-2 text-slate-500">{{ (currentPage - 1) * pageSize + idx + 1 }}</td>
                   <td class="px-2 py-1">
@@ -135,7 +134,7 @@
           <div class="workbench-pagination">
             <div class="flex items-center gap-2 text-slate-600">
               {{ $t('platform.perPage') }}
-              <select v-model.number="pageSize" class="h-7 rounded border border-slate-300 px-1">
+              <select v-model.number="pageSize" class="h-9 rounded-md border bg-card px-2 text-sm">
                 <option :value="20">20</option>
                 <option :value="50">50</option>
                 <option :value="100">100</option>
@@ -193,7 +192,7 @@ import { defineAsyncComponent, computed, onBeforeUnmount, onMounted, ref, watch 
 import { clearMoleculeRenderer } from '@/utils/moleculeRenderer'
 import request from '@/utils/request'
 import { useRoute } from 'vue-router'
-import { ArrowDownUp, Box, CheckCircle2, ChevronRight, Sparkles, Settings2 } from 'lucide-vue-next'
+import { ArrowDownUp, Box, CheckCircle2, ChevronRight, Atom, Settings2 } from 'lucide-vue-next'
 import { toast } from '@/components/ui/toast/use-toast'
 
 import PageHeader from '@/components/workbench/PageHeader.vue'

@@ -11,13 +11,8 @@ const groupName = useId()
   <div
     role="radiogroup"
     :aria-label="t('common.language')"
-    class="relative grid h-8 w-20 shrink-0 grid-cols-2 rounded-full border border-border bg-secondary p-0.5 text-[11px] font-semibold "
+    class="language-switch"
   >
-    <span
-      aria-hidden="true"
-      class="pointer-events-none absolute inset-y-0.5 left-0.5 w-[calc(50%-0.125rem)] rounded-full bg-primary transition-transform duration-200 ease-out motion-reduce:transition-none"
-      :class="locale === 'en-US' ? 'translate-x-full' : 'translate-x-0'"
-    />
     <label class="relative cursor-pointer" lang="zh-CN">
       <input
         type="radio"
@@ -27,7 +22,7 @@ const groupName = useId()
         class="peer sr-only"
         @change="setLanguage('zh-CN')"
       >
-      <span class="flex h-full items-center justify-center rounded-full text-muted-foreground transition-colors peer-checked:text-white peer-focus-visible:ring-2 peer-focus-visible:ring-ring">中</span>
+      <span class="language-label">中</span>
     </label>
     <label class="relative cursor-pointer" lang="en-US">
       <input
@@ -38,7 +33,33 @@ const groupName = useId()
         class="peer sr-only"
         @change="setLanguage('en-US')"
       >
-      <span class="flex h-full items-center justify-center rounded-full text-muted-foreground transition-colors peer-checked:text-white peer-focus-visible:ring-2 peer-focus-visible:ring-ring">EN</span>
+      <span class="language-label">EN</span>
     </label>
   </div>
 </template>
+
+<style scoped>
+.language-switch {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  height: 36px;
+  width: 80px;
+  flex-shrink: 0;
+  padding: 2px;
+  border: 0.5px solid var(--border-emphasis);
+  border-radius: 6px;
+  background: var(--surface-secondary);
+  font-size: 14px;
+  font-weight: 600;
+}
+.language-label {
+  display: flex;
+  height: 100%;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+  color: var(--text-secondary);
+}
+input:checked + .language-label { color: var(--action-primary); background: var(--selection-bg); }
+input:focus-visible + .language-label { outline: 2px solid var(--action-primary); }
+</style>

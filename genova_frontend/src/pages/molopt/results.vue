@@ -2,7 +2,7 @@
   <AppFrame>
     <WorkspaceLayout v-model:open="detailOpen" :title="$t('platform.resultDetails')" class="module-workbench workbench-results" resizable :initial-left="70">
     <div class="flex h-full min-h-0 flex-col overflow-hidden">
-      <PageHeader :title="jobName || $t('platform.leadOptimizationResults')" :help="{ path: '/help', query: { article: 'exports' } }" :help-label="$t('platform.operationGuide')"><Button variant="outline" @click="auxiliaryTab = 'assistant'; assistantOpened = true; detailOpen = true">{{ L('助手', 'Assistant') }}</Button><template #breadcrumb>
+      <PageHeader :title="jobName || $t('platform.leadOptimizationResults')" :help="{ path: '/help', query: { article: 'exports' } }" :help-label="$t('platform.operationGuide')"><Button variant="outline" @click="auxiliaryTab = 'assistant'; assistantOpened = true; detailOpen = true">{{ L('助手', 'Assistant') }}</Button><Button v-if="canPostprocess" as-child><router-link :to="{ path: '/postprocessing', query: { source_job_id: jobId } }">{{ $t('platform.openInPostprocessing') }}</router-link></Button><template #breadcrumb>
         <nav class="flex items-center space-x-1.5 text-xs">
           <router-link to="/molopt" class="font-medium text-blue-600 hover:underline">{{ $t('platform.leadOptimization') }}</router-link>
           <ChevronRight class="h-3 w-3 text-slate-400" />
@@ -17,7 +17,6 @@
           <span class="text-slate-500">{{ $t('platform.molecules') }}</span>
         </div>
         <div class="flex flex-wrap gap-2">
-          <Button v-if="canPostprocess" size="sm" variant="outline" as-child><router-link :to="{ path: '/postprocessing', query: { source_job_id: jobId } }">{{ $t('platform.openInPostprocessing') }}</router-link></Button>
           <Button size="sm" :disabled="loading || !hasCsv" @click="downloadArtifact('output_csv', 'results.csv')">
             {{ $t('platform.downloadCsv') }}
           </Button>
@@ -53,14 +52,14 @@
               <thead class="bg-slate-100 text-slate-600">
                 <tr>
                   <th class="w-10 px-2 py-2 text-left font-semibold">#</th>
-                  <th class="w-28 px-2 py-2 text-left font-semibold">{{ $t('platform.structure') }}</th>
+                  <th class="workbench-structure-col text-left font-semibold">{{ $t('platform.structure') }}</th>
                   <th class="px-2 py-2 text-left font-semibold">SMILES</th>
                   <template v-if="isEpso"><th class="px-2 py-2">Fitness</th><th class="px-2 py-2">{{ $t('platform.epsoGeneration') }}</th><th v-for="metric in metricColumns" :key="metric" class="px-2 py-2">{{ $t('platform.epsoMetric_' + metric) }}</th></template>
                   <th v-else class="px-2 py-2 text-left font-semibold">{{ $t('platform.3dStructure') }}</th>
                 </tr>
               </thead>
               <tbody>
-                <tr v-for="(row, idx) in pagedRows" :key="row.id" class="cursor-pointer border-t border-slate-100 hover:bg-slate-50" :class="{ 'bg-accent': detailOpen && selectedRow?.id === row.id }" tabindex="0" @click="selectedRow = row; auxiliaryTab = 'details'; detailOpen = true" @keydown.enter="selectedRow = row; auxiliaryTab = 'details'; detailOpen = true">
+                <tr v-for="(row, idx) in pagedRows" :key="row.id" class="cursor-pointer border-t border-slate-100 hover:bg-slate-50" :class="{ 'is-selected': detailOpen && selectedRow?.id === row.id }" tabindex="0" @click="selectedRow = row; auxiliaryTab = 'details'; detailOpen = true" @keydown.enter="selectedRow = row; auxiliaryTab = 'details'; detailOpen = true">
                   <td class="px-2 py-2 text-slate-500">{{ (currentPage - 1) * pageSize + idx + 1 }}</td>
                   <td class="px-2 py-1">
                     <MoleculeViewer :smiles="row.edit_preview?.molfile || row.smiles" width="180px" height="130px" :highlight-atom-colors="comparisonColors(row.edit_preview)" />
@@ -78,7 +77,7 @@
           <div class="workbench-pagination">
             <div class="flex items-center gap-2 text-slate-600">
               {{ $t('platform.perPage') }}
-              <select v-model.number="pageSize" class="h-7 rounded border border-slate-300 px-1">
+              <select v-model.number="pageSize" class="h-9 rounded-md border bg-card px-2 text-sm">
                 <option :value="20">20</option>
                 <option :value="50">50</option>
                 <option :value="100">100</option>

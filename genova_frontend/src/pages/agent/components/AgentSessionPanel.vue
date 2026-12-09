@@ -1,35 +1,61 @@
 <template>
-  <main class="agent-session relative flex h-full min-h-0 flex-1 gap-3 overflow-hidden" :class="compact ? 'compact-assistant' : 'p-2 sm:p-4'" @keydown.esc.capture="navigationOpen = false">
-    <button v-if="!compact && navigationOpen" type="button" class="absolute inset-0 z-20 bg-slate-900/10" :aria-label="L('关闭会话历史', 'Close session history')" @click="navigationOpen = false" />
-    <SessionNavigation v-if="!compact && navigationOpen" class="absolute inset-y-3 left-3 z-30 w-[260px] shadow-xl" :history="history" :current="session?.id" :busy="busy" :switching="switchingSession" @create="create" @restore="restore" @collapse="navigationOpen = false" />
-    <WorkspaceLayout ref="workspaceLayout" v-model:open="detailsOpen" resizable :persistent="!compact" :initial-left="58" storage-key="genova-agent-panel-width" :title="t('agent.ui.details')" class="agent-workspace min-w-0 flex-1">
-    <section class="agent-conversation flex h-full min-h-0 min-w-0 flex-1 flex-col gap-3 bg-white" :class="compact ? 'p-0' : 'rounded-xl border border-slate-200 p-3 sm:p-5'">
-      <header class="conversation-header flex shrink-0 flex-wrap items-center justify-between gap-2 border-b pb-3">
-        <div class="flex min-w-0 flex-1 items-center gap-2"><Button v-if="!compact" size="icon" variant="ghost" :aria-label="t('agent.ui.history')" :aria-expanded="navigationOpen" @click="toggleNavigation"><PanelLeft class="h-4 w-4" aria-hidden="true" /></Button><div class="min-w-0"><p class="truncate text-sm font-semibold" :title="session?.goal">{{ session?.goal || t('agent.session.newSession') }}</p><p v-if="session" class="mt-0.5 text-xs text-slate-500">{{ phaseLabel(session.phase) }}</p></div></div>
-        <div v-if="!compact" class="flex shrink-0 gap-2"><Button v-if="!taskBlocked && (session?.assets.protein_dataset_id || session?.assets.protein_context_id || session?.assets.prepared_receptor_id)" size="sm" variant="outline" @click="openStructureSelection">{{ t('platform.openStructureWorkspace') }}</Button><Button v-if="!desktopDetails" size="sm" variant="outline" @click="detailsOpen = !detailsOpen"><PanelRight class="h-4 w-4" aria-hidden="true" />{{ t('agent.ui.details') }}</Button><Button size="icon" variant="ghost" :disabled="busy" :aria-label="t('agent.session.newSession')" :title="t('agent.session.newSession')" @click="create"><SquarePen class="h-4 w-4" aria-hidden="true" /></Button></div>
-        <Button v-if="compact" variant="ghost" size="sm" :disabled="busy" @click="create">{{ t('agent.session.newSession') }}</Button>
-        <Button v-if="session" variant="ghost" size="icon" class="shrink-0 text-slate-400 hover:text-red-700" :aria-label="t('agent.session.deleteSession')" :title="t('agent.session.deleteSession')" :disabled="busy || computing || Boolean(turnRunning)" @click="removeSession"><Trash2 class="h-4 w-4" aria-hidden="true" /></Button>
+  <main class="agent-session relative flex h-full min-h-0 flex-1 gap-3 overflow-hidden" :class="compact ? 'compact-assistant' : 'p-2'" @keydown.esc.capture="navigationOpen = false">
+    <button v-if="!compact && navigationOpen" type="button" class="absolute inset-0 z-20 bg-[rgb(var(--text-primary-rgb)/0.10)]" :aria-label="L('关闭会话历史', 'Close session history')" @click="navigationOpen = false" />
+    <SessionNavigation v-if="!compact && navigationOpen" class="absolute inset-y-3 left-3 z-30 w-[260px] shadow-sm" :history="history" :current="session?.id" :busy="busy" :switching="switchingSession" @create="create" @restore="restore" @collapse="navigationOpen = false" />
+    <WorkspaceLayout ref="workspaceLayout" v-model:open="detailsOpen" resizable :persistent="autoDetails" :initial-left="compact ? 58 : 70" storage-key="genova-agent-panel-width" :title="t('agent.ui.details')" class="agent-workspace min-w-0 flex-1">
+    <section class="agent-conversation flex h-full min-h-0 min-w-0 flex-1 flex-col bg-white" :class="compact ? 'gap-3 p-0' : 'gap-2 px-3 pb-2'">
+      <header class="conversation-header flex shrink-0 flex-wrap items-center justify-between gap-3 border-b" :class="compact ? 'pb-3' : 'min-h-[64px] py-2'">
+        <div class="flex min-w-0 flex-1 items-center gap-3">
+          <Button v-if="!compact" size="icon" variant="ghost" :aria-label="t('agent.ui.history')" :aria-expanded="navigationOpen" @click="toggleNavigation"><PanelLeft class="h-4 w-4" aria-hidden="true" /></Button>
+          <div class="min-w-0">
+            <p class="truncate font-semibold" :class="compact ? 'text-sm' : 'text-base leading-snug'" :title="session?.goal">{{ session?.goal || t('agent.session.newSession') }}</p>
+            <p v-if="session" :class="compact ? 'mt-0.5 text-xs text-muted-foreground' : 'conversation-phase'">{{ phaseLabel(session.phase) }}</p>
+          </div>
+        </div>
+        <div class="flex shrink-0 items-center gap-1.5">
+          <template v-if="!compact">
+            <Button v-if="!autoDetails" size="sm" variant="ghost" class="h-9" :aria-expanded="detailsOpen" @click="detailsOpen = !detailsOpen"><PanelRight class="h-4 w-4" aria-hidden="true" />{{ t('agent.ui.details') }}</Button>
+            <Button size="icon" variant="ghost" :disabled="busy" :aria-label="t('agent.session.newSession')" :title="t('agent.session.newSession')" @click="create"><SquarePen class="h-4 w-4" aria-hidden="true" /></Button>
+          </template>
+          <Button v-else variant="ghost" size="sm" :disabled="busy" @click="create">{{ t('agent.session.newSession') }}</Button>
+          <Button v-if="session" variant="ghost" size="icon" class="shrink-0 text-slate-400 hover:text-red-700" :aria-label="t('agent.session.deleteSession')" :title="t('agent.session.deleteSession')" :disabled="busy || computing || Boolean(turnRunning)" @click="removeSession"><Trash2 class="h-4 w-4" aria-hidden="true" /></Button>
+        </div>
       </header>
-      <AgentApiNotice />
+      <AgentApiNotice v-if="compact" />
       <StageNavigation v-if="session && !taskBlocked" :stages="stages" :blocker="stageBlocker" @select="selectStage" />
 
 
       <div ref="conversation" class="conversation-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain" aria-live="polite" @scroll="onScroll">
-        <div class="mx-auto max-w-[880px] space-y-7 pb-5 text-[15px] leading-relaxed">
+        <div class="conversation-list mx-auto max-w-[880px] pb-3 text-sm leading-relaxed">
         <div v-if="!session?.turns.length" class="conversation-empty"><div class="assistant-mark"><Sparkles class="h-6 w-6" aria-hidden="true" /></div><h2>{{ L('从一个研究目标开始', 'Start with a research goal') }}</h2><p>{{ t('agent.session.empty') }}</p></div>
         <Button v-if="session && session.turns.length >= 50" :disabled="busy" variant="outline" @click="loadHistory">{{ t('agent.session.loadEarlier') }}</Button>
-        <article v-for="turn in session?.turns || []" :key="turn.id" :data-turn-id="turn.id" class="space-y-3">
-          <div v-if="!turn.trigger && (!turn.source || turn.source === 'chat')" class="user-message ml-auto max-w-[85%] rounded-2xl bg-slate-100 px-4 py-3">
+        <template v-for="{ turn, source, dayLabel, timeLabel, brief } in conversationRows" :key="turn.id">
+          <div v-if="dayLabel" class="conversation-date">{{ dayLabel }}</div>
+          <article :data-turn-id="turn.id" class="conversation-turn" :class="{ 'brief-record': brief }" :data-record-source="source">
+          <div v-if="source === 'chat'" class="assistant-user-message ml-auto max-w-[85%]">
             <p class="whitespace-pre-wrap [overflow-wrap:anywhere]">{{ turn.request.display_message || turn.message || intentLabel(turn.intent) }}</p>
-            <p v-if="turn.request.attachments?.protein_dataset_id && currentStructureName" class="text-xs text-slate-500">{{ currentStructureName }}</p><details v-if="Object.keys(turn.request.attachments || {}).length" class="text-xs text-slate-500"><summary>{{ t('agent.ui.attachments') }}</summary><p v-for="(id, role) in turn.request.attachments || {}" :key="role">{{ attachmentLabel(String(role)) }} · {{ id }}</p></details>
+            <p v-if="turn.request.attachments?.protein_dataset_id && currentStructureName" class="text-xs text-slate-500">{{ currentStructureName }}</p><details v-if="Object.keys(turn.request.attachments || {}).length" class="text-xs text-slate-500"><summary>{{ t('agent.ui.attachments') }}</summary><p v-for="(id, role) in turn.request.attachments || {}" :key="role">{{ attachmentLabel(String(role)) }} / {{ id }}</p></details>
           </div>
-          <p v-else-if="turn.response.error_code" class="text-xs text-slate-500">{{ turn.source === 'visual_editor' ? t('agent.session.visualEditorReturn') : turn.source === 'card' ? t('agent.session.cardAction') : t('agent.session.progress') }}</p>
+          <div class="turn-reply">
+            <header class="turn-heading">
+              <span class="turn-role" :class="{ 'turn-role-record': source !== 'chat' }">
+                <Bot v-if="source === 'chat'" class="size-[18px] shrink-0" aria-hidden="true" />
+                <span v-else class="turn-record-dot" aria-hidden="true" />
+                {{ source === 'chat'
+                  ? L('助手', 'Assistant')
+                  : turn.response.error_code
+                    ? (turn.source === 'visual_editor' ? t('agent.session.visualEditorReturn') : turn.source === 'card' ? t('agent.session.cardAction') : t('agent.session.progress'))
+                    : source === 'system' ? L('系统记录', 'System record') : L('操作记录', 'Action record') }}
+              </span>
+              <time v-if="timeLabel" class="turn-time" :datetime="turn.created_at">{{ timeLabel }}</time>
+            </header>
+            <div class="turn-content">
           <p v-if="turn.response.safety_decision === 'refuse'" role="status" class="text-sm font-semibold text-slate-700" data-testid="safety-refused">{{ L('已拒绝', 'Refused') }}</p>
           <details v-if="['failed', 'interrupted'].includes(turn.status) && turn.response.message" class="text-sm text-slate-500">
             <summary>{{ t('agent.session.incompleteReply') }}</summary><div class="assistant-response prose prose-sm max-w-none break-words" v-html="markdown.render(turn.response.message)" />
           </details>
           <div v-else-if="['task_plan','reading','completion'].includes(turn.trigger || '') && turn.response.message" class="assistant-response prose prose-sm max-w-none break-words" v-html="markdown.render(turn.response.message)" />
-          <details v-else-if="turn.response.results && !turn.response.result_presentation"><summary class="cursor-pointer text-sm">{{ t('agent.ui.historyPlan') }} · {{ t('agent.ui.advanced') }}</summary><div class="assistant-response prose prose-sm max-w-none break-words" v-html="markdown.render(turn.response.message || '')" /></details>
+          <details v-else-if="turn.response.results && !turn.response.result_presentation" class="history-disclosure"><summary class="history-summary"><FileText class="size-4 text-muted-foreground" aria-hidden="true" /><span class="flex-1">{{ t('agent.ui.historyPlan') }}</span></summary><div class="assistant-response prose prose-sm max-w-none break-words" v-html="markdown.render(turn.response.message || '')" /></details>
 
           <p v-else-if="turn.response.stopped_by_user" role="status" class="text-sm text-slate-500">{{ L('已停止回复', 'Response stopped') }}</p>
           <p v-else-if="turn.response.investigation_status === 'paused'" class="text-sm">{{ t('agent.session.investigationPaused') }}</p>
@@ -37,8 +63,8 @@
           <template v-if="turn.response.safety_decision !== 'refuse'">
           <section v-if="showStructureActions(turn)" class="turn-action-card" data-testid="structure-actions"><header class="action-card-header"><span class="action-card-icon"><Layers3 class="h-4 w-4" aria-hidden="true" /></span><h3>{{ L('当前结构与位点', 'Current structure and site') }}</h3><span class="action-state">{{ L('相关操作', 'Related actions') }}</span></header><div class="action-card-body flex flex-wrap gap-2"><Button size="sm" variant="outline" :disabled="busy || computing || Boolean(turnRunning)" @click="openStructureSelection">{{ t('platform.openStructureWorkspace') }}</Button><Button size="sm" :disabled="busy || computing || Boolean(turnRunning) || !session?.assets.protein_context_id" @click="showGenerationPlan">{{ L('使用当前输入创建方案', 'Create a plan with current inputs') }}</Button></div></section>
           <section v-if="turn.id === nextActionTurnId" class="turn-action-card action-pending" data-testid="next-step-action"><header class="action-card-header"><span class="action-card-icon"><SquarePen class="h-4 w-4" aria-hidden="true" /></span><h3>{{ L('下一步', 'Next step') }}</h3><span class="action-state needs-action">{{ L('待处理', 'Needs action') }}</span></header><div class="action-card-body flex flex-wrap gap-2"><Button v-if="session?.phase === 'ready_for_planning'" size="sm" :disabled="busy || Boolean(turnRunning)" @click="showGenerationPlan">{{ L('创建生成 / 优化方案', 'Create a generation / optimization plan') }}</Button><Button v-else size="sm" :disabled="busy || computing || Boolean(turnRunning)" @click="openStructureSelection">{{ t('platform.openStructureWorkspace') }}</Button></div></section>
-          <section v-for="proposal in proposalsForTurn(turn.id)" :key="proposal.id" :id="`action-${proposal.id}-${turn.id}`" tabindex="-1" class="turn-action-card" :class="{ 'action-pending': proposalNeedsAction(proposal) }" data-testid="turn-action-card" :data-proposal-id="proposal.id">
-            <header class="action-card-header"><span class="action-card-icon"><ClipboardCheck class="h-4 w-4" aria-hidden="true" /></span><h3>{{ proposalTitle(proposal) }}</h3><span class="action-state" :class="{ 'needs-action': proposalNeedsAction(proposal) }">{{ proposalStateLabel(proposal) }}</span></header>
+          <component :is="archivedInfoCard(proposal) ? 'details' : 'section'" v-for="proposal in proposalsForTurn(turn.id)" :key="proposal.id" :id="`action-${proposal.id}-${turn.id}`" tabindex="-1" class="turn-action-card" :class="{ 'action-pending': proposalNeedsAction(proposal), 'action-history history-disclosure': archivedInfoCard(proposal) }" data-testid="turn-action-card" :data-proposal-id="proposal.id">
+            <component :is="archivedInfoCard(proposal) ? 'summary' : 'header'" class="action-card-header"><span class="action-card-icon"><ClipboardCheck class="h-4 w-4" aria-hidden="true" /></span><h3>{{ proposalTitle(proposal) }}</h3><span class="action-state" :class="{ 'needs-action': proposalNeedsAction(proposal) }">{{ proposalStateLabel(proposal) }}</span></component>
             <div v-if="proposal.id === session?.task_plan?.proposal_id && activeTaskPlan && !draftOpen && proposalAnchors[proposal.id] === turn.id" :ref="el => setProposalTarget(proposal.id, turn.id, el)" class="action-card-body" />
             <div v-else-if="inlineProposal(proposal) && proposalAnchors[proposal.id] === turn.id" :ref="el => setProposalTarget(proposal.id, turn.id, el)" class="action-card-body" />
             <div v-else class="action-card-body space-y-3">
@@ -46,7 +72,7 @@
               <dl v-else-if="proposal.payload.task_plan?.stage === 'postprocessing'" class="action-summary"><div><dt>{{ L('评价与筛选', 'Evaluation & Screening') }}</dt><dd>TarPass</dd></div><div><dt>{{ L('前筛条件', 'Prefilters') }}</dt><dd>{{ proposal.payload.task_plan.workflow?.postprocessing?.prefilters?.length || L('无', 'None') }}</dd></div></dl>
               <div class="flex flex-wrap gap-2"><Button v-if="proposalNeedsAction(proposal)" size="sm" @click="locateProposal(proposal)">{{ L('前往当前操作卡片', 'Go to current action card') }}</Button><Button v-if="proposal.workflow?.generation?.job_id" size="sm" variant="outline" @click="openResults(proposal.workflow.generation.job_id)">{{ t('agent.session.viewGeneration') }}</Button><Button v-if="proposal.workflow?.postprocessing?.job_id || proposal.kind === 'retry_postprocessing' && proposal.execution.job_id" size="sm" variant="outline" @click="openResults(proposal.workflow?.postprocessing?.job_id || proposal.execution.job_id)">{{ t('agent.session.viewTarpass') }}</Button></div>
             </div>
-          </section>
+          </component>
           <section v-if="!taskBlocked && draftOpen && turn.id === draftActionTurnId" tabindex="-1" class="turn-action-card action-pending" data-testid="workflow-draft-action"><header class="action-card-header"><span class="action-card-icon"><SquarePen class="h-4 w-4" aria-hidden="true" /></span><h3>{{ L('编辑生成 / 优化方案', 'Edit generation / optimization plan') }}</h3></header><div :ref="setDraftTarget" class="action-card-body" /></section>
           <ResultDetails v-for="(result, index) in turn.response.result_queries?.length ? turn.response.result_queries : turn.response.results ? [turn.response.results] : []" :key="index" :result="result" :specs="spec?.metrics" />
           <div v-for="card in resultCardsForTurn(turn.id)" :key="card.jobId" class="space-y-2"><JobResultCard :job-id="card.jobId" :title="card.postprocessing ? t('agent.session.viewTarpass') : t('agent.session.viewGeneration')" :postprocessing="card.postprocessing" :recovery="syncRecovery" @open="openResults(card.jobId)" /><div v-if="card.postprocessing && canActOnTurn(turn)" class="flex flex-wrap gap-2"><Button variant="outline" :disabled="busy || Boolean(turnRunning)" @click="analyzeResults">{{ L('分析此评价任务', 'Analyze this evaluation run') }}</Button><Button variant="outline" @click="openResults(card.jobId)">{{ L('选择分子继续优化', 'Select molecules for optimization') }}</Button></div></div>
@@ -62,20 +88,20 @@
           <details v-if="turn.id === latestTurn?.id && (turn.response.tools?.length || turn.response.diff?.length || turn.response.evidence_details?.length)" class="rounded-lg border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs text-slate-600">
             <summary class="cursor-pointer font-medium">{{ t('agent.session.toolProgress') }}<span v-if="turn.response.tools?.length" class="ml-2 text-slate-400">{{ turn.response.tools.length }}</span></summary>
             <div class="mt-3 space-y-3 border-t border-slate-200 pt-3">
-              <div v-for="(step, index) in turn.response.tools || []" :key="index" class="border-l-2 pl-3" :class="step.status === 'failed' ? 'border-red-300 text-red-700' : 'border-slate-300'"><p>{{ toolLabel(step.tool) }} · {{ statusLabel(step.status) }}</p><p v-if="step.error_code || step.warning_code">{{ errorText(step) }}</p><p v-if="step.recovery_action">{{ recoveryText(step) }}</p><span v-if="step.error_code">{{ step.error_code }}</span></div>
+              <div v-for="(step, index) in turn.response.tools || []" :key="index" class="border-t pt-2" :class="step.status === 'failed' ? 'text-destructive' : 'text-muted-foreground'"><p>{{ toolLabel(step.tool) }} / {{ statusLabel(step.status) }}</p><p v-if="step.error_code || step.warning_code">{{ errorText(step) }}</p><p v-if="step.recovery_action">{{ recoveryText(step) }}</p><span v-if="step.error_code">{{ step.error_code }}</span></div>
               <details v-if="turn.response.diff?.length"><summary class="cursor-pointer">{{ t('agent.session.changeDetails') }}</summary><pre class="mt-2 max-h-40 overflow-auto whitespace-pre-wrap break-words rounded bg-white p-2">{{ JSON.stringify(turn.response.diff, null, 2) }}</pre></details>
-              <div v-if="turn.response.evidence_details?.length" class="space-y-1"><p class="font-medium">{{ t('agent.session.sourceReferences') }}</p><p v-for="evidence in turn.response.evidence_details" :key="evidence.chunk_id" class="break-all text-slate-500">{{ evidence.source_id }} · {{ evidence.section }} · {{ evidence.protocol_version }}</p></div>
+              <div v-if="turn.response.evidence_details?.length" class="space-y-1"><p class="font-medium">{{ t('agent.session.sourceReferences') }}</p><p v-for="evidence in turn.response.evidence_details" :key="evidence.chunk_id" class="break-all text-slate-500">{{ evidence.source_id }} / {{ evidence.section }} / {{ evidence.protocol_version }}</p></div>
             </div>
           </details>
-          <p v-if="turn.response.missing_requirements?.length && turn.id === clarificationActionTurnId && pendingRequirements.length && !session?.input_selection" class="text-sm text-amber-800">{{ structuralRequirements.length ? t('agent.ui.structureCardHint') : requirements.length ? `${t('agent.session.needsInput')} · ${t('agent.session.clarificationHint')}` : t('agent.session.missing') + pendingRequirements.join(', ') }}</p>
+          <p v-if="turn.response.missing_requirements?.length && turn.id === clarificationActionTurnId && pendingRequirements.length && !session?.input_selection" class="text-sm text-amber-800">{{ structuralRequirements.length ? t('agent.ui.structureCardHint') : requirements.length ? `${t('agent.session.needsInput')} / ${t('agent.session.clarificationHint')}` : t('agent.session.missing') + pendingRequirements.join(', ') }}</p>
           <section v-if="canContinueTurn(turn) && (turn.can_resume || canRetry(turn)) && turn.response.error_code !== 'INPUT_CHANGED'" class="turn-action-card action-pending"><header class="action-card-header"><RotateCcw class="h-4 w-4 text-blue-600" aria-hidden="true" /><h3>{{ L('继续这次请求', 'Continue this request') }}</h3></header><div class="action-card-body"><Button v-if="turn.can_resume" :disabled="busy || turnRunning" size="sm" @click="resume(turn)">{{ turn.response.committed_effects?.length ? L('继续剩余步骤','Continue remaining steps') : L('重试这次请求','Retry this request') }}</Button><Button v-else :disabled="busy || turnRunning" size="sm" @click="retry(turn)">{{ turn.response.review_pending ? L('重试检查','Retry check') : t('agent.session.retryTurn') }}</Button></div></section>
           <section v-if="turn.response.error_code === 'INPUT_CHANGED' && turn.response.committed_effects?.length" class="turn-action-card"><div class="action-card-body"><Button variant="outline" size="sm" @click="focusCurrentPlan">{{ L('查看当前方案','View current plan') }}</Button></div></section>
           <template v-if="turn.id === clarificationActionTurnId">
             <InputSelectionCard v-if="session?.input_selection && !Object.keys(pendingFiles).length && !draftContext" :selection="session.input_selection" :disabled="busy || Boolean(turnRunning) || computing || Boolean(pendingRequest)" @select="confirmInputFile" @upload="uploadRequestedInput" @choose="loadAttachments" />
-            <section v-if="structuralRequirements.length && !session?.input_selection" class="space-y-3 rounded-xl border border-blue-200 bg-blue-50/60 p-4 sm:p-5" data-testid="structure-input-card">
+            <section v-if="structuralRequirements.length && !session?.input_selection" class="space-y-3 rounded-lg border border-blue-200 bg-blue-50/60 p-4 sm:p-5" data-testid="structure-input-card">
               <h3 class="font-semibold">{{ t('agent.ui.completeStructure') }}</h3>
               <p v-if="currentStructureName" class="text-sm">{{ currentStructureName }}</p>
-              <p v-if="session?.confirmed_fields.reference_mode" class="text-sm">{{ t('agent.session.referenceMode') }} · {{ t('platform.' + (referenceModeLabels[session.confirmed_fields.reference_mode.value] || 'referenceMethod')) }}</p>
+              <p v-if="session?.confirmed_fields.reference_mode" class="text-sm">{{ t('agent.session.referenceMode') }} / {{ t('platform.' + (referenceModeLabels[session.confirmed_fields.reference_mode.value] || 'referenceMethod')) }}</p>
               <p class="text-sm text-slate-600">{{ t('agent.ui.structureNeeded') }}{{ structureLabels.join('、') }}</p>
               <p class="text-xs text-slate-500">{{ t('agent.ui.structureScope') }}</p>
               <div class="flex flex-wrap gap-2"><Button :disabled="busy || turnRunning || computing" @click="openStructureSelection">{{ session?.assets.protein_dataset_id || session?.assets.protein_context_id || session?.assets.prepared_receptor_id ? t('agent.ui.openStructure') : t('agent.session.uploadFile') }}</Button><Button variant="outline" :disabled="busy || turnRunning || computing" @click="addOpen = true; loadContexts()">{{ t('agent.session.chooseContext') }}</Button></div>
@@ -85,13 +111,16 @@
           <section v-if="turn.status === 'needs_input' && turn.response.missing_requirements?.length && (turn.id !== clarificationActionTurnId || !pendingRequirements.length)" class="turn-action-card action-history"><header class="action-card-header"><Check class="h-4 w-4 text-slate-400" aria-hidden="true" /><h3>{{ t('agent.session.completeInformation') }}</h3><span class="action-state">{{ pendingRequirements.length ? L('已更新', 'Superseded') : L('已结束', 'Closed') }}</span></header></section>
 
           </template>
-        </article>
-        <section v-if="session?.workflow?.error" role="alert" class="space-y-2 rounded-xl border border-red-200 bg-red-50 p-4 text-sm"><p>{{ errorText(session.workflow.error) }}</p><details v-if="session.workflow.error.message || session.workflow.error.error_message"><summary>{{ t('agent.session.errorDetails') }}</summary><p class="whitespace-pre-wrap break-words">{{ session.workflow.error.message || session.workflow.error.error_message }}</p></details><Button v-if="session.workflow.generation?.status === 'succeeded' && session.workflow.postprocessing?.status === 'failed'" size="sm" variant="outline" :disabled="busy" @click="sendCommand('retry_postprocessing')">{{ L('复用生成结果，重试评价','Retry evaluation with existing generation') }}</Button><Button v-else size="sm" variant="outline" :disabled="busy" @click="openNewDraft">{{ L('修改方案并重新运行','Revise plan and run again') }}</Button></section>
+            </div>
+          </div>
+          </article>
+        </template>
+        <section v-if="session?.workflow?.error" role="alert" class="space-y-2 rounded-lg border border-red-200 bg-red-50 p-4 text-sm"><p>{{ errorText(session.workflow.error) }}</p><details v-if="session.workflow.error.message || session.workflow.error.error_message"><summary>{{ t('agent.session.errorDetails') }}</summary><p class="whitespace-pre-wrap break-words">{{ session.workflow.error.message || session.workflow.error.error_message }}</p></details><Button v-if="session.workflow.generation?.status === 'succeeded' && session.workflow.postprocessing?.status === 'failed'" size="sm" variant="outline" :disabled="busy" @click="sendCommand('retry_postprocessing')">{{ L('复用生成结果，重试评价','Retry evaluation with existing generation') }}</Button><Button v-else size="sm" variant="outline" :disabled="busy" @click="openNewDraft">{{ L('修改方案并重新运行','Revise plan and run again') }}</Button></section>
         <section v-if="newWorkflowPlan?.generator === 'delete' && !session?.workflow && !draftOpen" class="space-y-2 rounded-lg border p-3"><h3 class="text-sm font-semibold">{{ L('所选分子的片段优化','Fragment optimization of the selected molecule') }}</h3><p v-if="computing" role="status" class="text-sm">{{ L('正在准备模型输入，完成后可编辑片段。','Model inputs are being prepared. Fragment editing will be available when ready.') }}</p><Button v-else size="sm" variant="outline" :disabled="busy" @click="openEditor('delete')">{{ t('agent.session.deleteVisualEdit') }}</Button></section>
-        <section v-if="!taskBlocked && (pendingPose || session?.pose_preparation)" class="space-y-3 rounded-xl border border-blue-200 bg-blue-50/30 p-4">
+        <section v-if="!taskBlocked && (pendingPose || session?.pose_preparation)" class="space-y-3 rounded-lg border border-blue-200 bg-blue-50/30 p-4">
           <h3 class="font-semibold">{{ L('为所选分子准备 DELETE 姿态','Prepare the selected molecule for DELETE') }}</h3>
           <PosePreparationCard v-if="pendingPose" :draft="pendingPose" :context-id="session?.assets.protein_context_id" :busy="busy" @approve="approvePosePreparation" @recheck="recheckPosePreparation" />
-          <template v-else-if="session?.pose_preparation"><p role="status" class="text-sm">TarPass · {{ statusLabel(session.pose_preparation.status) }}</p><Button v-if="session.pose_preparation.status === 'succeeded'" :disabled="busy" @click="continuePoseEditing">{{ L('继续片段编辑','Continue fragment editing') }}</Button><Button variant="outline" :disabled="busy" @click="openResults(session.pose_preparation.job_id)">{{ L('查看姿态任务','View pose preparation') }}</Button></template>
+          <template v-else-if="session?.pose_preparation"><p role="status" class="text-sm">TarPass / {{ statusLabel(session.pose_preparation.status) }}</p><Button v-if="session.pose_preparation.status === 'succeeded'" :disabled="busy" @click="continuePoseEditing">{{ L('继续片段编辑','Continue fragment editing') }}</Button><Button variant="outline" :disabled="busy" @click="openResults(session.pose_preparation.job_id)">{{ L('查看姿态任务','View pose preparation') }}</Button></template>
         </section>
 
         <section v-if="!turnRunning && (taskBlocked || session?.phase === 'cancel_requested')" role="status" class="rounded-lg bg-slate-100 px-3 py-2">
@@ -103,12 +132,11 @@
         </div>
       </div>
       <Button v-if="hasNewMessages" size="sm" variant="outline" @click="scrollToLatestReply">{{ t('agent.session.newMessages') }}</Button>
-      <form class="agent-composer mx-auto w-full max-w-[880px] shrink-0 space-y-2 rounded-xl border bg-slate-50 p-3" @submit.prevent="submitMessage()">
-        <div class="flex flex-wrap items-center gap-2 text-sm">
-          <Button v-if="!taskBlocked" type="button" variant="outline" size="sm" :disabled="busy || computing || turnRunning" :aria-expanded="addOpen" :class="addOpen ? 'border-blue-200 bg-blue-50 text-blue-700' : 'bg-white text-slate-600'" @click="addOpen = !addOpen"><Paperclip aria-hidden="true" />{{ t('agent.session.add') }}</Button>
+      <form class="agent-composer mx-auto w-full max-w-[880px] shrink-0" @submit.prevent="submitMessage()">
+        <div v-if="Object.keys(pendingFiles).length || draftContext" class="flex flex-wrap items-center gap-2 text-sm">
           <span v-for="(file, role) in pendingFiles" :key="role" class="inline-flex max-w-full items-center gap-2 rounded-lg border border-slate-200 bg-white py-1 pl-2.5 pr-1 text-slate-700">
             <FileText class="h-4 w-4 shrink-0 text-blue-600" aria-hidden="true" />
-            <span class="min-w-0"><span class="block max-w-[min(20rem,55vw)] truncate text-xs font-medium" :title="file.name">{{ file.name }}</span><span v-if="!file.datasetId" class="block text-[11px] text-slate-500">{{ L('待上传', 'Pending upload') }}</span><span v-if="/\.(cif|mmcif)$/i.test(file.name)" class="block text-[11px] text-slate-500">{{ t('agent.session.cifConversion') }}</span></span>
+            <span class="min-w-0"><span class="block max-w-[min(20rem,55vw)] truncate text-xs font-medium" :title="file.name">{{ file.name }}</span><span v-if="!file.datasetId" class="block text-xs text-slate-500">{{ L('待上传', 'Pending upload') }}</span><span v-if="/\.(cif|mmcif)$/i.test(file.name)" class="block text-xs text-slate-500">{{ t('agent.session.cifConversion') }}</span></span>
             <button type="button" class="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-slate-400 hover:bg-slate-100 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 disabled:opacity-50" :aria-label="`${t('agent.session.remove')} ${file.name}`" :disabled="busy" @click="editFailedRequest(); delete pendingFiles[role]"><X class="h-3.5 w-3.5" aria-hidden="true" /></button>
           </span>
           <span v-if="draftContext" class="inline-flex max-w-full items-center gap-2 rounded-lg border border-blue-200 bg-blue-50 py-1 pl-2.5 pr-1 text-blue-800">
@@ -117,7 +145,7 @@
             <button type="button" class="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-blue-400 hover:bg-blue-100 hover:text-blue-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 disabled:opacity-50" :aria-label="`${t('agent.session.remove')} ${contexts.find(c => c.id === draftContext)?.name || t('agent.session.contextSelected')}`" :disabled="busy" @click="editFailedRequest(); draftContext = ''"><X class="h-3.5 w-3.5" aria-hidden="true" /></button>
           </span>
         </div>
-        <fieldset v-if="addOpen && !taskBlocked" :aria-label="t('agent.session.uploadFile')" class="space-y-3 rounded-xl border border-slate-200 bg-white p-3 text-sm" :disabled="busy || computing || turnRunning">
+        <fieldset v-if="addOpen && !taskBlocked" :aria-label="t('agent.session.uploadFile')" class="space-y-3 rounded-md bg-secondary p-3 text-sm" :disabled="busy || computing || turnRunning">
           <div class="flex items-center justify-between gap-2">
             <span class="flex items-center gap-2 font-medium text-slate-700"><Paperclip class="h-4 w-4 text-slate-400" aria-hidden="true" />{{ t('agent.session.uploadFile') }}</span>
             <Button type="button" variant="ghost" size="icon" class="h-6 w-6 text-slate-400 hover:text-slate-700" :aria-label="t('agent.session.closeAttachments')" @click="addOpen = false"><X aria-hidden="true" /></Button>
@@ -138,15 +166,32 @@
         <p v-if="uploadNotice" role="status" class="text-sm text-slate-600">{{ uploadNotice }}</p>
         <p v-if="error" role="alert" class="rounded border border-red-200 bg-red-50 p-2 text-sm text-red-700">{{ error }}</p>
         <p v-if="taskBlocked" class="text-xs text-slate-600">{{ compact ? L('若要开展独立的正常研究，请在主会话中发起新任务。', 'Start a new task in the main conversation for independent legitimate research.') : L('当前研究任务已阻断。可以咨询安全问题，或输入独立的正常研究目标并新建任务。', 'This research task is blocked. Ask a safety question, or enter a distinct legitimate goal and start a new task.') }}</p>
-        <textarea ref="composer" v-model="message" :disabled="draftLoading" :aria-label="t('agent.session.message')" class="max-h-40 !min-h-0 h-14 w-full resize-none rounded-lg border-0 bg-transparent p-2 text-sm focus:ring-0" rows="2" @input="editFailedRequest(); resizeComposer()" @keydown="composerKeydown" :placeholder="t('agent.session.placeholder')" maxlength="4000" />
-        <div class="flex items-center justify-between gap-2"><span class="text-xs text-slate-500">{{ turnRunning ? t('agent.ui.replyBusy') : '' }}</span><Button v-if="turnRunning" type="button" variant="outline" :disabled="stoppingTurn" @click="stopCurrentTurn">{{ stoppingTurn ? L('正在停止', 'Stopping') : L('停止回复', 'Stop response') }}</Button><Button v-if="!turnRunning && taskBlocked && !compact" type="button" variant="outline" :disabled="busy || draftLoading || Boolean(pendingRequest) || !message.trim()" @click="submitMessage(undefined, undefined, 'new_task')">{{ L('以此目标新建研究任务', 'Start a new research task') }}</Button><Button v-if="!turnRunning" type="submit" :disabled="initializing || draftLoading || busy || (!message.trim() && !Object.keys(pendingFiles).length && !draftContext && !pendingRequest)">{{ pendingRequest ? t('agent.session.retrySend') : t('agent.session.send') }}</Button></div>
+        <textarea ref="composer" v-model="message" :disabled="draftLoading" :aria-label="t('agent.session.message')" class="agent-composer-input" rows="1" @input="editFailedRequest()" @keydown="composerKeydown" :placeholder="t('agent.session.placeholder')" maxlength="4000" />
+        <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+          <div class="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+            <Button v-if="!taskBlocked" type="button" variant="ghost" class="h-8 px-2 text-muted-foreground" :disabled="busy || computing || turnRunning" :aria-expanded="addOpen" :class="addOpen ? 'bg-accent text-primary' : ''" @click="addOpen = !addOpen"><Paperclip aria-hidden="true" />{{ t('agent.session.add') }}</Button>
+            <span v-if="turnRunning" class="text-xs text-muted-foreground">{{ t('agent.ui.replyBusy') }}</span>
+          </div>
+          <div class="flex flex-wrap items-center justify-end gap-2">
+            <Button v-if="turnRunning" type="button" variant="outline" class="h-8" :disabled="stoppingTurn" @click="stopCurrentTurn">{{ stoppingTurn ? L('正在停止', 'Stopping') : L('停止回复', 'Stop response') }}</Button>
+            <Button v-if="!turnRunning && taskBlocked && !compact" type="button" variant="outline" class="h-8" :disabled="busy || draftLoading || Boolean(pendingRequest) || !message.trim()" @click="submitMessage(undefined, undefined, 'new_task')">{{ L('以此目标新建研究任务', 'Start a new research task') }}</Button>
+            <Button v-if="!turnRunning" type="submit" class="h-8" :disabled="initializing || draftLoading || busy || (!message.trim() && !Object.keys(pendingFiles).length && !draftContext && !pendingRequest)">{{ pendingRequest ? t('agent.session.retrySend') : t('agent.session.send') }}</Button>
+          </div>
+        </div>
       </form>
       <p v-if="exportNote" role="status" class="text-sm">{{ exportNote }}</p>
 
     </section>
-    <template #auxiliary><div class="agent-details space-y-4">
-      <section v-if="!session" class="details-empty"><Layers3 class="h-8 w-8" aria-hidden="true" /><h3>{{ L('任务工作区', 'Task workspace') }}</h3><p>{{ L('输入、方案与运行结果会显示在这里。', 'Inputs, plans and results appear here.') }}</p></section>
-      <section v-else class="task-overview"><div class="flex items-center justify-between gap-3"><span class="text-xs font-medium text-slate-500">{{ L('当前任务', 'Current task') }}</span><span class="status-badge status-active">{{ phaseLabel(session.phase) }}</span></div><p class="mt-3 text-sm font-medium leading-relaxed text-slate-800 [overflow-wrap:anywhere]">{{ session.goal }}</p></section>
+    <template #panel-header>
+      <div class="flex min-w-0 flex-1 items-center justify-between gap-2">
+        <h2 class="truncate text-base font-semibold">{{ t('agent.ui.details') }}</h2>
+        <Button v-if="showStructureLink" size="sm" variant="ghost" class="h-9 shrink-0 px-2 text-primary" @click="openStructureSelection">
+          <Eye class="size-4" aria-hidden="true" />{{ L('查看结构', 'View structure') }}
+        </Button>
+      </div>
+    </template>
+    <template #auxiliary><div ref="detailBody" class="agent-details" :class="compact ? 'space-y-4' : 'space-y-3'">
+      <section v-if="session && compact" class="task-overview"><div class="flex items-center justify-between gap-3"><span class="text-xs font-medium text-slate-500">{{ L('当前任务', 'Current task') }}</span><span class="status-badge status-active">{{ phaseLabel(session.phase) }}</span></div><p class="mt-3 text-sm font-medium leading-relaxed text-slate-800 [overflow-wrap:anywhere]">{{ session.goal }}</p></section>
       <div v-if="session?.last_error === 'SESSION_RECONCILIATION_FAILED'" role="alert" class="space-y-2 rounded border p-3 text-sm"><p>{{ L('状态同步失败，已有任务和结果已保留。','State synchronization failed. Existing tasks and results are preserved.') }}</p><Button :disabled="busy || Boolean(turnRunning)" @click="sendCommand('retry_session')">{{ L('重试状态同步','Retry synchronization') }}</Button></div>
       <div v-if="!taskBlocked && session?.last_error === 'SAFETY_ASSESSMENT_REQUIRED'" role="alert" class="rounded border p-3 text-sm">{{ L('此历史任务需要明确研究目标后才能继续。请在对话中补充目标，已有任务和结果已保留。','Clarify the research goal in the conversation before continuing this historical task. Existing tasks and results are preserved.') }}</div>
       <div v-if="specLoadError" role="alert" class="space-y-2 text-sm text-red-700"><p>{{ specLoadError }}</p><Button variant="outline" :disabled="busy" @click="retrySpecs">{{ L('重新加载参数','Reload parameters') }}</Button></div>
@@ -161,21 +206,21 @@
       <template v-for="proposal in [...(session?.proposals || [])].reverse().filter(p => p.kind !== 'task_plan' && isCurrentProposal(p) && (!session?.task_plan || p.kind === 'prepare'))" :key="proposal.id">
       <Button v-if="proposalActionTargets[proposal.id]" variant="outline" class="w-full justify-between" @click="locateProposal(proposal)">{{ proposalTitle(proposal) }}<ArrowLeft class="h-4 w-4" aria-hidden="true" /></Button>
       <Teleport :to="proposalActionTargets[proposal.id] || 'body'" :disabled="!proposalActionTargets[proposal.id]">
-      <article :id="`proposal-${proposal.id}`" class="proposal-content space-y-3" :class="{ 'rounded-xl border bg-white p-4': !proposalActionTargets[proposal.id] }">
+      <article :id="`proposal-${proposal.id}`" class="proposal-content space-y-3" :class="{ 'rounded-lg border bg-white p-4': !proposalActionTargets[proposal.id] }">
         <details :open="proposal.status === 'pending'" class="space-y-3"><summary class="cursor-pointer">
-        <h3 v-if="proposal.kind === 'prepare'" class="font-semibold">{{ intentLabel(proposal.kind) }} · {{ statusLabel(proposal.status) }}</h3>
+        <h3 v-if="proposal.kind === 'prepare'" class="font-semibold">{{ intentLabel(proposal.kind) }} / {{ statusLabel(proposal.status) }}</h3>
         <h3 v-else class="flex flex-wrap items-center justify-between gap-2 font-semibold">{{ intentLabel(proposal.kind) }}<span class="rounded-full px-2.5 py-1 text-xs font-medium" :class="proposal.status === 'approved' ? 'bg-emerald-50 text-emerald-700' : proposal.status === 'pending' ? 'bg-amber-50 text-amber-800' : 'bg-slate-100 text-slate-600'">{{ statusLabel(proposal.status) }}</span></h3>
         </summary>
         <PreparationSummary v-if="proposal.kind === 'prepare'" :payload="proposal.payload" :pending="proposal.status === 'pending'" :filename="fileNames[proposal.payload.protein_file_id]" />
         <Button v-if="proposal.kind === 'prepare'" variant="outline" :disabled="proposal.job_status === 'succeeded' && (busy || Boolean(turnRunning) || computing)" @click="openPreparation(proposal)">{{ t(proposal.job_status === 'succeeded' && proposal.execution.prepared_receptor_id ? 'agent.session.defineSite' : 'agent.ui.reviewPreparation') }}</Button>
         <dl v-if="proposal.kind === 'workflow'" class="grid gap-3 rounded-lg bg-slate-50 p-3 text-sm sm:grid-cols-2"><div><dt class="text-xs text-slate-500">{{ t('agent.session.model') }}</dt><dd class="mt-1 font-semibold uppercase text-slate-800">{{ proposal.payload.effective_generation.engine }}</dd></div><div><dt class="text-xs text-slate-500">{{ t('agent.session.generationCount') }}</dt><dd class="mt-1 font-semibold text-slate-800">{{ proposal.payload.effective_generation.num_molecules || proposal.payload.effective_generation.target_num_molecules }} {{ t('agent.session.candidates') }}</dd></div></dl>
         <PostprocessingDraftCard v-if="proposal.kind === 'postprocessing'" :initial="proposal.payload" :source-job-id="proposal.payload.postprocessing?.source_job_id || postprocessingSourceJobId" :context-id="session?.assets.protein_context_id" :datasets="datasets" :metrics="spec?.metrics || {}" :interaction-types="spec?.interaction_types || []" :residues="spec?.residues || []" :busy="busy" @dirty="inlineDirty[proposal.id] = $event" @save="savePostprocessingDraft" @skip="skipPostprocessing" />
-        <div v-if="proposal.kind === 'workflow'" class="flex flex-wrap items-center gap-3 text-sm"><span>{{ t('agent.ui.planVersion', {version:proposal.payload.plan_version}) }}</span><details v-if="isCurrentProposal(proposal)" class="w-full rounded-lg border p-3"><summary class="cursor-pointer font-medium">{{ t('agent.ui.editPlan') }}</summary><WorkflowParameters :key="proposal.action_hash" class="mt-3" :proposal="proposal" :filters="proposal.workflow?.prefilter_conditions || session?.workflow?.prefilter_conditions || []" :generators="availableGenerators" :edit-spec="session?.confirmed_fields.delete_edit_spec_id?.value" :edit-mode="session?.delete_edit?.mode" :busy="busy || Boolean(turnRunning)" :show-actions="true" :initial-draft="editorDrafts.workflow?.proposalId === proposal.id ? editorDrafts.workflow?.changes : undefined" @dirty="inlineDirty[proposal.id] = $event" @draft="workflowLocalDraft = $event" @save="(patch, version) => saveWorkflow(patch, version, proposal)" /><Button size="sm" variant="ghost" :disabled="busy" @click="saveParameterDraft(proposal)">{{ L('保存参数草稿','Save parameter draft') }}</Button></details><Button v-if="proposal.payload.effective_generation?.engine === 'delete' && isCurrentProposal(proposal)" variant="outline" :disabled="busy || turnRunning" @click="openEditor('delete')">{{ t('agent.session.deleteVisualEdit') }}</Button></div>
+        <div v-if="proposal.kind === 'workflow'" class="flex flex-wrap items-center gap-3 text-sm"><span>{{ t('agent.ui.planVersion', {version:proposal.payload.plan_version}) }}</span><details v-if="isCurrentProposal(proposal)" class="w-full rounded-lg border p-3"><summary class="cursor-pointer font-medium">{{ t('agent.ui.editPlan') }}</summary><WorkflowParameters :key="proposal.action_hash" class="mt-3" :proposal="proposal" :filters="proposal.workflow?.prefilter_conditions || session?.workflow?.prefilter_conditions || []" :generators="availableGenerators" :edit-spec="session?.confirmed_fields.delete_edit_spec_id?.value" :edit-mode="session?.delete_edit?.mode" :busy="busy || Boolean(turnRunning)" :show-actions="true" :show-version="false" :initial-draft="editorDrafts.workflow?.proposalId === proposal.id ? editorDrafts.workflow?.changes : undefined" @dirty="inlineDirty[proposal.id] = $event" @draft="workflowLocalDraft = $event" @save="(patch, version) => saveWorkflow(patch, version, proposal)" /><Button size="sm" variant="ghost" :disabled="busy" @click="saveParameterDraft(proposal)">{{ L('保存参数草稿','Save parameter draft') }}</Button></details><Button v-if="proposal.payload.effective_generation?.engine === 'delete' && isCurrentProposal(proposal)" variant="outline" :disabled="busy || turnRunning" @click="openEditor('delete')">{{ t('agent.session.deleteVisualEdit') }}</Button></div>
         <details><summary class="cursor-pointer text-sm">{{ t('agent.ui.advanced') }}</summary><pre class="max-h-60 overflow-auto whitespace-pre-wrap text-xs">{{ JSON.stringify({proposal_id:proposal.id,input_revision:proposal.input_revision,payload:proposal.payload,action_hash:proposal.action_hash}, null, 2) }}</pre></details>
         <p v-if="inlineDirty[proposal.id]" class="text-sm text-amber-800">{{ t('agent.ui.dirtyApproval') }}</p><Button v-if="proposal.kind !== 'prepare' && isCurrentProposal(proposal) && !session?.task_plan" :disabled="busy || turnRunning || Boolean(editorProposal) || inlineDirty[proposal.id]" @click="approve(proposal)">{{ t('agent.session.approve') }}</Button>
         </details>
         <p v-if="proposal.job_status" class="text-sm" role="status">{{ proposal.kind === 'prepare' ? t('agent.session.preparationStatus') : 'TarPass: ' }}{{ statusLabel(proposal.job_status) }}</p>
-        <p v-if="proposal.workflow" class="rounded-lg bg-blue-50 p-3 text-sm text-blue-800" role="status">{{ t('agent.session.generationStatus') }}{{ generationStepLabel(proposal.workflow.generation?.status) }}<span v-if="proposal.workflow.postprocessing?.status !== 'skipped'"> · TarPass: {{ workflowStepLabel(proposal.workflow.postprocessing?.status, proposal.workflow.generation?.status) }}</span></p>
+        <p v-if="proposal.workflow" class="rounded-lg bg-blue-50 p-3 text-sm text-blue-800" role="status">{{ t('agent.session.generationStatus') }}{{ generationStepLabel(proposal.workflow.generation?.status) }}<span v-if="proposal.workflow.postprocessing?.status !== 'skipped'"> / TarPass: {{ workflowStepLabel(proposal.workflow.postprocessing?.status, proposal.workflow.generation?.status) }}</span></p>
         <div class="flex flex-wrap gap-3 text-sm text-blue-700">
 
 
@@ -194,8 +239,8 @@
         <p class="text-xs leading-relaxed text-slate-500">{{ t('agent.session.resultScopeHint') }}</p>
         <div class="flex flex-wrap items-center gap-2"><Button v-if="candidateResultRoute(set)" as-child size="sm"><button type="button" @click="openResults(set.postprocessing_job_id!, set.id)">{{ L('查看此候选集合', 'View this candidate set') }}</button></Button><span v-else class="text-xs text-slate-500">{{ t('agent.session.resultUnavailable') }}</span><select :value="exportPoses[set.id] || 'docked'" @change="exportPoses[set.id] = ($event.target as HTMLSelectElement).value" :aria-label="L('导出姿态','Export pose')" class="rounded border bg-white p-1 text-xs"><option value="docked">Docked</option><option v-if="set.summary.artifacts?.original_sdf" value="original">Original</option></select><details class="relative"><summary class="cursor-pointer rounded border bg-white px-3 py-2 text-xs">{{ t('agent.ui.export') }}</summary><div class="flex flex-wrap gap-2 py-2"><Button v-for="format in ['csv', 'sdf', 'json']" :key="format" size="sm" variant="outline" :disabled="busy" @click="download(set.id, format)">{{ format.toUpperCase() }}</Button></div></details><Button v-if="!taskBlocked && session?.phase === 'results_ready'" size="sm" variant="outline" @click="resetSelection">{{ t('agent.ui.selectionAction') }}</Button></div>
       </article></div></details>
-      <details v-if="relatedPostprocessing.length" class="border-t pt-3"><summary class="cursor-pointer text-sm">{{ L('评价历史', 'Evaluation History') }}</summary><div class="mt-3 space-y-2"><Button v-for="job in relatedPostprocessing" :key="job.id" size="sm" variant="outline" @click="openResults(job.id)">TarPass · {{ statusLabel(job.status) }}</Button></div></details>
-      <details v-if="session?.proposals.length" class="border-t pt-3 text-sm"><summary class="cursor-pointer text-slate-500">{{ L('历史方案与结果', 'Previous plans and results') }}</summary><div class="mt-3 space-y-3"><details v-for="proposal in session.proposals.filter(p => p.status !== 'pending')" :key="proposal.id" class="rounded border p-3"><summary class="cursor-pointer">{{ proposal.kind === 'task_plan' ? L('阶段方案', 'Stage plan') : intentLabel(proposal.kind) }} · {{ proposal.payload.task_plan?.workflow?.generator || proposal.payload.effective_generation?.engine || '' }} · v{{ proposal.payload.task_plan_version || proposal.payload.plan_version || 1 }} · {{ statusLabel(proposal.status) }}</summary><dl class="mt-3 space-y-2"><div v-for="(value,key) in proposal.payload.task_plan?.workflow?.generation || proposal.payload.effective_generation || {}" :key="key" class="flex flex-wrap justify-between gap-2"><dt>{{ key }}</dt><dd class="max-w-full break-words">{{ typeof value === 'object' ? JSON.stringify(value) : value }}</dd></div></dl><div class="mt-3 flex flex-wrap gap-2"><Button v-if="proposal.workflow?.generation?.job_id" size="sm" variant="outline" @click="openResults(proposal.workflow.generation.job_id)">{{ t('agent.session.viewGeneration') }}</Button><Button v-if="proposal.workflow?.postprocessing?.job_id" size="sm" variant="outline" @click="openResults(proposal.workflow.postprocessing.job_id)">{{ t('agent.session.viewTarpass') }}</Button></div></details><Button v-for="draft in savedDrafts" :key="draft.id" size="sm" variant="outline" @click="restoreEditorDraft(draft.kind, draft)">{{ L('恢复草稿', 'Restore draft') }} · {{ draftLabel(draft.kind) }}</Button></div></details>
+      <details v-if="relatedPostprocessing.length" class="border-t pt-3"><summary class="cursor-pointer text-sm">{{ L('评价历史', 'Evaluation History') }}</summary><div class="mt-3 space-y-2"><Button v-for="job in relatedPostprocessing" :key="job.id" size="sm" variant="outline" @click="openResults(job.id)">TarPass / {{ statusLabel(job.status) }}</Button></div></details>
+      <details v-if="session?.proposals.length" class="border-t pt-3 text-sm"><summary class="cursor-pointer text-slate-500">{{ L('历史方案与结果', 'Previous plans and results') }}</summary><div class="mt-3 space-y-3"><details v-for="proposal in session.proposals.filter(p => p.status !== 'pending')" :key="proposal.id" class="rounded border p-3"><summary class="cursor-pointer">{{ proposal.kind === 'task_plan' ? L('阶段方案', 'Stage plan') : intentLabel(proposal.kind) }} / {{ proposal.payload.task_plan?.workflow?.generator || proposal.payload.effective_generation?.engine || '' }} / v{{ proposal.payload.task_plan_version || proposal.payload.plan_version || 1 }} / {{ statusLabel(proposal.status) }}</summary><dl class="mt-3 space-y-2"><div v-for="(value,key) in proposal.payload.task_plan?.workflow?.generation || proposal.payload.effective_generation || {}" :key="key" class="flex flex-wrap justify-between gap-2"><dt>{{ key }}</dt><dd class="max-w-full break-words">{{ typeof value === 'object' ? JSON.stringify(value) : value }}</dd></div></dl><div class="mt-3 flex flex-wrap gap-2"><Button v-if="proposal.workflow?.generation?.job_id" size="sm" variant="outline" @click="openResults(proposal.workflow.generation.job_id)">{{ t('agent.session.viewGeneration') }}</Button><Button v-if="proposal.workflow?.postprocessing?.job_id" size="sm" variant="outline" @click="openResults(proposal.workflow.postprocessing.job_id)">{{ t('agent.session.viewTarpass') }}</Button></div></details><Button v-for="draft in savedDrafts" :key="draft.id" size="sm" variant="outline" @click="restoreEditorDraft(draft.kind, draft)">{{ L('恢复草稿', 'Restore draft') }} / {{ draftLabel(draft.kind) }}</Button></div></details>
       <Button v-if="computing" variant="outline" :disabled="busy" @click="cancel">{{ t('agent.session.stop') }}</Button>
       <details v-if="!taskBlocked && !session?.task_plan && !(currentPostprocessingProposal && inlineProposal(currentPostprocessingProposal)) && session?.assets.protein_context_id && (session.workflow || session.presentation?.research_plan) && ['awaiting_workflow_approval', 'awaiting_postprocessing_approval', 'executing', 'results_ready'].includes(session.phase)" class="space-y-2 border-t pt-3" @toggle="loadDatasetsOnDetails">
         <summary>{{ L('评价设置','Evaluation Settings') }}</summary>
@@ -209,17 +254,19 @@
         <p v-if="metricDescription(sortBy)" class="text-sm text-slate-600">{{ metricDescription(sortBy) }}</p>
         <div class="selection-options"><label class="space-y-1 text-sm"><span>{{ L('排序方向', 'Order') }}</span><select v-model="descending" class="block w-full rounded border p-2"><option :value="false">{{ L('从低到高', 'Low to high') }}</option><option :value="true">{{ L('从高到低', 'High to low') }}</option></select></label><label class="space-y-1 text-sm"><span>{{ L('保留数量', 'Keep count') }}</span><input v-model="topK" type="number" min="1" max="10000" :placeholder="L('全部', 'All')" class="block w-full min-w-0 rounded border p-2" /></label></div>
         <Button variant="outline" :disabled="busy || !selectionValid" @click="previewCandidates">{{ L('预览筛选结果', 'Preview selection') }}</Button>
-        <div v-if="selectionPreview" class="space-y-3 rounded-lg border bg-slate-50 p-3"><p role="status">{{ L('符合条件', 'Matching') }} {{ selectionPreview.total }} · {{ L('将保存', 'To save') }} {{ selectionPreview.count }}</p><p v-if="selectionPreview.rows.length" class="break-words text-sm">{{ selectionPreview.rows.map(row => row.molecule_id).join(', ') }}</p><label class="block space-y-1 text-sm"><span>{{ L('集合名称', 'Collection name') }}</span><input v-model="candidateName" maxlength="120" class="block w-full rounded border p-2" /></label><Button :disabled="busy || !selectionPreview.count || !candidateName.trim()" @click="selectCandidates">{{ L('保存候选集合', 'Save candidate set') }}</Button></div>
+        <div v-if="selectionPreview" class="space-y-3 rounded-lg border bg-slate-50 p-3"><p role="status">{{ L('符合条件', 'Matching') }} {{ selectionPreview.total }} / {{ L('将保存', 'To save') }} {{ selectionPreview.count }}</p><p v-if="selectionPreview.rows.length" class="break-words text-sm">{{ selectionPreview.rows.map(row => row.molecule_id).join(', ') }}</p><label class="block space-y-1 text-sm"><span>{{ L('集合名称', 'Collection name') }}</span><input v-model="candidateName" maxlength="120" class="block w-full rounded border p-2" /></label><Button :disabled="busy || !selectionPreview.count || !candidateName.trim()" @click="selectCandidates">{{ L('保存候选集合', 'Save candidate set') }}</Button></div>
       </section>
       <p v-if="error" role="alert" class="text-sm text-red-700">{{ error }}</p>
-    </div></template></WorkspaceLayout>
+    </div>
+      <section v-if="!hasRenderedDetails" class="details-empty"><Layers3 class="h-8 w-8" aria-hidden="true" /><p>{{ L('暂无任务详情', 'No task details yet') }}</p></section>
+    </template></WorkspaceLayout>
     <Dialog :open="!taskBlocked && Boolean(editorProposal)" @update:open="closeWorkflow"><DialogContent @close-auto-focus.prevent="workflowFocus?.focus()" class="max-h-[90dvh] w-[95vw] max-w-3xl overflow-y-auto" :aria-describedby="undefined"><DialogTitle>{{ t('agent.ui.editPlan') }}</DialogTitle><p class="text-xs text-slate-500">{{ t('agent.ui.draftChanged') }}</p><WorkflowParameters v-if="editorProposal" :key="editorProposal.id" :proposal="editorProposal" :filters="editorFilters" :generators="availableGenerators" :edit-spec="session?.confirmed_fields.delete_edit_spec_id?.value" :edit-mode="session?.delete_edit?.mode" :busy="busy || !isCurrentProposal(editorProposal)" :show-actions="true" @dirty="editorDirty = $event" @draft="workflowLocalDraft = $event" :initial-draft="editorDrafts.workflow?.revision === session?.input_revision ? editorDrafts.workflow?.changes : undefined" @save="saveWorkflow" /><p v-if="editorProposal && !isCurrentProposal(editorProposal)" role="alert" class="text-amber-800">{{ t('agent.ui.invalidEditor') }}</p><p v-if="error" role="alert" class="text-red-700">{{ error }}</p></DialogContent></Dialog>
-    <Dialog :open="!taskBlocked && Boolean(reviewProposal || structureSelection)" @update:open="closePreparation"><DialogContent @close-auto-focus.prevent="restorePreparationFocus" class="flex flex-col gap-2 overflow-hidden p-4" :class="workspaceExpanded ? 'h-dvh w-screen max-w-none rounded-none sm:rounded-none' : 'h-[88dvh] w-[94vw] max-w-[1320px]'" :aria-describedby="undefined"><div class="flex shrink-0 flex-wrap items-center justify-between gap-3 pr-10"><DialogTitle>{{ t(structureSelection ? 'agent.ui.completeStructure' : 'agent.ui.reviewMode') }}</DialogTitle><Button variant="outline" size="sm" @click="workspaceExpanded = !workspaceExpanded">{{ t(workspaceExpanded ? 'platform.collapseWorkspace' : 'platform.expandWorkspace') }}</Button></div><p class="text-xs text-slate-500">{{ t('agent.ui.inputVersion', {version:reviewRevision ?? t('agent.ui.unavailable')}) }} · {{ reviewState.dirty ? t('agent.ui.localDraft') : reviewReadonly ? t(structureSelection ? 'agent.ui.structureChanged' : 'agent.ui.readonly') : t('agent.ui.noChanges') }}</p>
-      <ProteinPreparation v-if="reviewProposal || structureSelection" :key="(reviewProposal?.id || structureSelection?.session_id) + String(reviewRevision)" :review="reviewProposal?.payload" :selection="structureSelection || undefined" :review-readonly="reviewReadonly" @review-state="reviewState = $event"><template #assistant><p class="text-sm font-semibold">{{ session?.goal }}</p><p v-if="session" class="text-xs text-muted-foreground">{{ phaseLabel(session.phase) }}</p><textarea v-model="message" :aria-label="t('agent.session.message')" :placeholder="t('agent.session.placeholder')" :readonly="Boolean(pendingRequest)" class="min-h-32 w-full resize-y border p-3 text-sm" maxlength="4000" @keydown="composerKeydown" /><Button :disabled="busy || turnRunning || !message.trim()" @click="submitMessage()">{{ t('agent.session.send') }}</Button><p v-if="error" role="alert" class="text-sm text-destructive">{{ error }}</p></template></ProteinPreparation>
+    <Dialog :open="!taskBlocked && Boolean(reviewProposal || structureSelection)" @update:open="closePreparation"><DialogContent @close-auto-focus.prevent="restorePreparationFocus" class="flex flex-col gap-2 overflow-hidden p-4" :class="workspaceExpanded ? 'h-dvh w-screen max-w-none rounded-none sm:rounded-none' : 'h-[88dvh] w-[94vw] max-w-[1320px]'" :aria-describedby="undefined"><div class="flex shrink-0 flex-wrap items-center justify-between gap-3 pr-10"><DialogTitle>{{ t(structureSelection ? 'agent.ui.completeStructure' : 'agent.ui.reviewMode') }}</DialogTitle><Button variant="outline" size="sm" @click="workspaceExpanded = !workspaceExpanded">{{ t(workspaceExpanded ? 'platform.collapseWorkspace' : 'platform.expandWorkspace') }}</Button></div><p class="text-xs text-slate-500">{{ t('agent.ui.inputVersion', {version:reviewRevision ?? t('agent.ui.unavailable')}) }} / {{ reviewState.dirty ? t('agent.ui.localDraft') : reviewReadonly ? t(structureSelection ? 'agent.ui.structureChanged' : 'agent.ui.readonly') : t('agent.ui.noChanges') }}</p>
+      <ProteinPreparation v-if="reviewProposal || structureSelection" :key="(reviewProposal?.id || structureSelection?.session_id) + String(reviewRevision)" :review="reviewProposal?.payload" :selection="structureSelection || undefined" :review-readonly="reviewReadonly" @review-state="reviewState = $event"><template #assistant><p class="text-sm font-semibold">{{ session?.goal }}</p><p v-if="session" class="text-xs text-muted-foreground">{{ phaseLabel(session.phase) }}</p><textarea v-model="message" :aria-label="t('agent.session.message')" :placeholder="t('agent.session.placeholder')" :readonly="Boolean(pendingRequest)" rows="1" class="h-12 min-h-0 max-h-[120px] w-full resize-y border p-2 text-sm" maxlength="4000" @keydown="composerKeydown" /><Button :disabled="busy || turnRunning || !message.trim()" @click="submitMessage()">{{ t('agent.session.send') }}</Button><p v-if="error" role="alert" class="text-sm text-destructive">{{ error }}</p></template></ProteinPreparation>
       <footer class="shrink-0 space-y-2 border-t pt-2 text-sm"><p v-if="reviewState.dirty" class="text-amber-800">{{ t('agent.ui.dirtyApproval') }}</p><p v-if="reviewSaved" class="text-emerald-800">{{ t('agent.ui.savedProposal') }}</p><p v-if="error" role="alert" class="text-red-700">{{ error }}</p><div class="flex flex-wrap justify-end gap-2"><Button variant="outline" :disabled="busy" @click="closePreparation(false)">{{ t('platform.returnConversation') }}</Button><Button v-if="reviewReadonly && (structureSelection || pendingProposal)" variant="outline" @click="showLatestPreparation">{{ t(structureSelection ? 'agent.ui.reloadStructure' : 'agent.ui.latest') }}</Button><Button v-if="!reviewReadonly && !structureSelection?.site" variant="outline" :disabled="busy || Boolean(turnRunning) || !reviewState.valid" @click="savePreparation(false)">{{ L('保存准备方案','Save preparation plan') }}</Button><Button v-if="!reviewReadonly" :disabled="busy || Boolean(turnRunning) || !reviewState.valid" @click="savePreparation(!structureSelection?.site)">{{ structureSelection?.site ? L('保存位点','Save site') : L('批准并执行蛋白准备','Approve and run protein preparation') }}</Button></div></footer>
     </DialogContent></Dialog>
-    <Dialog :open="Boolean(resultTarget)" @update:open="!$event && (resultTarget = null)"><DialogContent class="flex flex-col overflow-hidden p-4" :class="workspaceExpanded ? 'h-dvh w-screen max-w-none rounded-none sm:rounded-none' : 'h-[92dvh] w-[96vw] max-w-[1440px]'" :aria-describedby="undefined"><div class="flex items-center justify-between pr-10"><DialogTitle>{{ resultTarget?.candidateSetId ? L('候选集合', 'Candidate set') + ' · ' + (session?.candidate_sets.find(set => set.id === resultTarget?.candidateSetId)?.summary.name || '') : L('完整任务结果', 'Full run results') }}</DialogTitle><Button variant="outline" size="sm" @click="workspaceExpanded = !workspaceExpanded">{{ t(workspaceExpanded ? 'platform.collapseWorkspace' : 'platform.expandWorkspace') }}</Button></div><AgentResultWorkspace v-if="resultTarget" class="min-h-0 flex-1 overflow-auto" :job-id="resultTarget.jobId" :job-type="resultTarget.jobType as any" :session-id="session?.id" :candidate-set-id="resultTarget.candidateSetId" :read-only="resultReadOnly" @optimize="beginOptimization" @submitted="supplementarySubmitted" @prepare-postprocessing="preparePostprocessing" /></DialogContent></Dialog>
-    <Dialog :open="!taskBlocked && Boolean(optimizationSource)" @update:open="!$event && (optimizationSource = null)"><DialogContent :aria-describedby="undefined"><DialogTitle>{{ L('基于所选分子继续优化','Optimize selected molecule') }}</DialogTitle><p class="truncate font-mono text-sm">{{ optimizationSource?.smiles || optimizationSource?.moleculeId || optimizationSource?.resultId }}</p><label class="text-sm">{{ t('agent.session.model') }}<select v-model="optimizationEngine" class="ml-3 rounded border p-2"><option value="epso">EPSO</option><option value="delete">DELETE</option></select></label><p class="text-sm text-slate-600">{{ optimizationEngine === 'epso' ? L('使用完整分子进行二维性质优化。','Optimize properties using the complete molecular seed.') : L('使用所选三维姿态编辑片段；缺少姿态时先准备对接输入。','Edit fragments using the selected 3D pose; prepare docking inputs first when needed.') }}</p><Button :disabled="busy || computing || Boolean(turnRunning)" @click="deriveOptimization">{{ L('建立优化草案','Create optimization draft') }}</Button><p v-if="error" role="alert" class="text-sm text-red-700">{{ error }}</p></DialogContent></Dialog>
+    <Dialog :open="Boolean(resultTarget)" @update:open="!$event && (resultTarget = null)"><DialogContent class="flex flex-col overflow-hidden p-4" :class="workspaceExpanded ? 'h-dvh w-screen max-w-none rounded-none sm:rounded-none' : 'h-[92dvh] w-[96vw] max-w-[1440px]'" :aria-describedby="undefined"><div class="flex items-center justify-between pr-10"><DialogTitle>{{ resultTarget?.candidateSetId ? L('候选集合', 'Candidate set') + ' / ' + (session?.candidate_sets.find(set => set.id === resultTarget?.candidateSetId)?.summary.name || '') : L('完整任务结果', 'Full run results') }}</DialogTitle><Button variant="outline" size="sm" @click="workspaceExpanded = !workspaceExpanded">{{ t(workspaceExpanded ? 'platform.collapseWorkspace' : 'platform.expandWorkspace') }}</Button></div><AgentResultWorkspace v-if="resultTarget" class="min-h-0 flex-1 overflow-auto" :job-id="resultTarget.jobId" :job-type="resultTarget.jobType as any" :session-id="session?.id" :candidate-set-id="resultTarget.candidateSetId" :read-only="resultReadOnly" @optimize="beginOptimization" @submitted="supplementarySubmitted" @prepare-postprocessing="preparePostprocessing" /></DialogContent></Dialog>
+    <Dialog :open="!taskBlocked && Boolean(optimizationSource)" @update:open="!$event && (optimizationSource = null)"><DialogContent :aria-describedby="undefined"><DialogTitle>{{ L('基于所选分子继续优化','Optimize selected molecule') }}</DialogTitle><p class="truncate font-mono text-sm">{{ optimizationSource?.smiles || optimizationSource?.moleculeId || optimizationSource?.resultId }}</p><label class="text-sm">{{ t('agent.session.model') }}<select v-model="optimizationEngine" class="ml-3 rounded border p-2"><option value="epso">EPSO</option><option value="delete">DELETE</option></select></label><p class="text-sm text-slate-600">{{ optimizationEngine === 'epso' ? L('使用完整分子进行二维性质优化。','Optimize properties using the complete molecular seed.') : L('使用所选三维姿态编辑片段；缺少姿态时先准备对接输入。','Edit fragments using the selected 3D pose; prepare docking inputs first when needed.') }}</p><Button :disabled="busy || computing || Boolean(turnRunning)" @click="deriveOptimization">{{ L('建立优化草稿','Create optimization draft') }}</Button><p v-if="error" role="alert" class="text-sm text-red-700">{{ error }}</p></DialogContent></Dialog>
     <Dialog :open="!taskBlocked && Boolean(staleDraft)" @update:open="!$event && (staleDraft = null)"><DialogContent class="max-h-[85dvh] overflow-auto" :aria-describedby="undefined"><DialogTitle>{{ L('草稿需要重新核对','Review draft changes') }}</DialogTitle><p>{{ L('输入或方案已更新，请对照当前结构重新核对草稿。','Inputs or the plan changed. Review the draft against the current structure.') }}</p><pre class="max-h-80 overflow-auto whitespace-pre-wrap text-xs">{{ JSON.stringify(staleDraft?.changes, null, 2) }}</pre><Button :disabled="busy" @click="reviewStaleDraft">{{ L('打开当前版本核对','Review current version') }}</Button></DialogContent></Dialog>
     <Dialog :open="!taskBlocked && Boolean(deleteEditId)" @update:open="closeDelete"><DialogContent class="flex flex-col overflow-hidden p-4" :class="workspaceExpanded ? 'h-dvh w-screen max-w-none rounded-none sm:rounded-none' : 'h-[92dvh] w-[96vw] max-w-[1440px]'" :aria-describedby="undefined"><div class="flex items-center justify-between pr-10"><DialogTitle>{{ t('agent.session.deleteVisualEdit') }}</DialogTitle><Button variant="outline" size="sm" @click="workspaceExpanded = !workspaceExpanded">{{ t(workspaceExpanded ? 'platform.collapseWorkspace' : 'platform.expandWorkspace') }}</Button></div><DeleteEditorWorkspace v-if="deleteEditId" ref="deleteEditor" class="min-h-0 flex-1" :edit-session-id="deleteEditId" embedded show-actions show-protein :save-label="L('保存并返回对话','Save and return to conversation')" :close-label="t('platform.returnConversation')" @state="deleteDirty = $event.dirty" @saved="deleteSaved" @cancelled="deleteEditId = ''; deleteDirty = false" @close="closeDelete(false)" @error="error = $event" /><p v-if="error" role="alert" class="text-sm text-red-700">{{ error }}</p></DialogContent></Dialog>
     <Dialog v-if="closeIntent" :open="true" @update:open="!$event && (closeIntent = null)"><DialogContent class="z-[70]" :aria-describedby="undefined"><DialogTitle>{{ L('有未保存的改动','Unsaved changes') }}</DialogTitle><div class="flex flex-wrap gap-2"><Button :disabled="busy" @click="finishEditorClose(true)">{{ L('保存草稿并关闭','Save draft and close') }}</Button><Button variant="outline" :disabled="busy" @click="finishEditorClose(false)">{{ L('放弃改动','Discard changes') }}</Button><Button variant="ghost" @click="closeIntent = null">{{ L('继续编辑','Keep editing') }}</Button></div><p v-if="error" role="alert">{{ error }}</p></DialogContent></Dialog>
@@ -228,11 +275,13 @@
 </template>
 
 <script setup lang="ts">
+import './assistant.css'
 import { createPagePoller } from '@/utils/pagePolling'
 import { defaultPrefilters } from '@/utils/tarpassDefaults'
 import WorkspaceLayout from '@/components/workbench/WorkspaceLayout.vue'
-import { useElementSize } from '@vueuse/core'
+import { useElementSize, useMutationObserver } from '@vueuse/core'
 import { useWorkspaceState } from '@/composables/useWorkspace'
+import { requestConfirmation } from '@/composables/useConfirmation'
 import request from '@/utils/request'
 import { sessionPhaseLabel } from '@/utils/taskPresentation'
 import ClarificationForm from './ClarificationForm.vue'
@@ -256,7 +305,7 @@ import TaskPlanCard from './TaskPlanCard.vue'
 import TarPassFilterEditor from '@/components/molecule/TarPassFilterEditor.vue'
 import { useTarPassMetrics, expandFilters, filterDrafts, validFilters, type MetricFilterDraft } from '@/components/molecule/useTarPassMetrics'
 import { candidateResultRoute, clarificationMessage, clarificationRequirements, isStructuralRequirement, proposalTurnId, requirementKind, validRequirementAnswer } from './sessionPresentation'
-import { ArrowLeft, Check, CircleStop, ClipboardCheck, Files, FileText, Layers3, LoaderCircle, PanelLeft, PanelRight, Paperclip, RotateCcw, Sparkles, SquarePen, Trash2, Upload, X } from 'lucide-vue-next'
+import { ArrowLeft, Bot, Check, CircleStop, ClipboardCheck, Eye, Files, FileText, Layers3, LoaderCircle, PanelLeft, PanelRight, Paperclip, RotateCcw, Sparkles, SquarePen, Trash2, Upload, X } from 'lucide-vue-next'
 import { workflowCommand, openWorkflowEditor, saveWorkflowEditor, saveWorkflowEditorDraft, getWorkflowEditor, cancelWorkflowEditor } from "@/api/workflowCommands"
 import { uploadProteinDataset, ensureProteinFile, getProteinContext } from '@/api/proteinContext'
 import { useI18n } from 'vue-i18n'
@@ -282,6 +331,27 @@ const route = useRoute(), router = useRouter()
 const retention = useRetentionStore()
 const websocket = inject<WebSocketManager>('websocket')
 const session = ref<AgentSessionState | null>(null), history = ref<Array<{id: string; goal: string; phase: string}>>([])
+const conversationRows = computed(() => {
+  const dates = new Intl.DateTimeFormat(locale.value, { year: 'numeric', month: 'long', day: 'numeric' })
+  const times = new Intl.DateTimeFormat(locale.value, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+  let previousDay = ''
+  return (session.value?.turns || []).map(turn => {
+    const created = new Date(turn.created_at)
+    const validDate = Number.isFinite(created.getTime())
+    const day = validDate ? dates.format(created) : ''
+    const dayLabel = day && day !== previousDay ? day : ''
+    if (day) previousDay = day
+    const source = !turn.trigger && (!turn.source || turn.source === 'chat') ? 'chat' : turn.trigger ? 'system' : 'action'
+    const message = typeof turn.response.message === 'string' ? turn.response.message.trim() : ''
+    // Only a short, plain completed record is a candidate for the compact row.
+    // Cards, alerts, and any other rendered content keep the normal layout.
+    const brief = source !== 'chat' && turn.status === 'completed' && message.length > 0
+      && message.length <= 80 && !/[\r\n]/.test(message)
+      && !turn.response.error_code && !turn.response.warnings?.length
+      && turn.response.safety_decision !== 'refuse'
+    return { turn, source, dayLabel, timeLabel: validDate ? times.format(created) : '', brief }
+  })
+})
 const taskBlocked = computed(() => session.value?.research_task_state === 'blocked')
 function canActOnTurn(turn: AgentSessionTurn) {
   return !taskBlocked.value && (turn.research_task_id || null) === (session.value?.research_task_id || null) && turn.response.safety_decision !== 'refuse'
@@ -304,7 +374,18 @@ const navigationOpen = ref(false), workspaceLayout = ref<InstanceType<typeof Wor
 const { detailsOpen: savedDetailsOpen } = useWorkspaceState('agent-stage-details', () => String(session.value?.id || route.query.session_id || attachedSessionId.value || 'draft'), { detailsOpen: false })
 const { width: workspaceWidth } = useElementSize(() => workspaceLayout.value?.$el)
 const desktopDetails = computed(() => !props.compact && workspaceWidth.value >= 768)
-const detailsOpen = computed({ get: () => desktopDetails.value || savedDetailsOpen.value, set: open => { savedDetailsOpen.value = open } })
+const showStructureLink = computed(() => !props.compact && !taskBlocked.value && Boolean(session.value?.assets.protein_dataset_id || session.value?.assets.protein_context_id || session.value?.assets.prepared_receptor_id))
+const detailBody = ref<HTMLElement | null>(null)
+const hasRenderedDetails = ref(false)
+// WorkspaceLayout keeps the hidden panel mounted, so a new detail can reopen it.
+const updateDetailBody = () => { hasRenderedDetails.value = Boolean(detailBody.value?.childElementCount) }
+watch(detailBody, updateDetailBody, { flush: 'post' })
+useMutationObserver(detailBody, updateDetailBody, { childList: true })
+const autoDetails = computed(() => desktopDetails.value && (hasRenderedDetails.value || showStructureLink.value))
+const detailsOpen = computed({
+  get: () => autoDetails.value || savedDetailsOpen.value,
+  set: open => { savedDetailsOpen.value = open },
+})
 function toggleNavigation() {
   navigationOpen.value = !navigationOpen.value
   if (navigationOpen.value && !desktopDetails.value) detailsOpen.value = false
@@ -444,6 +525,13 @@ const taskPlanStateLabel = (state: string) => ({awaiting_approval:L('待确认',
 function proposalNeedsAction(proposal: Proposal) {
   return !taskBlocked.value && (proposal.id === session.value?.task_plan?.proposal_id ? ['awaiting_approval','paused','blocked'].includes(session.value.task_plan.state) : isCurrentProposal(proposal))
 }
+function archivedInfoCard(proposal: Proposal) {
+  const expired = proposal.status === 'stale' || (proposal.status === 'pending' && !isCurrentProposal(proposal))
+  return expired && proposal.id !== session.value?.task_plan?.proposal_id
+    && !proposalNeedsAction(proposal) && !inlineProposal(proposal)
+    && !proposal.job_status && !proposal.workflow && !Object.keys(proposal.execution || {}).length
+    && Boolean(proposalGeneration(proposal) || proposal.payload.task_plan?.stage === 'postprocessing')
+}
 function proposalStateLabel(proposal: Proposal) {
   if (proposal.status === 'stale') return L('已失效','Expired')
   if (proposal.id === session.value?.task_plan?.proposal_id) return taskPlanStateLabel(session.value!.task_plan!.state)
@@ -575,7 +663,6 @@ const phaseLabel = (phase: string) => taskBlocked.value ? L('已拒绝','Refused
 const markdown = new MarkdownIt({ html: false, linkify: true, breaks: true })
 const composer = ref<HTMLTextAreaElement | null>(null)
 const attachmentInput = ref<HTMLInputElement | null>(null)
-watch(message, async () => { await nextTick(); if (composer.value) { composer.value.style.height = 'auto'; composer.value.style.height = `${Math.min(160, Math.max(48, composer.value.scrollHeight))}px` } })
 const conversation = ref<HTMLElement | null>(null), nearBottom = ref(true), hasNewMessages = ref(false)
 const draftContext = ref(''), draftId = ref(randomUUID()), pendingRequest = ref<Record<string, any> | null>(null)
 const pendingFiles = ref<Record<string, DraftAttachment>>({})
@@ -695,7 +782,11 @@ async function switchComposer(id: string) {
 const hasUnsavedInput = () => Boolean(message.value.trim() || Object.values(pendingFiles.value).some(item => item.file && !item.datasetId) || editorDirty.value || reviewState.value.dirty || Boolean(session.value?.proposals.some(p => inlineDirty.value[p.id])))
 function confirmUnload(event: BeforeUnloadEvent) { if (hasUnsavedInput()) { event.preventDefault(); event.returnValue = '' } }
 // A forced sign-in redirect keeps the composer draft, so it is never blocked.
-onBeforeRouteLeave(to => to.path === '/login' || !hasUnsavedInput() || window.confirm(t('platform.unsavedChanges.leave')))
+onBeforeRouteLeave(to => to.path === '/login' || !hasUnsavedInput() || requestConfirmation({
+  title: t('platform.unsavedChanges.title'),
+  message: t('platform.unsavedChanges.leave'),
+  confirmLabel: t('platform.unsavedChanges.leaveAction'),
+}))
 const statusLabel = (value: string) => ({awaiting_approval:L('待批准','Awaiting approval'),awaiting_postprocessing_approval:L('待批准评价','Evaluation approval'),authorized:L('已授权','Authorized'),partial_succeeded:L('部分完成','Partial'),partial:L('部分完成','Partial'),cancel_requested:t('agent.session.stopping'),submitted:t('agent.session.submitted'), queued:t('agent.session.queued'), running:t('agent.session.running'), skipped:t('platform.skipped'), completed:t('agent.session.completed'), succeeded:t('agent.session.completed'), failed:t('agent.session.failed'), interrupted:t('agent.session.interrupted'), needs_input:t('agent.session.needsInput'), pending:t('agent.session.pending'), approved:t('agent.session.approved'), superseded:L('已由新方案替换','Replaced by a newer plan'), stale:t('agent.session.stale'), canceled:t('agent.session.canceled')}[value] || value || t('agent.session.waiting'))
 const generationStepLabel = (value: string) => value === 'pending' ? t('agent.session.waiting') : statusLabel(value)
 const workflowStepLabel = (value: string, generation?: string) => value === 'pending' ? t(generation === 'succeeded' ? 'agent.session.waitingPostprocessing' : 'agent.session.waitingGeneration') : statusLabel(value)
@@ -865,8 +956,15 @@ async function create() {
   await updateSessionRoute()
 }
 async function removeSession() {
-  if (!session.value || !window.confirm(t('agent.session.confirmSession'))) return
-  const id = session.value.id
+  const id = session.value?.id
+  if (!id || busy.value || computing.value || turnRunning.value) return
+  const accepted = await requestConfirmation({
+    title: t('agent.session.deleteSession'),
+    message: t('agent.session.confirmSession'),
+    confirmLabel: t('platform.delete'),
+    destructive: true,
+  })
+  if (!accepted || !currentOwner() || session.value?.id !== id || busy.value || computing.value || turnRunning.value) return
   await guarded(async () => {
     await deleteAgentSession(id)
     await create()
@@ -994,7 +1092,7 @@ async function submitMessage(displayMessage?: string, contextMessage?: string, i
       }
       fail(e)
       if (cancelingAttachments.value) uploadNotice.value = L('暂未确认附件入库结果，请重试确认后再发送。', 'Upload result is not confirmed. Retry confirmation before sending.')
-      error.value = `${stageLabel(failureStage)}${filename ? ' · ' + filename : ''}: ${error.value}`
+      error.value = `${stageLabel(failureStage)}${filename ? ' / ' + filename : ''}: ${error.value}`
     } finally { uploadingAttachments.value = false; cancelingAttachments.value = false }
   })
 }
@@ -1385,8 +1483,13 @@ async function selectCandidates() {
   }
 }
 function resetSelection() { filters.value = []; sortBy.value = candidateMetrics.value['docked.affinity'] ? 'docked.affinity' : 'molecule_id'; descending.value = false; topK.value = 20; selectionPreview.value = null }
-function resizeComposer() { const el = composer.value; if (el) { el.style.height = '0px'; el.style.height = `${Math.max(56, Math.min(160, el.scrollHeight))}px` } }
-watch(message, () => { void nextTick(resizeComposer) })
+function resizeComposer() {
+  const el = composer.value
+  if (!el) return
+  el.style.height = '0px'
+  el.style.height = `${Math.max(32, Math.min(120, el.scrollHeight))}px`
+}
+watch([message, composer], () => { void nextTick(resizeComposer) })
 
 async function download(id: string, format: string) { await guarded(async () => { const result = await exportAgentCandidateSet(session.value!.id,id,format,exportPoses.value[id] || 'docked'); const url = URL.createObjectURL(result.data); const a = document.createElement('a'); a.href=url; a.download=`candidate-set-${id}.${format}`; a.click(); URL.revokeObjectURL(url); exportNote.value = format === 'sdf' ? t('agent.session.exportSummary', { exported: result.headers['x-exported-count'], skipped: result.headers['x-skipped-count'] }) : '' }) }
 function onJobEvent(event: MessageEvent) {
@@ -1416,7 +1519,8 @@ async function scrollToLatestReply() {
   await nextTick()
   const el = conversation.value
   const article = el?.querySelector(`[data-turn-id="${latestTurn.value?.id}"]`)
-  const answer = article?.querySelector('.assistant-response') || article
+  const reply = article?.querySelector('.turn-reply')
+  const answer = reply?.getClientRects().length ? reply : article
   if (el && answer) el.scrollTop += answer.getBoundingClientRect().top - el.getBoundingClientRect().top - 12
   hasNewMessages.value = false
 }
@@ -1459,50 +1563,87 @@ onMounted(async () => {
 onUnmounted(() => { active=false; uploadController?.abort(); restoreGeneration++; refreshGeneration++; websocket?.removeFunc('task_state', onJobEvent); poller.dispose(); window.removeEventListener('beforeunload', confirmUnload) })
 </script>
 <style scoped>
-.agent-session:not(.compact-assistant) { background: #f5f7fb; }
-.agent-conversation { border-radius: 16px; border-color: #e3e9f1; box-shadow: 0 2px 8px rgb(23 43 77 / 2%); }
-.compact-assistant .agent-conversation { border: 0; border-radius: 0; box-shadow: none; }
-.conversation-header { border-color: #edf1f6; }
+.agent-session:not(.compact-assistant) { background: var(--surface); }
+.agent-conversation { border: 0; border-radius: 0; box-shadow: none; }
+.conversation-header { border-color: var(--border-default); }
+.conversation-phase { display: inline-flex; max-width: 100%; align-items: center; gap: 5px; margin-top: 3px; padding: 1px 7px; border-radius: 4px; background: var(--surface-secondary); color: var(--text-secondary); font-size: 12px; line-height: 18px; }
+.conversation-phase::before { width: 6px; height: 6px; flex-shrink: 0; border-radius: 50%; background: var(--action-secondary); content: ''; }
 .conversation-scroll { scrollbar-gutter: stable; padding-right: 4px; }
-.conversation-scroll, .agent-workspace :deep(.workspace-auxiliary > div) { scrollbar-width: thin; scrollbar-color: #d8e0ec transparent; }
+.conversation-list { padding-top: 8px; }
+.conversation-list > * + * { margin-top: 24px; }
+.conversation-list > .conversation-date { margin-top: 32px; }
+.conversation-list > .conversation-date:first-child { margin-top: 0; }
+.conversation-date { display: flex; align-items: center; gap: 12px; color: var(--text-secondary); font-size: 12px; line-height: 18px; }
+.conversation-date::after { flex: 1; border-top: 0.5px solid var(--border-default); content: ''; }
+.conversation-date + .conversation-turn { margin-top: 16px; }
+.conversation-turn { display: flex; min-width: 0; flex-direction: column; gap: 12px; }
+.turn-reply { display: flex; min-width: 0; flex-direction: column; gap: 8px; }
+.turn-reply:not(:has(.turn-content > *)) { display: none; }
+.turn-heading { display: flex; min-width: 0; align-items: center; justify-content: space-between; gap: 12px; }
+.turn-role { display: inline-flex; align-items: center; gap: 6px; color: var(--text-primary); font-size: 16px; font-weight: 600; line-height: 24px; }
+.turn-role > svg { color: var(--action-primary); }
+.turn-role-record { color: var(--text-secondary); font-size: 12px; font-weight: 500; line-height: 20px; }
+.turn-record-dot { width: 5px; height: 5px; flex-shrink: 0; border-radius: 50%; background: var(--text-secondary); }
+.turn-time { flex-shrink: 0; color: var(--text-secondary); font-size: 12px; font-variant-numeric: tabular-nums; line-height: 18px; }
+.turn-content { display: flex; min-width: 0; flex-direction: column; gap: 12px; }
+.turn-content > * { min-width: 0; }
+.turn-content > .assistant-response { line-height: 1.7; }
+/* A plain single-paragraph record can share a row with its provenance and time.
+   Anything else retains its full reply/card layout. */
+.conversation-turn:where([data-record-source]:not([data-record-source="chat"])) + .conversation-turn:where([data-record-source]:not([data-record-source="chat"])) { margin-top: 16px; }
+.brief-record > .turn-reply:has(> .turn-content > .assistant-response > p:only-child):not(:has(> .turn-content > :not(.assistant-response))) { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: baseline; column-gap: 12px; row-gap: 0; }
+.brief-record > .turn-reply:has(> .turn-content > .assistant-response > p:only-child):not(:has(> .turn-content > :not(.assistant-response))) > .turn-heading { display: contents; }
+/* Grid placement is used only by the compact record row. */
+.turn-content { grid-area: 1 / 1; }
+.turn-role { grid-area: 1 / 2; }
+.turn-time { grid-area: 1 / 3; }
+.brief-record:has(.turn-content > .assistant-response > p:only-child):not(:has(.turn-content > :not(.assistant-response))) + .brief-record:has(.turn-content > .assistant-response > p:only-child):not(:has(.turn-content > :not(.assistant-response))) { margin-top: 8px; }
+.conversation-list > .conversation-turn:not(:has(.assistant-user-message, .turn-content > *)) { margin-top: 0; }
+.conversation-scroll, .agent-workspace :deep(.workspace-auxiliary > div) { scrollbar-width: thin; scrollbar-color: var(--border-default) transparent; }
 .agent-workspace :deep(.workspace-main) { overflow: hidden; }
-.agent-workspace :deep(.workspace-auxiliary) { overflow: hidden; border: 1px solid #e3e9f1; border-radius: 16px; box-shadow: 0 2px 8px rgb(23 43 77 / 2%); }
-.agent-workspace :deep(.workspace-auxiliary > header) { min-height: 62px; border-color: #edf1f6; background: #fff; }
-.agent-workspace :deep(.workspace-auxiliary > header h2) { font-size: 14px; }
-.agent-workspace :deep(.workspace-auxiliary > div) { background: #fbfcfe; padding: 20px; }
-.conversation-empty { display: flex; min-height: 300px; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 40px 24px; text-align: center; }
-.assistant-mark { display: grid; width: 56px; height: 56px; place-items: center; border: 1px solid #dce6f5; border-radius: 18px; color: var(--action-primary); background: #eff4fd; }
-.conversation-empty h2 { margin-top: 8px; font-size: 22px; font-weight: 600; letter-spacing: -.03em; }
-.conversation-empty p { max-width: 340px; font-size: 14px; line-height: 1.8; color: var(--text-secondary); }
-.user-message { border-bottom-right-radius: 5px; background: #edf2fa; color: #243b5b; }
-.assistant-response { color: #33435b; line-height: 1.85; }
-.assistant-response :deep(:is(h1, h2, h3, h4)) { color: #1c3152; }
-.assistant-response :deep(p:first-child) { margin-top: 0; }
-.assistant-response :deep(p:last-child) { margin-bottom: 0; }
-.assistant-response :deep(table) { display: block; max-width: 100%; overflow-x: auto; }
-.assistant-response :deep(pre) { max-width: 100%; overflow-x: auto; }
-.turn-action-card { overflow: hidden; border: 1px solid #e1e7f0; border-radius: 14px; background: #fff; }
-.turn-action-card.action-pending { border-color: #bdcfe9; box-shadow: 0 3px 12px rgb(31 75 153 / 5%); }
-.action-card-header { display: flex; align-items: center; gap: 10px; padding: 12px 16px; background: #f8fafd; }
-.action-pending > .action-card-header { border-bottom: 1px solid #dce6f4; background: #f0f5fd; }
+.agent-workspace :deep(.workspace-auxiliary) { overflow: hidden; border: 0.5px solid var(--border-default); border-radius: 8px; box-shadow: none; }
+.agent-workspace :deep(.workspace-auxiliary > header) { min-height: 48px; border-color: var(--border-default); background: var(--surface); }
+.agent-workspace :deep(.workspace-auxiliary > header h2) { font-size: 16px; }
+.agent-workspace :deep(.workspace-auxiliary > div) { background: var(--surface-secondary); padding: 16px; }
+.agent-session:not(.compact-assistant) .agent-workspace :deep(.workspace-auxiliary) { border: 0; border-left: 0.5px solid var(--border-default); border-radius: 0; }
+.agent-session:not(.compact-assistant) .agent-workspace :deep(.workspace-auxiliary > header) { min-height: 64px; }
+.agent-session:not(.compact-assistant) .agent-workspace:not(.panel-resizing) :deep(.workspace-divider:not(:hover):not(:focus-visible)) { background: none; }
+.agent-session:not(.compact-assistant) .agent-workspace :deep(.workspace-auxiliary > div) { background: var(--surface); padding: 12px; }
+.conversation-empty { display: flex; min-height: 220px; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 24px; text-align: center; }
+.assistant-mark { display: grid; width: 36px; height: 36px; place-items: center; border-radius: 6px; color: var(--action-primary); background: var(--selection-bg); }
+.conversation-empty h2 { font-size: 20px; font-weight: 600; }
+.conversation-empty p { max-width: 340px; font-size: 14px; line-height: 1.65; color: var(--text-secondary); }
+.turn-action-card { overflow: hidden; border: 0.5px solid var(--border-default); border-radius: 8px; background: var(--surface); }
+.turn-action-card.action-pending { border-color: var(--border-emphasis); }
+.action-card-header { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-bottom: 0.5px solid var(--border-default); background: var(--surface-secondary); }
+.action-pending > .action-card-header { background: var(--selection-bg); }
 .action-card-header h3 { flex: 1; min-width: 0; font-size: 14px; font-weight: 600; line-height: 1.5; }
-.action-card-icon { display: grid; width: 28px; height: 28px; flex-shrink: 0; place-items: center; border-radius: 8px; background: #e8effa; color: var(--action-primary); }
-.action-state { flex-shrink: 0; color: #6a7a90; font-size: 12px; }
-.action-state.needs-action { border-radius: 6px; background: #fff; padding: 3px 8px; color: var(--action-primary); font-weight: 600; }
-.action-card-body { padding: 16px; }
+.action-card-icon { display: grid; width: 20px; height: 20px; flex-shrink: 0; place-items: center; color: var(--action-primary); }
+.action-state { flex-shrink: 0; color: var(--text-secondary); font-size: 12px; }
+.action-state.needs-action { color: var(--action-primary); font-weight: 600; }
+.action-card-body { padding: 10px; }
 .action-card-body:empty { display: none; }
-.action-history .action-card-header { padding-block: 10px; background: #fafbfd; }
-.action-summary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; border-radius: 10px; background: #f6f8fc; padding: 12px; font-size: 14px; }
+.action-history { border: 0; border-radius: 0; background: transparent; }
+.action-history .action-card-header { padding: 8px 0; border-bottom-color: var(--border-default); background: transparent; }
+.action-history .action-card-header h3 { font-weight: 500; }
+.history-summary { display: flex; align-items: center; gap: 8px; padding-block: 8px; border-bottom: 0.5px solid var(--border-default); color: var(--text-secondary); font-size: 14px; }
+.history-disclosure > summary { cursor: pointer; list-style: none; }
+.history-disclosure > summary::-webkit-details-marker { display: none; }
+.history-disclosure > summary:focus-visible { outline: 2px solid var(--action-primary); outline-offset: -2px; }
+.history-disclosure > summary::after { width: 7px; height: 7px; flex-shrink: 0; margin-inline: 4px; border-right: 1px solid var(--text-secondary); border-bottom: 1px solid var(--text-secondary); transform: rotate(45deg); content: ''; }
+.history-disclosure[open] > summary::after { transform: rotate(225deg); }
+.history-disclosure[open] > .assistant-response { margin-top: 12px; }
+.history-disclosure > .action-card-body { padding: 12px 0 0; }
+.action-summary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; border-radius: 6px; background: var(--surface-secondary); padding: 8px; font-size: 14px; }
 .action-summary dt { margin-bottom: 4px; color: var(--text-secondary); font-size: 12px; }
-.action-summary dd { overflow-wrap: anywhere; color: #233d61; font-weight: 600; }
+.action-summary dd { overflow-wrap: anywhere; color: var(--text-primary); font-weight: 600; }
 .turn-action-card :deep([data-testid=task-plan] > header), .turn-action-card .proposal-content > details > summary { display: none; }
-.agent-composer { border-color: #dce4ef; border-radius: 16px; background: #fff; box-shadow: 0 4px 20px rgb(23 43 77 / 4%); transition: border-color 150ms, box-shadow 150ms; }
-.agent-composer:focus-within { border-color: #9db6db; box-shadow: 0 0 0 3px rgb(31 75 153 / 5%); }
-.agent-composer textarea:focus-visible { outline: none; }
-.task-overview, .current-plan-summary { border: 1px solid #e3e9f1; border-radius: 12px; background: #fff; padding: 16px; }
-.details-empty { display: flex; min-height: 240px; flex-direction: column; align-items: center; justify-content: center; gap: 12px; color: #8a9bb3; text-align: center; }
-.details-empty h3 { color: #465d7e; font-size: 14px; font-weight: 600; }
-.details-empty p { max-width: 220px; color: #71829a; font-size: 13px; line-height: 1.8; }
+.turn-action-card :deep([data-testid=workflow-draft-card]) { border: 0; border-radius: 0; padding: 0; }
+.turn-action-card :deep([data-testid=workflow-draft-card] > header) { justify-content: flex-end; }
+.turn-action-card :deep([data-testid=workflow-draft-card] > header > h3) { display: none; }
+.task-overview, .current-plan-summary { border: 0.5px solid var(--border-default); border-radius: 8px; background: var(--surface); padding: 12px; }
+.details-empty { display: flex; min-height: 160px; flex-direction: column; align-items: center; justify-content: center; gap: 12px; color: var(--text-secondary); text-align: center; }
+.details-empty p { max-width: 220px; font-size: 14px; line-height: 1.65; }
 .agent-details { container-type: inline-size; }
 @container (max-width: 600px) { .agent-details :deep(.sm\:grid-cols-2) { grid-template-columns: minmax(0,1fr); } }
 .candidate-selection { container-type: inline-size; }

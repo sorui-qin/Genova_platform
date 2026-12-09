@@ -1,188 +1,147 @@
 <template>
-  <div class="flex flex-col min-h-screen p-4">
-    <div class="flex-1 flex items-center justify-center py-8">
-      <main class="flex flex-col gap-3">
-        <div v-if="recoveryCode" class="flex items-center justify-start gap-3 mb-4">
-          <div class="flex items-center">
-            <img :src="genovaIcon" :alt="t('brand.logoAlt') || 'Logo'" class="w-16 h-16 object-contain" />
-          </div>
-          <div class="flex flex-col items-start">
-            <h1 class="text-2xl font-bold text-gray-900 leading-tight">Genova</h1>
-            <p class="text-sm text-gray-600 leading-tight">{{ t('brand.subtitle') }}</p>
-          </div>
+  <div class="w-full max-w-[420px]">
+    <Card v-if="recoveryCode" class="w-full">
+      <CardHeader class="text-center pb-4">
+        <div class="mx-auto mb-3 w-12 h-12 bg-green-100 rounded-full flex items-center justify-center">
+          <CheckCircle class="w-6 h-6 text-green-600" />
         </div>
+        <CardTitle class="text-xl">
+          {{ t('auth.registrationSuccess') }}
+        </CardTitle>
+        <CardDescription class="break-all">{{ formData.email }}</CardDescription>
+      </CardHeader>
+      <CardContent class="space-y-4 pt-0">
+        <RecoveryCodeDisplay :code="recoveryCode" :email="formData.email" />
+        <Button
+          class="w-full"
+          @click="router.push('/login')"
+        >
+          {{ t('auth.recoveryCodeContinueLogin') }}
+        </Button>
+      </CardContent>
+    </Card>
 
-        <Card v-if="recoveryCode" class="w-full max-w-md">
-          <CardHeader class="text-center pb-4">
-            <div class="mx-auto mb-3 w-12 h-12 bg-green-100 rounded-full flex items-center justify-center">
-              <CheckCircle class="w-6 h-6 text-green-600" />
-            </div>
+    <!-- Registration form -->
+    <template v-else>
+      <Card class="w-full">
+        <CardHeader class="pb-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
             <CardTitle class="text-xl">
-              {{ t('auth.registrationSuccess') }}
+              {{ t('auth.signup') || 'Sign Up' }}
             </CardTitle>
-            <CardDescription class="break-all">{{ formData.email }}</CardDescription>
-          </CardHeader>
-          <CardContent class="space-y-4 pt-0">
-            <RecoveryCodeDisplay :code="recoveryCode" :email="formData.email" />
-            <Button 
-              class="w-full" 
-              @click="router.push('/login')"
+            <Button
+              type="button"
+              variant="link"
+              class="h-auto p-0"
+              @click="$router.push('/login')"
             >
-              {{ t('auth.recoveryCodeContinueLogin') }}
+              {{ t('auth.backToLogin') }}
             </Button>
-          </CardContent>
-        </Card>
-
-        <!-- Registration form -->
-        <template v-else>
-          <div class="flex items-center justify-start gap-3">
-            <div class="flex items-center">
-              <img :src="genovaIcon" :alt="t('brand.logoAlt') || 'Logo'" class="w-8 h-8 object-contain" />
-            </div>
-            <div class="flex flex-col items-start">
-              <h1 class="text-2xl font-bold text-gray-900 leading-tight">Genova</h1>
-            </div>
           </div>
-          
-          <Card class="w-full max-w-4xl">
-            <CardHeader class="pb-4">
-              <div class="flex items-center justify-between">
-                <CardTitle class="text-xl">
-                  {{ t('auth.signup') || 'Sign Up' }}
-                </CardTitle>
-                <Button
-                  variant="link" 
-                  class="px-0 font-medium text-primary text-sm h-auto"
-                  @click="$router.push('/login')"
-                >
-                  {{ t('auth.goToLogin') || 'Go to Login' }}
-                </Button>
+        </CardHeader>
+        <CardContent class="pt-0">
+          <form @submit.prevent="onSubmit">
+            <!-- General error messages -->
+            <div v-if="failList.general && failList.general.length > 0" class="mb-4">
+              <div class="bg-red-50 border border-red-200 rounded-md p-3">
+                <div class="text-sm text-red-800">
+                  <p v-for="error in failList.general" :key="error" class="mb-1 last:mb-0">
+                    {{ error }}
+                  </p>
+                </div>
               </div>
-              <CardDescription class="text-sm">
-                {{ t('auth.createDrugflowAccount') || 'Create your Genova account' }}
-              </CardDescription>
-            </CardHeader>
-            <CardContent class="pt-0">
-              <form @submit.prevent="onSubmit">
-                <!-- General error messages -->
-                <div v-if="failList.general && failList.general.length > 0" class="mb-4">
-                  <div class="bg-red-50 border border-red-200 rounded-md p-3">
-                    <div class="text-sm text-red-800">
-                      <p v-for="error in failList.general" :key="error" class="mb-1 last:mb-0">
-                        {{ error }}
-                      </p>
-                    </div>
+            </div>
+
+            <div class="space-y-4">
+              <!-- Basic Info Fields - Single Column -->
+              <div class="space-y-3">
+                <!-- Name Field -->
+                <div class="space-y-2">
+                  <Label for="name">
+                    {{ t('auth.name') || 'Name' }} <span class="text-destructive">*</span>
+                  </Label>
+                  <Input
+                    id="name"
+                    v-model="formData.name"
+                    type="text"
+                    maxlength="30"
+                    :disabled="isSubmitting"
+                  />
+                  <div v-if="failList.name && failList.name.length > 0" class="text-sm text-destructive mt-1">
+                    <p v-for="item in failList.name" :key="item">{{ item }}</p>
                   </div>
                 </div>
-                
-                <div class="space-y-4">
-                  <!-- Basic Info Fields - Single Column -->
-                  <div class="space-y-3">
-                    <!-- Name Field -->
-                    <div class="space-y-2">
-                      <Label for="name">
-                        {{ t('auth.name') || 'Name' }} <span class="text-red-500">*</span>
-                      </Label>
-                      <Input 
-                        id="name"
-                        v-model="formData.name"
-                        type="text" 
-                        :placeholder="t('auth.namePlaceholder') || 'Please enter your name'" 
-                        maxlength="30"
-                        :disabled="isSubmitting"
-                      />
-                      <div v-if="failList.name && failList.name.length > 0" class="text-sm text-red-500 mt-1">
-                        <p v-for="item in failList.name" :key="item">{{ item }}</p>
-                      </div>
-                    </div>
 
-                    <!-- Email Field -->
-                    <div class="space-y-2">
-                      <Label for="email">
-                        {{ t('auth.email') || 'Email' }} <span class="text-red-500">*</span>
-                      </Label>
-                      <Input 
-                        id="email"
-                        v-model="formData.email"
-                        type="email" 
-                        :placeholder="t('auth.emailPlaceholder')" 
-                        :disabled="isSubmitting"
-                      />
-                      <div v-if="failList.email && failList.email.length > 0" class="text-sm text-red-500 mt-1">
-                        <p v-for="item in failList.email" :key="item">{{ item }}</p>
-                      </div>
-                    </div>
+                <!-- Email Field -->
+                <div class="space-y-2">
+                  <Label for="email">
+                    {{ t('auth.email') || 'Email' }} <span class="text-destructive">*</span>
+                  </Label>
+                  <Input
+                    id="email"
+                    v-model="formData.email"
+                    type="email"
+                    :disabled="isSubmitting"
+                  />
+                  <div v-if="failList.email && failList.email.length > 0" class="text-sm text-destructive mt-1">
+                    <p v-for="item in failList.email" :key="item">{{ item }}</p>
+                  </div>
+                </div>
 
-                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                      <!-- Password Field -->
-                      <div class="space-y-2">
-                        <Label for="password">
-                          {{ t('auth.password') || 'Password' }} <span class="text-red-500">*</span>
-                        </Label>
-                        <Input 
-                          id="password"
-                          v-model="formData.password"
-                          type="password" 
-                          :placeholder="t('auth.passwordHint') || 'Password (at least 8 characters, including numbers and letters)'" 
-                          maxlength="20"
-                          :disabled="isSubmitting"
-                        />
-                        <div v-if="failList.password1 && failList.password1.length > 0" class="text-sm text-red-500 mt-1">
-                          <p v-for="item in failList.password1" :key="item">{{ item }}</p>
-                        </div>
-                      </div>
-
-                      <!-- Confirm Password Field -->
-                      <div class="space-y-2">
-                        <Label for="confirmPassword">
-                          {{ t('auth.confirmPassword') || 'Confirm Password' }} <span class="text-red-500">*</span>
-                        </Label>
-                        <Input 
-                          id="confirmPassword"
-                          v-model="formData.confirmPassword"
-                          type="password" 
-                          :placeholder="t('auth.confirmPasswordHint') || 'Confirm password (at least 8 characters, including numbers and letters)'" 
-                          maxlength="20"
-                          :disabled="isSubmitting"
-                        />
-                        <div v-if="failList.password2 && failList.password2.length > 0" class="text-sm text-red-500 mt-1">
-                          <p v-for="item in failList.password2" :key="item">{{ item }}</p>
-                        </div>
-                      </div>
+                <div class="grid gap-3">
+                  <!-- Password Field -->
+                  <div class="space-y-2">
+                    <Label for="password">
+                      {{ t('auth.password') || 'Password' }} <span class="text-destructive">*</span>
+                    </Label>
+                    <Input
+                      id="password"
+                      v-model="formData.password"
+                      type="password"
+                      maxlength="20"
+                      :disabled="isSubmitting"
+                    />
+                    <p class="text-xs text-muted-foreground">{{ t('auth.passwordRequirements') }}</p>
+                    <div v-if="failList.password1 && failList.password1.length > 0" class="text-sm text-destructive mt-1">
+                      <p v-for="item in failList.password1" :key="item">{{ item }}</p>
                     </div>
                   </div>
 
+                  <!-- Confirm Password Field -->
+                  <div class="space-y-2">
+                    <Label for="confirmPassword">
+                      {{ t('auth.confirmPassword') || 'Confirm Password' }} <span class="text-destructive">*</span>
+                    </Label>
+                    <Input
+                      id="confirmPassword"
+                      v-model="formData.confirmPassword"
+                      type="password"
+                      maxlength="20"
+                      :disabled="isSubmitting"
+                    />
+                    <div v-if="failList.password2 && failList.password2.length > 0" class="text-sm text-destructive mt-1">
+                      <p v-for="item in failList.password2" :key="item">{{ item }}</p>
+                    </div>
+                  </div>
                 </div>
+              </div>
+            </div>
 
-                <!-- Submit Buttons -->
-                <div class="flex pt-4">
-                  <Button type="submit" class="flex-1" :disabled="isSubmitting">
-                    <Loader2 v-if="isSubmitting" class="w-4 h-4 mr-2 animate-spin" />
-                    {{ t('auth.signup') || 'Sign Up' }}
-                  </Button>
-                </div>
-              </form>
-            </CardContent>
-          </Card>
-        </template>
-      </main>
-    </div>
-    
-    <!-- Footer fixed at bottom -->
-    <div class="text-center pb-2">
-      <div class="flex items-center justify-center space-x-3 text-xs text-gray-500">
-        <a href="#" class="hover:text-gray-700">{{ t('legal.privacyPolicy') || 'Privacy Policy' }}</a>
-        <span>•</span>
-        <a href="#" class="hover:text-gray-700">{{ t('legal.legalStatement') || 'Legal Statement' }}</a>
-        <span>•</span>
-        <a href="#" class="hover:text-gray-700">{{ t('legal.businessLicense') || 'Business License' }}</a>
-      </div>
-    </div>
+            <!-- Submit Buttons -->
+            <div class="flex pt-4">
+              <Button type="submit" class="flex-1" :disabled="isSubmitting">
+                <Loader2 v-if="isSubmitting" class="w-4 h-4 mr-2 animate-spin" />
+                {{ t('auth.signup') || 'Sign Up' }}
+              </Button>
+            </div>
+          </form>
+        </CardContent>
+      </Card>
+    </template>
   </div>
 </template>
 
 <script setup lang="ts">
-const genovaIcon = `${import.meta.env.BASE_URL}genova-icon.svg`
 
 import { ref, reactive, onMounted } from 'vue'
 import { useRouter, useRoute } from 'vue-router'

@@ -1,9 +1,9 @@
 <template>
-  <div class="flex h-dvh flex-col bg-slate-50 text-slate-900">
-    <header class="flex shrink-0 flex-wrap items-center gap-3 border-b bg-white px-4 py-3 sm:px-6">
-      <Activity class="h-6 w-6 text-sky-700" aria-hidden="true" />
-      <h1 class="text-xl font-semibold">Genova Monitor</h1>
-      <div class="ml-auto flex flex-wrap items-center gap-3 text-sm">
+  <div class="flex h-dvh flex-col bg-background text-foreground">
+    <header class="flex min-h-14 shrink-0 flex-wrap items-center gap-4 border-b bg-card px-4 py-2 sm:px-6">
+      <img :src="genovaLogo" alt="Genova" class="h-10 w-auto" />
+      <h1 class="text-xl font-semibold">{{ tr('监控后台', 'Monitor') }}</h1>
+      <div class="ml-auto flex flex-wrap items-center gap-[var(--header-control-gap)] text-sm">
         <LanguageSwitcher />
         <template v-if="monitorSession">
           <span class="max-w-56 truncate text-slate-600">{{ monitorSession.email }}</span>
@@ -14,7 +14,7 @@
     <div v-if="error && monitorSession" class="shrink-0 border-b border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700" role="alert">{{ error }}</div>
     <div v-if="restoring" class="flex flex-1 items-center justify-center text-sm text-slate-500">{{ tr('正在检查登录状态…', 'Checking session…') }}</div>
     <main v-else-if="!monitorSession" class="flex min-h-0 flex-1 items-start justify-center overflow-auto px-4 py-12 sm:items-center">
-      <form class="w-full max-w-md space-y-5 rounded-xl border bg-white p-6 shadow-sm sm:p-8" @submit.prevent="login">
+      <form class="w-full max-w-[420px] space-y-4 rounded-lg border bg-card p-6" @submit.prevent="login">
         <div>
           <h2 class="text-xl font-semibold">{{ tr('管理员登录', 'Administrator sign-in') }}</h2>
           <p class="mt-2 text-sm text-slate-500">{{ tr('请输入独立监控后台的邮箱和密码。', 'Enter your independent monitoring credentials.') }}</p>
@@ -41,7 +41,7 @@
 
 <script setup lang="ts">
 import { defineAsyncComponent, onMounted, ref } from 'vue'
-import { Activity } from 'lucide-vue-next'
+import genovaLogo from '../../public/genova-logo.svg?url'
 import LanguageSwitcher from '@/components/common/LanguageSwitcher.vue'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'

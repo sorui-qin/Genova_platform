@@ -1,5 +1,6 @@
 export default {
   settings: {
+    agent_configuration: '智能体配置',
     agent_context_window: '模型总窗口（token）',
     agent_context_window_hint: '优先读取接口提供的窗口值；未提供时可填写已确认的模型规格。窗口包含输入和输出，平台单次输入预算另行限制。',
     reasoning_title: '推理设置',
@@ -57,7 +58,8 @@ export default {
     api_new_profile: "新建配置",
     api_profile_name: "配置名称",
     api_active_profile: "当前使用",
-    api_delete_profile_confirm: "删除配置“{name}” {active}？删除当前使用的配置会停止使用该服务，其他配置保留。",
+    api_delete_profile_confirm: "将删除配置“{name}”，其他配置不受影响。",
+    api_delete_active_profile_confirm: "配置“{name}”当前正在使用。删除后将停止使用该服务，其他配置不受影响。",
     AGENT_PROFILE_NOT_FOUND: "找不到该 API 配置，请刷新后重试。",
 
     password_saving: '保存中…',
@@ -73,6 +75,7 @@ export default {
     recovery_code_replace: '更换恢复码',
     recovery_code_description: '恢复码用于忘记密码时重置密码。更换后旧码立即失效。',
     recovery_code_confirm: '请输入当前密码以生成恢复码。',
+    recovery_code_replace_confirm: '请输入当前密码以更换恢复码。更换后旧码立即失效。',
     recovery_code_failed: '生成恢复码失败，请重试。',
     RECOVERY_ACCOUNT_UNAVAILABLE: '仅正式账号可以设置账户恢复码。',
     AGENT_AUTH_FAILED: '接口鉴权失败，请检查 API Key。',
@@ -82,8 +85,8 @@ export default {
     AGENT_PROVIDER_UNAVAILABLE: '模型服务暂时不可用。',
     AGENT_REQUEST_REJECTED: '模型 API 拒绝了请求，请检查模型兼容性。',
     AGENT_THINKING_TOOL_CONFLICT: '思考模式与工具调用不兼容，请调整模型配置。',
-    AGENT_MODEL_OUTPUT_INVALID: '模型返回内容不符合智能体输出协议。',
-    AGENT_INTERNAL_ERROR: 'Agent 后端发生内部错误，这通常不是接口地址或密钥问题。',
+    AGENT_MODEL_OUTPUT_INVALID: '模型返回内容不符合助手输出协议。',
+    AGENT_INTERNAL_ERROR: '助手后端发生内部错误，这通常不是接口地址或密钥问题。',
     AGENT_MODEL_NOT_FOUND: '接口或模型不存在，请检查 Base URL 和模型名称。',
     AGENT_RATE_LIMITED: '接口额度不足或请求频率受限。',
     agent_auth_type: "鉴权方式",

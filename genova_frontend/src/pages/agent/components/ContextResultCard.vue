@@ -2,7 +2,7 @@
   <section class="space-y-3 border-b pb-4" data-testid="context-result-card">
     <h3 class="font-semibold">{{ L('结构与位点', 'Structure and site') }}</h3>
     <p class="break-words text-sm">{{ context?.name || prepared?.name }}</p>
-    <p v-if="context?.generation_reference" class="break-words text-sm">{{ L('生成 / 对接参考配体', 'Generation / docking reference ligand') }} · {{ referenceLabel }}</p>
+    <p v-if="context?.generation_reference" class="break-words text-sm">{{ L('生成 / 对接参考配体', 'Generation / docking reference ligand') }} / {{ referenceLabel }}</p>
     <dl v-if="context?.site" class="grid gap-3 text-sm sm:grid-cols-2"><div><dt class="text-slate-500">{{ L('位点中心', 'Site center') }}</dt><dd>{{ context.site.box.center.map((value: number) => Number(value.toFixed(2))).join(', ') }} Å</dd></div><div><dt class="text-slate-500">{{ L('盒子尺寸', 'Box size') }}</dt><dd>{{ context.site.box.size.map((value: number) => Number(value.toFixed(2))).join(' × ') }} Å</dd></div></dl>
     <!-- Worker text is technical and usually English: show the localized summary, with the text under technical details. -->
     <PreparationErrorDetails v-if="prepared?.execution?.error_info || prepared?.execution?.error" :error="prepared.execution.error_info" :fallback="L('结构准备失败，请重新准备。', 'Structure preparation failed. Please prepare it again.')" />
@@ -18,5 +18,5 @@ const props = defineProps<{ context?: Record<string, any>; prepared?: Record<str
 defineEmits<{open: []; plan: []}>()
 const { locale } = useI18n()
 const L = (zh: string, en: string) => locale.value.startsWith('zh') ? zh : en
-const referenceLabel = computed(() => { const ref = props.context?.generation_reference; return ref?.label || ref?.name || ref?.residue_name || ref?.source?.original_filename || L('使用 Context 中已确认的配体', 'Confirmed ligand from the Context') })
+const referenceLabel = computed(() => { const ref = props.context?.generation_reference; return ref?.label || ref?.name || ref?.residue_name || ref?.source?.original_filename || L('使用蛋白环境中已确认的配体', 'Confirmed ligand from the Context') })
 </script>

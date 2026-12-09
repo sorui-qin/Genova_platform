@@ -22,55 +22,51 @@
       <header class="shrink-0 border-b border-slate-200 bg-white px-4 py-3 sm:px-5">
         <div class="flex flex-wrap items-start justify-between gap-3">
           <div class="min-w-0">
-            <p class="text-xs font-medium uppercase tracking-[0.12em] text-slate-500">
+            <p class="text-xs font-medium text-muted-foreground">
               {{ candidateSetId ? $t('platform.candidate') : kindLabel }}
             </p>
             <h2 class="truncate text-base font-semibold text-slate-900">{{ title }}</h2>
             <p v-if="candidateSetId" class="mt-1 text-xs text-slate-500">
-              {{ $t('platform.molecules') }} · {{ displayTotal }}
+              {{ displayTotal }} {{ $t('platform.molecules') }}
             </p>
           </div>
           <div class="flex flex-wrap items-center gap-2">
-            <span class="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs text-slate-600">
+            <span class="status-badge" :class="statusTone(jobStatus)">
               {{ statusText }}
             </span>
             <template v-if="!candidateSetId">
-              <button
+              <Button variant="outline" size="sm"
                 v-if="artifactKeys.includes('output_csv')"
                 type="button"
-                class="rounded border border-slate-300 px-2.5 py-1 text-xs text-slate-700 hover:bg-slate-50 disabled:opacity-50"
                 :disabled="loading"
                 @click="downloadArtifact('output_csv', 'results.csv')"
               >
                 {{ $t('platform.downloadCsv') }}
-              </button>
-              <button
+              </Button>
+              <Button variant="outline" size="sm"
                 v-if="artifactKeys.includes('generated_sdf')"
                 type="button"
-                class="rounded border border-slate-300 px-2.5 py-1 text-xs text-slate-700 hover:bg-slate-50 disabled:opacity-50"
                 :disabled="loading"
                 @click="downloadArtifact('generated_sdf', 'generated.sdf')"
               >
                 {{ $t('platform.downloadSdf') }}
-              </button>
-              <button
+              </Button>
+              <Button variant="outline" size="sm"
                 v-if="artifactKeys.includes('trajectory_csv')"
                 type="button"
-                class="rounded border border-slate-300 px-2.5 py-1 text-xs text-slate-700 hover:bg-slate-50 disabled:opacity-50"
                 :disabled="loading"
                 @click="downloadArtifact('trajectory_csv', 'trajectory.csv')"
               >
                 {{ $t('platform.epsoTrajectory') }}
-              </button>
-              <button
+              </Button>
+              <Button variant="outline" size="sm"
                 v-if="artifactKeys.includes('trajectory_csv')"
                 type="button"
-                class="rounded border border-slate-300 px-2.5 py-1 text-xs text-slate-700 hover:bg-slate-50 disabled:opacity-50"
                 :disabled="loading"
                 @click="openTrajectory"
               >
                 {{ $i18n.locale === 'zh-CN' ? '查看优化轨迹' : 'View optimization trajectory' }}
-              </button>
+              </Button>
               <button
                 v-if="!readOnly && !postprocessingOpen"
                 type="button"
@@ -142,7 +138,7 @@
           </label>
           <div class="flex items-center gap-2 text-xs text-slate-600">
             <span>{{ $t('platform.perPage') }}</span>
-            <select v-model.number="pageSize" class="h-8 rounded border border-slate-300 px-2">
+            <select v-model.number="pageSize" class="h-9 rounded-md border bg-card px-2 text-sm">
               <option :value="20">20</option>
               <option :value="50">50</option>
               <option :value="100">100</option>
@@ -156,12 +152,12 @@
         <div v-else-if="!displayRows.length" class="border border-slate-200 px-3 py-10 text-center text-sm text-slate-500">
           {{ emptyLabel }}
         </div>
-        <div v-else class="overflow-x-auto border border-slate-200">
+        <div v-else class="workbench-table-scroll">
           <table class="min-w-full text-sm">
             <thead class="bg-slate-50 text-left text-xs text-slate-600">
               <tr>
                 <th class="w-10 px-3 py-2 font-semibold">#</th>
-                <th class="w-[150px] px-3 py-2 font-semibold">{{ $t('platform.structure') }}</th>
+                <th class="workbench-structure-col font-semibold">{{ $t('platform.structure') }}</th>
                 <th class="min-w-[260px] px-3 py-2 font-semibold">SMILES</th>
                 <th v-for="column in metricColumns" :key="column" class="whitespace-nowrap px-3 py-2 text-right font-semibold">
                   {{ metricLabel(column) }}
@@ -174,12 +170,12 @@
                 v-for="(row, index) in displayRows"
                 :key="rowKey(row)"
                 class="border-t border-slate-100 align-top hover:bg-slate-50"
-                :class="{ 'bg-blue-50/50': selectedRowKey === rowKey(row) }"
+                :class="{ 'is-selected': selectedRowKey === rowKey(row) }"
                 @click="selectRow(row)"
               >
                 <td class="px-3 py-3 text-slate-500">{{ (currentPage - 1) * pageSize + index + 1 }}</td>
                 <td class="px-3 py-2">
-                  <MoleculeViewer v-if="row.smiles" :smiles="row.edit_preview?.molfile || row.smiles" width="130px" height="95px" :highlight-atom-colors="highlightColors(row.edit_preview)" />
+                  <MoleculeViewer v-if="row.smiles" :smiles="row.edit_preview?.molfile || row.smiles" width="180px" height="130px" :highlight-atom-colors="highlightColors(row.edit_preview)" />
                   <span v-else class="text-xs text-slate-400">{{ $t('platform.unreadableSdfRecord') }}</span>
                   <button
                     v-if="rowHas3d(row)"
@@ -192,7 +188,7 @@
                 </td>
                 <td class="max-w-[520px] px-3 py-3 font-mono text-xs">
                   <span class="break-all">{{ row.smiles || '—' }}</span>
-                  <span v-if="row.status && row.status !== 'succeeded'" class="mt-1 block text-[11px] text-amber-700">{{ row.status }}</span>
+                  <span v-if="row.status && row.status !== 'succeeded'" class="mt-1 block text-xs text-amber-700">{{ row.status }}</span>
                 </td>
                 <td v-for="column in metricColumns" :key="column" class="whitespace-nowrap px-3 py-3 text-right tabular-nums text-slate-700">
                   {{ formatMetric(metricValue(row, column)) }}
@@ -205,7 +201,7 @@
                     :disabled="!row.smiles"
                     @click.stop="requestOptimization(row)"
                   >
-                    {{ $t('platform.continue') }} · {{ $t('platform.leadOptimization') }}
+                    {{ $t('platform.continue') }} {{ $t('platform.leadOptimization') }}
                   </button>
                 </td>
               </tr>
@@ -213,26 +209,24 @@
           </table>
         </div>
 
-        <div class="mt-3 flex items-center justify-between gap-3 text-xs text-slate-600">
+        <div class="workbench-pagination mt-3 text-muted-foreground">
           <span>{{ displayTotal }} {{ $t('platform.rowsLabel') }}</span>
           <div class="flex items-center gap-2">
-            <button
+            <Button variant="outline" size="sm"
               type="button"
-              class="rounded border border-slate-300 px-2.5 py-1.5 hover:bg-slate-50 disabled:opacity-50"
               :disabled="loading || currentPage <= 1"
               @click="currentPage -= 1"
             >
               {{ $t('platform.previous') }}
-            </button>
+            </Button>
             <span>{{ currentPage }} / {{ totalPages }}</span>
-            <button
+            <Button variant="outline" size="sm"
               type="button"
-              class="rounded border border-slate-300 px-2.5 py-1.5 hover:bg-slate-50 disabled:opacity-50"
               :disabled="loading || currentPage >= totalPages"
               @click="currentPage += 1"
             >
               {{ $t('platform.next') }}
-            </button>
+            </Button>
           </div>
         </div>
       </div>
@@ -253,7 +247,7 @@
           <DialogTitle>{{ $t('platform.bindingConformer') }}</DialogTitle>
           <DialogDescription>{{ selectedRow?.smiles }}</DialogDescription>
         </DialogHeader>
-        <p class="text-sm text-slate-600">{{ $t('platform.bindingConformer') }} · {{ conformerOptions.length }}</p>
+        <p class="text-sm text-slate-600">{{ $t('platform.bindingConformer') }} ({{ conformerOptions.length }})</p>
         <select v-model.number="selectedSourceIndex" class="w-full rounded border border-slate-300 p-2" :disabled="optimizationLoading">
           <option v-for="record in conformerOptions" :key="record.source_index" :value="record.source_index">{{ record.source_index + 1 }}</option>
         </select>
@@ -274,12 +268,12 @@
             <line x1="40" y1="15" x2="40" y2="205" stroke="#94a3b8" stroke-width="1" />
             <line x1="40" y1="205" x2="630" y2="205" stroke="#94a3b8" stroke-width="1" />
             <polyline :points="trajectoryPoints" fill="none" stroke="#2563eb" stroke-width="3" vector-effect="non-scaling-stroke" />
-            <text x="4" y="22" class="fill-slate-500 text-[10px]">{{ trajectoryBounds ? formatTrajectoryValue(trajectoryBounds.yMax) : '' }}</text>
-            <text x="4" y="205" class="fill-slate-500 text-[10px]">{{ trajectoryBounds ? formatTrajectoryValue(trajectoryBounds.yMin) : '' }}</text>
-            <text x="40" y="218" class="fill-slate-500 text-[10px]">{{ trajectoryBounds ? formatTrajectoryValue(trajectoryBounds.xMin) : '' }}</text>
-            <text x="605" y="218" class="fill-slate-500 text-[10px]">{{ trajectoryBounds ? formatTrajectoryValue(trajectoryBounds.xMax) : '' }}</text>
-            <text x="44" y="14" class="fill-slate-500 text-[10px]">Fitness</text>
-            <text x="595" y="218" class="fill-slate-500 text-[10px]">step</text>
+            <text x="4" y="22" class="fill-slate-500 text-xs">{{ trajectoryBounds ? formatTrajectoryValue(trajectoryBounds.yMax) : '' }}</text>
+            <text x="4" y="205" class="fill-slate-500 text-xs">{{ trajectoryBounds ? formatTrajectoryValue(trajectoryBounds.yMin) : '' }}</text>
+            <text x="40" y="218" class="fill-slate-500 text-xs">{{ trajectoryBounds ? formatTrajectoryValue(trajectoryBounds.xMin) : '' }}</text>
+            <text x="605" y="218" class="fill-slate-500 text-xs">{{ trajectoryBounds ? formatTrajectoryValue(trajectoryBounds.xMax) : '' }}</text>
+            <text x="44" y="14" class="fill-slate-500 text-xs">Fitness</text>
+            <text x="595" y="218" class="fill-slate-500 text-xs">step</text>
           </svg>
           <div v-if="trajectoryBounds" class="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600">
             <span>{{ $i18n.locale === 'zh-CN' ? '首步' : 'First step' }} {{ formatTrajectoryValue(trajectoryBounds.firstX) }}: {{ formatTrajectoryValue(trajectoryBounds.firstY) }}</span>
@@ -321,10 +315,13 @@
 </template>
 
 <script setup lang="ts">
+import '@/assets/module-workbench.css'
 import { createPagePoller } from '@/utils/pagePolling'
 import { generationQuantityWarning } from '@/utils/taskPresentation'
 import { computed, defineAsyncComponent, onBeforeUnmount, ref, watch } from 'vue'
 import request from '@/utils/request'
+import { Button } from '@/components/ui/button'
+import { statusTone } from '@/utils/taskPresentation'
 import { translate, statusLabel } from '@/i18n'
 import { displayErrorMessage } from '@/utils/requestError'
 import { getBackendJob, listBackendJobResults, downloadBackendJobArtifact, type BackendJobOut, type BackendSmallMoleculeResult } from '@/api/genovaBackend'
@@ -433,7 +430,7 @@ const fitnessSummary = computed(() => {
   if (!values.length) return ''
   const best = Math.max(...values)
   const average = values.reduce((sum, value) => sum + value, 0) / values.length
-  return `best ${best.toFixed(3)} · avg ${average.toFixed(3)}`
+  return `best ${best.toFixed(3)} / avg ${average.toFixed(3)}`
 })
 const trajectoryColumns = computed(() => Object.keys(trajectoryRows.value[0] || {}))
 const trajectoryColumn = computed(() => trajectoryColumns.value.find(key => /fitness|score|objective/i.test(key)) || '')

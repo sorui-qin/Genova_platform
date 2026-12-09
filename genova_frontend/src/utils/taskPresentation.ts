@@ -3,7 +3,7 @@ import type { BackendJobOut, BackendJobListOut } from '@/api/genovaBackend'
 export const activeJobStatuses = ['pending', 'queued', 'running', 'blocked', 'cancel_requested']
 export const resultRoutes: Record<string, string> = { molecule_generation: '/molgen/results', property_optimization: '/molopt/results', molecule_postprocessing: '/postprocessing/results' }
 export const toolRoutes: Record<string, string> = { protein_preparation: '/protein-preparation', molecule_generation: '/molgen', property_optimization: '/molopt', molecule_postprocessing: '/postprocessing' }
-export function jobTitle(job: BackendJobListOut) { return job.params.job_name || job.params.name || `${jobTypeLabel(job.job_type)} · ${job.id.slice(0, 8)}` }
+export function jobTitle(job: BackendJobListOut) { return job.params.job_name || job.params.name || `${jobTypeLabel(job.job_type)} (${job.id.slice(0, 8)})` }
 export function jobTypeLabel(type: string) {
   const key = { protein_preparation: 'proteinPreparation', molecule_generation: 'deNovoGeneration', property_optimization: 'leadOptimization', molecule_postprocessing: 'postprocessing', tarpass: 'postprocessing' }[type]
   return key ? translate(`platform.${key}`) : type
@@ -23,7 +23,7 @@ export function sessionPhaseLabel(phase: string) {
 export function jobContextLabel(job: BackendJobOut) {
   const context = job.params.structure_context || job.tasks.find(task => task.input_payload.structure_context)?.input_payload.structure_context
   if (!context) return ''
-  return [context.name, context.box?.center ? context.box.center.map((value: number) => value.toFixed(1)).join(', ') + ' Å' : ''].filter(Boolean).join(' · ')
+  return [context.name, context.box?.center ? context.box.center.map((value: number) => value.toFixed(1)).join(', ') + ' Å' : ''].filter(Boolean).join(', ')
 }
 
 export function generationQuantityWarning(output: Record<string, any>) {

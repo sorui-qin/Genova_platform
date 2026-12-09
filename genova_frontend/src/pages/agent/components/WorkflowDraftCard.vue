@@ -2,13 +2,13 @@
   <section class="space-y-3 rounded-lg border bg-white p-3" data-testid="workflow-draft-card">
     <header class="flex items-center justify-between gap-2"><h3 class="font-semibold">{{ t('agent.ui.newDraft') }}</h3><span class="text-xs text-slate-500">{{ engine }}</span></header>
     <div v-if="!contextId" role="status" class="space-y-2 rounded border border-amber-200 bg-amber-50 p-2 text-sm text-amber-900">
-      <p>{{ L('请先选择并准备蛋白，生成 Protein Context 后再提交方案。','Select and prepare a protein to create a Protein Context before submitting this plan.') }}</p>
+      <p>{{ L('请先选择并准备蛋白，生成蛋白环境后再提交方案。','Select and prepare a protein to create a Protein Context before submitting this plan.') }}</p>
       <Button size="sm" variant="outline" :disabled="busy" @click="emit('openContext')">{{ L('选择或准备蛋白','Select or prepare protein') }}</Button>
     </div>
     <div class="grid grid-cols-2 gap-2">
       <label class="min-w-0 space-y-1 text-sm">{{ t('agent.session.model') }}
         <select v-model="engine" class="h-9 w-full rounded border px-2" data-testid="draft-engine">
-          <option v-for="(capability, key) in generators" :key="key" :value="key" :disabled="!capability.enabled">{{ key }}{{ !capability.enabled ? ' · ' + t('agent.ui.enabledReason') : '' }}</option>
+          <option v-for="(capability, key) in generators" :key="key" :value="key" :disabled="!capability.enabled">{{ key }}{{ !capability.enabled ? ' / ' + t('agent.ui.enabledReason') : '' }}</option>
         </select>
       </label>
       <label class="min-w-0 space-y-1 text-sm">{{ t('agent.session.generationCount') }}
@@ -19,10 +19,10 @@
     </div>
     <p v-if="engine === 'delete' && !editSpec" role="status" class="text-sm text-amber-800">{{ contextPreparing ? L('正在准备模型输入，完成后可编辑片段。','Model inputs are being prepared. Fragment editing will be available when ready.') : L('请先在结构编辑器中选择需要保留和生成的片段。','Choose the fragment to retain and regenerate in the structure editor first.') }}</p>
     <Button v-if="engine === 'delete' && !editSpec" size="sm" variant="outline" :disabled="busy || contextPreparing || !contextId" @click="emit('editDelete')">{{ L('编辑片段','Edit fragments') }}</Button>
-    <details v-if="['surfgen','ecloudgen'].includes(engine) || engine === 'epso'" class="rounded border px-2 py-1">
+    <GenerationAdvanced v-if="['surfgen','ecloudgen'].includes(engine)" ref="advanced" v-model="sampling[engine]" :engine="engine as 'surfgen' | 'ecloudgen'" :planning="samplingLoading" :platform-seeds="engine === 'surfgen' && quantity > SURFGEN_ROUND_TARGET" :cloud-estimate="cloudEstimate" />
+    <details v-if="engine === 'epso'" class="rounded border px-2 py-1">
       <summary class="cursor-pointer text-sm">{{ L('高级参数','Advanced parameters') }}</summary>
       <div class="mt-2 space-y-3">
-        <GenerationAdvanced v-if="['surfgen','ecloudgen'].includes(engine)" ref="advanced" v-model="sampling[engine]" :engine="engine as 'surfgen' | 'ecloudgen'" :planning="samplingLoading" :platform-seeds="engine === 'surfgen' && quantity > SURFGEN_ROUND_TARGET" :cloud-estimate="cloudEstimate" />
         <template v-if="engine === 'epso'">
           <div class="grid grid-cols-2 gap-2">
             <label v-for="key in ['num_particles', 'num_steps', 'seed']" :key="key" class="space-y-1 text-sm">{{ t(optimizerLabels[key]) }}<input v-model.number="optimizer[key]" type="number" min="0" class="h-9 w-full rounded border px-2" /></label>

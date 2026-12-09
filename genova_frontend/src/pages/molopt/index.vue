@@ -23,7 +23,7 @@
             </ProteinContextSelector>
 
             <label class="block text-sm">{{ $t('platform.epsoEngine') }}
-              <select v-model="engine" class="mt-2 h-9 w-full rounded-md border border-input bg-background px-3 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" :disabled="restoring || linkedEditor">
+              <select v-model="engine" class="mt-2 h-9 w-full rounded-md border border-input bg-card px-3 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" :disabled="restoring || linkedEditor">
                 <option value="delete">DELETE</option><option value="epso">ECloud EPSO</option>
               </select>
             </label>
@@ -102,7 +102,7 @@
               </details>
               <Button variant="outline" class="mt-3 h-9 w-full gap-2 border-dashed" :disabled="objectives.length === epsoMetrics.length" @click="addObjective"><Plus class="h-4 w-4" aria-hidden="true" />{{ $t('platform.epsoAddObjective') }}</Button>
             </section>
-            <details v-if="engine === 'epso'" :open="epsoAdvancedOpen" @toggle="epsoAdvancedOpen = ($event.target as HTMLDetailsElement).open" class="rounded-lg border border-slate-200 p-3">
+            <details v-if="engine === 'epso'" :open="epsoAdvancedOpen" @toggle="epsoAdvancedOpen = ($event.target as HTMLDetailsElement).open" class="workbench-fold">
               <summary class="cursor-pointer text-sm font-semibold text-slate-700">{{ $t('platform.epsoAdvanced') }}</summary>
               <div class="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <label class="objective-field">{{ $t('platform.epsoParticles') }}<Input v-model.number="optimizer.num_particles" type="number" min="1" max="1000" step="1" /><span class="text-xs font-normal leading-relaxed text-slate-500">{{ $t('platform.epsoParticlesHint') }}</span></label>
@@ -117,6 +117,7 @@
             <Button class="w-full" :disabled="submitting || (!pendingSubmission && !canSubmit)" @click="submit">
               {{ linkedEditor ? L('确认编辑并返回', 'Confirm edit and return') : submitting ? $t('platform.submitting') : pendingSubmission ? L('重试原提交', 'Retry original submission') : $t('platform.submitTask') }}
             </Button>
+            <p v-if="!store.context && !pendingSubmission" class="text-xs text-slate-500">{{ L('还需要：选择蛋白环境。', 'Still needed: select a Protein Context.') }}</p>
             <p v-if="error" class="text-sm text-rose-700">{{ error }}</p>
           </div>
         </div>
@@ -386,7 +387,7 @@ function syncDeleteState(next: DeleteEditState) {
 
 async function loadContext(contextId = String(route.query.protein_context_id || ''), ligandId = '') {
   if (!contextId) return
-  if (linkedEditor.value && contextId !== editSession.value?.state.assets.protein_context_id) { error.value = L('请返回会话更换 Context。', 'Return to the conversation to change the Context.'); return false }
+  if (linkedEditor.value && contextId !== editSession.value?.state.assets.protein_context_id) { error.value = L('请返回会话更换蛋白环境。', 'Return to the conversation to change the Context.'); return false }
   try {
     const context = (await getProteinContext(contextId)).data
     if (!active) return false
@@ -431,7 +432,7 @@ async function handleStaleContext(exception: any) {
     contextRefresh.value++
     await router.replace({ query: { ...route.query, protein_context_id: undefined } })
   }
-  error.value = L('所选 Protein Context 已失效，请重新选择。其他参数已保留。', 'The selected Protein Context is no longer available. Select another one; other parameters have been kept.')
+  error.value = L('所选蛋白环境已失效，请重新选择。其他参数已保留。', 'The selected Protein Context is no longer available. Select another one; other parameters have been kept.')
   return true
 }
 
@@ -665,11 +666,11 @@ onBeforeUnmount(() => { active = false; stopContextPolling() })
 
 <style scoped>
 .objective-section {
-  @apply rounded-lg border border-slate-200 bg-white p-3;
+  @apply border-t pt-4;
 }
 
 .objective-card {
-  @apply overflow-hidden rounded-lg border border-slate-200 bg-white focus-within:border-blue-300;
+  @apply overflow-hidden rounded-md border bg-card focus-within:border-blue-300;
 }
 
 .objective-field {

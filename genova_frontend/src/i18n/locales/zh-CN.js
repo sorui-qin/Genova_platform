@@ -151,7 +151,7 @@ export default {
     environmentWarning: '无法加载环境设置，使用默认配置',
     // 忘记密码相关
     forgotPasswordDescription: '使用注册邮箱和已保存的账户恢复码设置新密码。',
-    backToLogin: '回到登录页面',
+    backToLogin: '返回登录',
     backToHome: '返回首页',
     recoveryCode: '账户恢复码',
     recoveryCodePlaceholder: '输入已保存的恢复码',
@@ -187,6 +187,7 @@ export default {
     namePlaceholder: '请输入您的姓名',
     email: '邮箱',
     emailPlaceholder: '输入正确的邮箱地址',
+    passwordRequirements: '8–20 个字符，包含字母和数字。',
     passwordHint: '密码（至少8个字符，包含数字和字母）',
     confirmPassword: '确认密码',
     confirmPasswordHint: '确认密码（至少8个字符，包含数字和字母）',

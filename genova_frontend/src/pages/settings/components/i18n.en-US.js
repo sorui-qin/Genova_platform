@@ -1,5 +1,6 @@
 export default {
   settings: {
+    agent_configuration: 'Agent configuration',
     agent_context_window: 'Model context window (tokens)',
     agent_context_window_hint: 'Total input and output tokens supported by the model. Use the API-reported value or the provider’s specification.',
     reasoning_title: 'Reasoning settings',
@@ -57,7 +58,8 @@ export default {
     api_new_profile: "New configuration",
     api_profile_name: "Configuration name",
     api_active_profile: "In use",
-    api_delete_profile_confirm: "Delete configuration “{name}” {active}? Deleting the active configuration stops using this service. Other configurations are kept.",
+    api_delete_profile_confirm: "Configuration “{name}” will be deleted. Other configurations are kept.",
+    api_delete_active_profile_confirm: "Configuration “{name}” is in use. Deleting it stops using this service. Other configurations are kept.",
     AGENT_PROFILE_NOT_FOUND: "API configuration not found. Refresh and try again.",
 
     password_saving: 'Saving…',
@@ -73,6 +75,7 @@ export default {
     recovery_code_replace: 'Replace recovery code',
     recovery_code_description: 'Use your recovery code to reset a forgotten password. Replacing it invalidates the previous code.',
     recovery_code_confirm: 'Enter your current password to generate a recovery code.',
+    recovery_code_replace_confirm: 'Enter your current password to replace the recovery code. The previous code will be invalidated.',
     recovery_code_failed: 'Failed to generate a recovery code. Please try again.',
     RECOVERY_ACCOUNT_UNAVAILABLE: 'Account recovery codes are available only for registered accounts.',
     AGENT_AUTH_FAILED: 'API authentication failed. Check the API key.',

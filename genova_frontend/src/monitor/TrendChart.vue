@@ -1,4 +1,4 @@
-<template><div ref="container" class="h-64 min-w-0 w-full" role="img" :aria-label="title" /></template>
+<template><div ref="container" class="h-60 min-w-0 w-full" role="img" :aria-label="title" /></template>
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref, watch } from 'vue'
 import { init, use, type EChartsType } from 'echarts/core'
@@ -10,7 +10,9 @@ use([LineChart, GridComponent, TooltipComponent, LegendComponent, CanvasRenderer
 const props = defineProps<{title: string; points: MonitorPoint[]; fields: {key: string; label: string; scale?: number}[]; unit?: string}>()
 const container = ref<HTMLDivElement>(); let chart: EChartsType | undefined; let resize: ResizeObserver | undefined
 function render() {
-  chart?.setOption({ animation: false, color: ['#0369a1','#16a34a','#d97706','#7c3aed','#dc2626'],
+  const palette = ['#1f4b99', '#6697cc', '#5f6b7c']
+  const colors = props.fields.map((field, index) => ['api_5xx', 'api_error_percent'].includes(field.key) ? '#b42318' : palette[index % palette.length])
+  chart?.setOption({ animation: false, color: colors,
     tooltip: {trigger: 'axis', confine: true}, legend: {bottom: 0}, grid: {left: 48,right: 18,top: 16,bottom: 55},
     xAxis: {type: 'time', axisLabel: {hideOverlap: true}}, yAxis: {type: 'value', name: props.unit || '', min: 0},
     series: props.fields.map(field => ({name: field.label, type: 'line', showSymbol: false, connectNulls: false,

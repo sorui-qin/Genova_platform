@@ -5,11 +5,11 @@
     <section class="space-y-2"><h4 class="text-sm font-medium">{{ L('性质预筛', 'Property prefilters') }}</h4><p v-if="JSON.stringify(prefilters) === JSON.stringify(defaultPrefilters())" class="text-xs text-slate-600">{{ L('默认保留 QED > 0.4、SA Score < 5 的分子，并排除含三个及以上相连稠环的分子。', 'Keep QED > 0.4 and SA Score < 5; exclude highly fused ring systems.') }}</p><TarPassFilterEditor v-model="prefilters" :metrics="propertyMetrics" :disabled="busy" /></section>
     <ReferenceDatasetPicker v-model="referenceDatasetId" :disabled="busy" @busy="uploading = $event" />
     <details :open="Boolean(interactionDraft)" class="rounded border bg-white px-2 py-1">
-      <summary class="cursor-pointer text-sm font-medium">{{ L('关键相互作用', 'Key interactions') }} · {{ interactions.length }}</summary>
+      <summary class="cursor-pointer text-sm font-medium">{{ L('关键相互作用', 'Key interactions') }} / {{ interactions.length }}</summary>
       <section class="mt-2 space-y-2">
       <p class="text-xs text-slate-600">{{ L('指定希望与哪些残基形成作用；这里记录匹配情况，需要时可在结果中据此筛选。', 'Specify interactions with receptor residues. Match results can be used to filter completed results.') }}</p>
       <article v-for="(rule, index) in interactions" :key="index" class="space-y-2 rounded border p-2">
-        <div class="flex flex-wrap justify-between gap-2 text-sm"><span>{{ interactionLabel(rule.interaction_type) }} · {{ rule.match_mode === 'all' ? L('全部残基', 'All residues') : L('任一残基', 'Any residue') }}</span><div class="flex gap-3"><button type="button" :disabled="Boolean(interactionDraft)" class="text-blue-700" @click="editInteraction(index)">{{ L('编辑', 'Edit') }}</button><button type="button" @click="interactions.splice(index, 1)">{{ L('移除', 'Remove') }}</button></div></div>
+        <div class="flex flex-wrap justify-between gap-2 text-sm"><span>{{ interactionLabel(rule.interaction_type) }} / {{ rule.match_mode === 'all' ? L('全部残基', 'All residues') : L('任一残基', 'Any residue') }}</span><div class="flex gap-3"><button type="button" :disabled="Boolean(interactionDraft)" class="text-blue-700" @click="editInteraction(index)">{{ L('编辑', 'Edit') }}</button><button type="button" @click="interactions.splice(index, 1)">{{ L('移除', 'Remove') }}</button></div></div>
         <div class="flex flex-wrap gap-2"><span v-for="residue in rule.residues" :key="residueKey(residue)" class="rounded bg-blue-50 px-2 py-1 text-sm">{{ residueLabel(residue) }}</span></div>
       </article>
       <div v-if="interactionDraft" class="space-y-2 rounded border border-blue-200 bg-white p-2">

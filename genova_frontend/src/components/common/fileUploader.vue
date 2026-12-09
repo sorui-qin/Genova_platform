@@ -1,27 +1,23 @@
 <template>
   <div
-    class="border-2 border-dashed rounded-lg p-6 text-center transition-colors"
-    :class="isDragging ? 'border-violet-500 bg-violet-50' : 'border-slate-300 hover:border-violet-400'"
+    class="flex flex-col items-center gap-3 rounded-lg border border-dashed px-5 py-6 text-center transition-colors"
+    :class="isDragging ? 'border-primary bg-accent' : 'border-[color:var(--border-emphasis)] bg-secondary hover:border-primary'"
     @dragover.prevent="isDragging = true"
     @dragleave.prevent="isDragging = false"
     @drop.prevent="handleDrop"
   >
-    <p class="text-slate-600 mb-2 text-sm">{{ isDragging ? (t('common.释放文件') || '释放文件以上传') : (uploadLabel ?? t('task.上传文件')) }}</p>
-    <p class="text-xs text-slate-500 mb-3">{{ supportedFormats }}</p>
-    <Button
-      variant="outline"
-      size="sm"
-      class="bg-violet-50 hover:bg-violet-100 border-violet-200 text-violet-700"
-      :disabled="isUploading"
-      @click="fileInput?.click()"
-    >
-      <Upload v-if="!isUploading" class="w-4 h-4 mr-2" />
-      <Loader2 v-else class="w-4 h-4 mr-2 animate-spin" />
-      {{ isUploading ? (t('task.上传中') || '上传中...') : (t('task.点击上传') || '点击上传') }}
-    </Button>
-    <Button v-if="isUploading" variant="ghost" size="sm" class="ml-2" @click="cancelUpload">
-      {{ t('platform.uploadCancel.action') }}
-    </Button>
+    <p class="text-sm text-foreground">{{ isDragging ? t('common.释放文件') : (uploadLabel ?? t('task.拖拽文件或点击上传')) }}</p>
+    <div class="flex flex-wrap items-center justify-center gap-2">
+      <Button size="sm" :disabled="isUploading" @click="fileInput?.click()">
+        <Upload v-if="!isUploading" class="size-4" aria-hidden="true" />
+        <Loader2 v-else class="size-4 animate-spin" aria-hidden="true" />
+        {{ isUploading ? t('task.上传中') : t('task.选择文件') }}
+      </Button>
+      <Button v-if="isUploading" variant="outline" size="sm" @click="cancelUpload">
+        {{ t('platform.uploadCancel.action') }}
+      </Button>
+    </div>
+    <p class="text-balance break-words text-xs leading-5 text-muted-foreground">{{ supportedFormats }}</p>
     <input ref="fileInput" type="file" multiple :accept="accept" class="hidden" @change="handleFileChange" />
   </div>
 </template>
@@ -41,7 +37,7 @@ const emit = defineEmits<{
   (e: 'upload-error', error: string): void
 }>()
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const isUploading = ref(false)
 const isDragging = ref(false)
 const fileInput = ref<HTMLInputElement>()
@@ -59,7 +55,7 @@ onBeforeUnmount(() => {
 })
 const extensions = computed(() => props.accept.split(',').map(s => s.trim().replace(/^\./, '').toLowerCase()).filter(Boolean))
 const supportedFormats = computed(() =>
-  `${t('common.支持格式') || '支持'} ${extensions.value.map(ext => `.${ext.toUpperCase()}`).join(', ')} ${t('common.格式') || '格式'}`)
+  `${t('common.支持格式')}${locale.value === 'zh-CN' ? '：' : ': '}${extensions.value.map(ext => ext.toUpperCase()).join(locale.value === 'zh-CN' ? '、' : ', ')}`)
 
 async function processFiles(files: File[]) {
   if (isUploading.value || !files.length) return

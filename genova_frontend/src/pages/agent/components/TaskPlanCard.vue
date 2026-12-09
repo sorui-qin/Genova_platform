@@ -22,7 +22,7 @@
       <Button v-if="['running','analyzing'].includes(plan.state)" variant="outline" :disabled="busy" @click="$emit('pause')">{{ L('暂停后修订', 'Pause to revise') }}</Button>
       <Button v-if="plan.state === 'paused'" variant="outline" :disabled="busy" @click="$emit('resume')">{{ L('继续执行', 'Resume') }}</Button>
     </div>
-    <details v-if="plan.history && plan.history.length > 1" class="text-sm text-slate-500"><summary class="cursor-pointer">{{ L('方案历史', 'Plan history') }}</summary><ol class="mt-2 space-y-2"><li v-for="version in plan.history" :key="version.version">v{{ version.version }} · {{ version.created_at.slice(0,16).replace('T',' ') }}</li></ol></details>
+    <details v-if="plan.history && plan.history.length > 1" class="text-sm text-slate-500"><summary class="cursor-pointer">{{ L('方案历史', 'Plan history') }}</summary><ol class="mt-2 space-y-2"><li v-for="version in plan.history" :key="version.version">v{{ version.version }} / {{ version.created_at.slice(0,16).replace('T',' ') }}</li></ol></details>
   </section>
 </template>
 <script setup lang="ts">

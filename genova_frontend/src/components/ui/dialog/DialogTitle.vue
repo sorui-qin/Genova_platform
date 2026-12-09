@@ -19,7 +19,7 @@ const forwardedProps = useForwardProps(delegatedProps)
     v-bind="forwardedProps"
     :class="
       cn(
-        'text-lg font-semibold leading-none tracking-tight',
+        'min-w-0 break-words pr-8 text-base font-semibold leading-6',
         props.class,
       )
     "

@@ -12,10 +12,10 @@
   button, input, select, textarea { font: inherit; }
   button, a, input, select, textarea, summary { -webkit-tap-highlight-color: transparent; }
   :focus-visible { outline: 2px solid var(--action-primary); outline-offset: 3px; }
-  input:not([type=checkbox]):not([type=radio]):not([type=file]), select { min-height: 36px; border-radius: 8px; }
-  textarea { border-radius: 8px; }
+  input:not([type=checkbox]):not([type=radio]):not([type=file]), select { min-height: 36px; border-radius: 6px; }
+  textarea { border-radius: 6px; }
   input[type=checkbox], input[type=radio] { accent-color: var(--action-primary); }
-  h1 { font-size: 24px; font-weight: 600; }
+  h1 { font-size: 20px; font-weight: 600; }
   h2 { font-size: 16px; font-weight: 600; }
   th { font-weight: 600; }
   @media (prefers-reduced-motion: reduce) {
@@ -26,10 +26,16 @@
 @layer components {
   .workbench { background: var(--page-bg); color: var(--text-primary); }
   .workbench-page { padding: 24px; }
-  .workbench-panel { background: var(--surface); border: 1px solid var(--border-default); border-radius: 12px; }
+  .workbench-panel { background: var(--surface); border: 0.5px solid var(--border-default); border-radius: 8px; }
+  .workbench-list-table { width: 100%; border-collapse: collapse; text-align: left; font-size: 14px; line-height: 20px; }
+  .workbench-list-table th { padding: 10px 12px; background: var(--surface-secondary); color: var(--text-secondary); font-size: 12px; font-weight: 600; white-space: nowrap; }
+  .workbench-list-table td { padding: 10px 12px; border-top: 0.5px solid var(--border-default); vertical-align: middle; }
+  .workbench-list-table tbody tr:hover { background: var(--surface-secondary); }
+  .workbench-list-table tbody tr.is-selected { background: var(--selection-bg); }
+
   .workbench-toolbar { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; padding: 16px; background: var(--surface-secondary); }
   .workbench-toolbar label { display: flex; flex-direction: column; gap: 8px; font-size: 14px; }
-  .workbench-toolbar select { background: var(--surface); padding: 6px 12px; border: 1px solid var(--border-default); }
+  .workbench-toolbar select { background: var(--surface); padding: 6px 12px; border: 0.5px solid var(--border-default); }
   .status-badge { display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px; border-radius: 6px; font-size: 12px; white-space: nowrap; color: var(--text-secondary); background: var(--surface-secondary); }
   .status-badge::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex-shrink: 0; }
   .status-success { color: var(--status-success); background: var(--status-success-bg); }

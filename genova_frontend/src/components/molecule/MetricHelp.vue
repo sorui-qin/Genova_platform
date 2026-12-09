@@ -16,7 +16,7 @@ const text = computed(() => data.value?.entries.find(entry => entry.id === props
 <template>
   <TooltipProvider :delay-duration="150">
     <Tooltip>
-      <TooltipTrigger as-child><button type="button" class="shrink-0 rounded p-1 text-blue-700" :aria-label="`${label} · ${zh ? '指标说明' : 'Metric help'}`"><CircleHelp class="h-4 w-4" /></button></TooltipTrigger>
+      <TooltipTrigger as-child><button type="button" class="shrink-0 rounded p-1 text-blue-700" :aria-label="`${label} / ${zh ? '指标说明' : 'Metric help'}`"><CircleHelp class="h-4 w-4" /></button></TooltipTrigger>
       <TooltipContent class="max-h-[70vh] w-80 max-w-[calc(100vw-2rem)] space-y-2 overflow-auto p-4 text-xs leading-5">
         <h3 class="text-sm font-semibold">{{ label }}</h3>
         <template v-if="text"><p>{{ text.summary }}</p><p v-if="text.details">{{ text.details }}</p><p v-if="text.guidance">{{ text.guidance }}</p><p v-if="text.range">{{ zh ? '范围：' : 'Range: ' }}{{ text.range }}</p></template>

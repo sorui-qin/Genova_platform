@@ -1,10 +1,10 @@
 <template>
-  <section class="overflow-hidden rounded-xl border border-slate-200 bg-white" data-testid="input-selection-card">
+  <section class="overflow-hidden rounded-lg border border-slate-200 bg-white" data-testid="input-selection-card">
     <header class="flex items-center gap-2 border-b border-slate-100 px-4 py-3"><Files class="h-4 w-4 text-blue-600" aria-hidden="true" /><h3 class="text-sm font-semibold text-slate-800">{{ t(files.length ? 'agent.inputSelection.confirm' : 'agent.inputSelection.empty') }}</h3><ResourceSort v-if="files.length > 1" v-model="sortOrder" default-order class="ml-auto" /></header>
     <ul v-if="files.length" class="max-h-72 divide-y divide-slate-100 overflow-y-auto px-4">
       <li v-for="{ dataset, file } in files" :key="file.id" class="flex items-center gap-3 py-3">
         <FileText class="h-5 w-5 shrink-0 text-slate-400" aria-hidden="true" />
-        <div class="min-w-0 flex-1"><p class="truncate text-sm font-medium text-slate-800" :title="file.name">{{ file.name }}</p><p class="truncate text-xs text-slate-500" :title="dataset.name">{{ dataset.name }} · {{ file.name.split('.').pop()?.toUpperCase() }}</p></div>
+        <div class="min-w-0 flex-1"><p class="truncate text-sm font-medium text-slate-800" :title="file.name">{{ file.name }}</p><p class="truncate text-xs text-slate-500" :title="dataset.name">{{ dataset.name }} / {{ file.name.split('.').pop()?.toUpperCase() }}</p></div>
         <Button type="button" size="sm" :disabled="disabled" :aria-label="t('agent.inputSelection.useFile', { name: file.name, dataset: dataset.name })" @click="emit('select', dataset.id, file.id)">{{ t('agent.inputSelection.use') }}</Button>
       </li>
     </ul>

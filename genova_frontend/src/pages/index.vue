@@ -1,196 +1,254 @@
 <template>
-  <index_header />
+  <div class="home-page">
+    <HomeHeader />
 
-  <main class="bg-white text-slate-900">
-    <!-- Hero -->
-    <section id="overview" class="px-6 pb-20 pt-28">
-      <div class="mx-auto max-w-6xl">
-        <p class="mb-4 text-sm font-medium uppercase tracking-widest text-blue-600">
-          {{ $t('platform.homeEyebrow') }}
-        </p>
-        <h1 class="max-w-3xl text-4xl font-bold leading-[1.15] tracking-tight text-slate-900 sm:text-5xl">
-          {{ $t('platform.homeTitle') }}
-        </h1>
-        <p class="mt-5 max-w-2xl text-lg leading-relaxed text-slate-500">
-          {{ $t('platform.homeDescription') }}
-        </p>
-        <div class="mt-8 flex flex-wrap gap-3">
-          <Button variant="outline" class="h-10 rounded-none px-5" @click="router.push('/agent')">{{ $t('platform.homeAssistant') }}</Button>
-          <Button
-            class="h-10 rounded-none bg-blue-600 px-5 text-sm font-medium text-white hover:bg-blue-700"
-            @click="router.push('/dashboard')"
-          >
-            {{ $t('platform.dashboard') }}
-            <ArrowRight class="ml-2 h-4 w-4" />
-          </Button>
-          <Button
-            variant="outline"
-            class="h-10 rounded-none border-slate-300 px-5 text-sm font-medium text-slate-700 hover:bg-slate-50"
-            @click="scrollTo('modules')"
-          >
-            {{ $t('platform.exploreModules') }}
-          </Button>
-        </div>
-      </div>
-    </section>
-
-    <!-- Modules -->
-    <section id="modules" class="border-t border-slate-200 bg-slate-50 px-6 py-20">
-      <div class="mx-auto max-w-6xl">
-        <p class="mb-2 text-sm font-medium uppercase tracking-widest text-blue-600">{{ $t('platform.modules') }}</p>
-        <h2 class="text-2xl font-bold tracking-tight sm:text-3xl">{{ $t('platform.chooseWorkflow') }}</h2>
-
-        <div class="mt-10 grid gap-4 md:grid-cols-2">
-          <button
-            v-for="card in moduleCards"
-            :key="card.title"
-            class="group border border-slate-200 bg-white p-6 text-left transition hover:border-blue-200 hover:shadow-sm"
-            @click="router.push(card.route)"
-          >
-            <div class="mb-4 flex h-9 w-9 items-center justify-center border border-slate-200 bg-white">
-              <component :is="card.icon" class="h-4 w-4 text-slate-700" />
+    <main>
+      <section id="overview" class="home-hero">
+        <div class="home-container home-hero-grid">
+          <div class="home-hero-copy">
+            <h1>{{ $t('platform.homeTitle') }}</h1>
+            <p>{{ $t('platform.homeDescription') }}</p>
+            <div class="home-entry-actions">
+              <RouterLink to="/dashboard" class="home-button home-button-primary">
+                {{ $t('platform.openDashboard') }}
+                <ArrowRight aria-hidden="true" />
+              </RouterLink>
+              <RouterLink to="/agent" class="home-button home-button-outline">
+                {{ $t('platform.homeAssistant') }}
+              </RouterLink>
+              <RouterLink to="/help" class="home-button home-button-outline">
+                {{ $t('platform.usageGuide') }}
+              </RouterLink>
             </div>
-            <div class="text-base font-semibold text-slate-900">{{ card.title }}</div>
-            <div class="mt-1 text-sm leading-relaxed text-slate-500">{{ card.description }}</div>
-            <div class="mt-4 flex flex-wrap gap-1.5">
-              <span
-                v-for="chip in card.chips"
-                :key="chip"
-                class="bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-500"
-              >
-                {{ chip }}
-              </span>
-            </div>
-            <div class="mt-4 inline-flex items-center gap-1 text-xs font-medium text-blue-600 opacity-0 transition group-hover:opacity-100">
-              {{ $t('platform.openModule') }}
-              <ArrowRight class="h-3 w-3" />
-            </div>
-          </button>
-        </div>
-      </div>
-    </section>
-
-    <!-- Workflow -->
-    <section id="workflows" class="border-t border-slate-200 bg-slate-50 px-6 py-20">
-      <div class="mx-auto max-w-6xl">
-        <p class="mb-2 text-sm font-medium uppercase tracking-widest text-blue-600">{{ $t('platform.howItWorks') }}</p>
-        <h2 class="text-2xl font-bold tracking-tight sm:text-3xl">{{ $t('platform.twoWorkflows') }}</h2>
-
-        <div class="mt-10 grid gap-px border border-slate-200 bg-slate-200 md:grid-cols-4">
-          <div
-            v-for="step in workflowSteps"
-            :key="step.code"
-            class="bg-white p-8"
-          >
-            <div class="text-sm font-bold text-blue-600">{{ step.code }}</div>
-            <h3 class="mt-4 text-lg font-semibold text-slate-900">{{ step.title }}</h3>
-            <p class="mt-2 text-sm leading-relaxed text-slate-500">{{ step.description }}</p>
+          </div>
+          <div v-if="showMolecule" class="home-visual">
+            <HeroMolecule />
           </div>
         </div>
-      </div>
-    </section>
+      </section>
 
-    <!-- CTA -->
-    <section class="border-t border-slate-200 bg-slate-50 px-6 py-20">
-      <div class="mx-auto max-w-2xl text-center">
-        <h2 class="text-2xl font-bold tracking-tight sm:text-3xl">{{ $t('platform.startWorkflow') }}</h2>
-        <div class="mt-8 flex justify-center gap-3">
-          <Button
-            class="h-10 rounded-none bg-blue-600 px-5 text-sm font-medium text-white hover:bg-blue-700"
-            @click="router.push('/dashboard')"
-          >
-            {{ $t('platform.dashboard') }}
-            <ArrowRight class="ml-2 h-4 w-4" />
-          </Button>
+      <section id="modules" class="home-section home-workflow-section">
+        <div class="home-container">
+          <h2 id="workflows">{{ $t('platform.howItWorks') }}</h2>
+          <div class="home-workflow" role="group" :aria-label="$t('platform.homeWorkflowSummary')">
+            <RouterLink to="/agent" class="home-assistant-node home-assistant-primary">
+              <div class="home-assistant-icon"><Bot aria-hidden="true" /></div>
+              <div class="home-assistant-copy">
+                <h3>{{ $t('platform.homeWorkflowAssistant') }}</h3>
+                <p>{{ $t('platform.homeWorkflowAssistantDescription') }}</p>
+              </div>
+              <ArrowRight class="home-assistant-arrow" aria-hidden="true" />
+            </RouterLink>
+            <div class="home-support-connector" aria-hidden="true" />
+            <div class="home-flow-group">
+              <div class="home-flow-group-label">{{ $t('platform.homeComputationalWorkflow') }}</div>
+              <div ref="flowGraph" class="home-flow-graph">
+                <svg v-if="flowLayout" class="home-flow-lines" :viewBox="`0 0 ${flowLayout.width} ${flowLayout.height}`" aria-hidden="true">
+                  <path :d="flowLayout.main" />
+                  <path class="home-flow-return" :d="flowLayout.feedback" />
+                  <path class="home-flow-tips" :d="flowLayout.tips" />
+                  <path class="home-flow-return-tip" :d="flowLayout.returnTip" />
+                </svg>
+                <RouterLink
+                  v-for="card in moduleCards"
+                  :key="card.id"
+                  :to="card.route"
+                  :class="['home-flow-card', `home-flow-${card.id}`]"
+                  :data-flow-node="card.id"
+                >
+                  <div class="home-flow-card-heading">
+                    <div class="home-flow-card-icon"><component :is="card.icon" aria-hidden="true" /></div>
+                    <h3>{{ card.title }}</h3>
+                  </div>
+                  <p>{{ card.description }}</p>
+                  <div class="home-flow-card-footer">
+                    <div v-if="card.models.length" class="home-models">
+                      <span v-for="model in card.models" :key="model">{{ model }}</span>
+                    </div>
+                    <ArrowRight class="home-flow-card-arrow" aria-hidden="true" />
+                  </div>
+                </RouterLink>
+                <span v-if="flowLayout" class="home-flow-feedback-label" :style="{ left: `${flowLayout.labelX}px`, top: `${flowLayout.labelY}px` }">{{ $t('platform.homeContinueOptimization') }}</span>
+              </div>
+            </div>
+            <div class="home-support-connector" aria-hidden="true" />
+            <div class="home-assistant-node home-assistant-context">
+              <div class="home-assistant-icon"><MessageSquare aria-hidden="true" /></div>
+              <div class="home-assistant-copy">
+                <h3>{{ $t('platform.homeModuleAssistant') }}</h3>
+                <p>{{ $t('platform.homeModuleAssistantDescription') }}</p>
+              </div>
+            </div>
+          </div>
         </div>
-      </div>
-    </section>
-  </main>
+      </section>
+    </main>
 
-  <index_footer />
+    <HomeFooter />
+  </div>
 </template>
 
 <script setup lang="ts">
-import { translate } from '@/i18n'
-import { computed } from 'vue'
-
-import { useRouter } from 'vue-router'
-import {
-  ArrowRight,
-  FlaskConical,
-  Funnel,
-  Sparkles,
-} from 'lucide-vue-next'
-import { Button } from '@/components/ui/button'
+import { computed, onMounted, onBeforeUnmount, ref, shallowRef } from 'vue'
+import { RouterLink } from 'vue-router'
+import { useMediaQuery } from '@vueuse/core'
+import { ArrowRight, Bot, FlaskConical, Funnel, MessageSquare, Sparkles } from 'lucide-vue-next'
 import AlphaHelixIcon from '@/components/Layout/AlphaHelixIcon.vue'
-import index_header from '@/pages/home/components/Header.vue'
-import index_footer from '@/pages/home/components/Footer.vue'
+import { translate } from '@/i18n'
+import HomeHeader from '@/pages/home/components/Header.vue'
+import HomeFooter from '@/pages/home/components/Footer.vue'
+import HeroMolecule from '@/pages/home/components/HeroMolecule.vue'
 
-const router = useRouter()
+const showMolecule = useMediaQuery('(min-width: 960px)')
 
 const moduleCards = computed(() => [
   {
     title: translate('platform.proteinPreparation'),
     description: translate('platform.homePrepareCard'),
+    id: 'prepare',
     route: '/protein-preparation',
     icon: AlphaHelixIcon,
-    chips: [translate('platform.proteinGuided'), translate('platform.sharedContext')],
+    models: [],
   },
   {
     title: translate('platform.deNovoGeneration'),
     description: translate('platform.surfgenCard'),
+    id: 'generate',
     route: '/molgen',
     icon: Sparkles,
-    chips: ['SurfGen', 'ECloudGen', 'SDF / CSV'],
+    models: ['SurfGen', 'ECloudGen'],
   },
   {
     title: translate('platform.leadOptimization'),
     description: translate('platform.homeOptimizeCard'),
+    id: 'optimize',
     route: '/molopt',
     icon: FlaskConical,
-    chips: ['DELETE', 'EPSO'],
+    models: ['DELETE', 'EPSO'],
   },
   {
     title: translate('platform.postprocessing'),
     description: translate('platform.postprocessingDescription'),
+    id: 'evaluate',
     route: '/postprocessing',
     icon: Funnel,
-    chips: ['TarPass', 'CSV / SDF'],
+    models: ['TarPass'],
   },
 ])
 
-const workflowSteps = computed(() => [
-  {
-    code: '01',
-    title: translate('platform.prepareContext'),
-    description: translate('platform.homePrepareCard'),
-  },
-  {
-    code: '02',
-    title: translate('platform.chooseModel'),
-    description: translate('platform.homeModelStep'),
-  },
-  {
-    code: '03',
-    title: translate('platform.reviewResults'),
-    description: translate('platform.resultsStep'),
-  },
-  { code: '04', title: translate('platform.postprocessing'), description: translate('platform.postprocessStep') },
-])
+// Keep the arrows attached to the actual card edges as the viewport or language changes.
+const flowGraph = ref<HTMLElement>()
+const flowLayout = shallowRef<{
+  width: number
+  height: number
+  main: string
+  feedback: string
+  tips: string
+  returnTip: string
+  labelX: number
+  labelY: number
+} | null>(null)
+let flowObserver: ResizeObserver | undefined
 
-function scrollTo(id: string) {
-  const el = document.getElementById(id)
-  if (!el) return
-  const top = el.getBoundingClientRect().top + window.scrollY - 80
-  window.scrollTo({ top, behavior: 'smooth' })
+type FlowPoint = [number, number]
+
+function roundedRoute(points: FlowPoint[], radius = 8) {
+  let path = `M${points[0][0]} ${points[0][1]}`
+  for (let i = 1; i < points.length - 1; i++) {
+    const [px, py] = points[i - 1]
+    const [x, y] = points[i]
+    const [nx, ny] = points[i + 1]
+    const incoming = Math.hypot(x - px, y - py)
+    const outgoing = Math.hypot(nx - x, ny - y)
+    const r = Math.min(radius, incoming / 2, outgoing / 2)
+    if (!r) continue
+    const before = [x - r * (x - px) / incoming, y - r * (y - py) / incoming]
+    const after = [x + r * (nx - x) / outgoing, y + r * (ny - y) / outgoing]
+    path += ` L${before[0]} ${before[1]} Q${x} ${y} ${after[0]} ${after[1]}`
+  }
+  const [x, y] = points[points.length - 1]
+  return `${path} L${x} ${y}`
 }
+
+function updateFlowLayout() {
+  const graph = flowGraph.value
+  if (!graph) return
+  const bounds = graph.getBoundingClientRect()
+  if (!bounds.width || !bounds.height) return
+  const cardBounds = (id: string) => {
+    const box = graph.querySelector<HTMLElement>(`[data-flow-node="${id}"]`)!.getBoundingClientRect()
+    const left = box.left - bounds.left, top = box.top - bounds.top
+    return { left, top, right: left + box.width, bottom: top + box.height, x: left + box.width / 2, y: top + box.height / 2 }
+  }
+  const prepare = cardBounds('prepare'), generate = cardBounds('generate')
+  const optimize = cardBounds('optimize'), evaluate = cardBounds('evaluate')
+  const width = bounds.width, height = bounds.height, labelY = height - 16
+  const rightTip = (x: number, y: number) => `M${x - 7} ${y - 3.5} L${x} ${y} L${x - 7} ${y + 3.5} Z`
+  const downTip = (x: number, y: number) => `M${x - 3.5} ${y - 7} L${x} ${y} L${x + 3.5} ${y - 7} Z`
+  const upTip = (x: number, y: number) => `M${x - 3.5} ${y + 7} L${x} ${y} L${x + 3.5} ${y + 7} Z`
+
+  if (window.matchMedia('(min-width: 900px)').matches) {
+    const genIn = generate.left - 1, optIn = optimize.left - 1, evalIn = evaluate.left - 1
+    const optReturn = optimize.bottom + 2
+    const fork = (prepare.right + generate.left) / 2
+    const merge = (generate.right + evaluate.left) / 2
+    // A shared stem and rounded branch corners keep both sides of the flow visually symmetric.
+    flowLayout.value = {
+      width, height, labelY, labelX: (optimize.x + evaluate.x) / 2,
+      main: [
+        `M${prepare.right} ${prepare.y} H${fork}`,
+        roundedRoute([
+          [genIn, generate.y], [fork, generate.y],
+          [fork, optimize.y], [optIn, optimize.y],
+        ], 10),
+        roundedRoute([
+          [generate.right, generate.y], [merge, generate.y],
+          [merge, optimize.y], [optimize.right, optimize.y],
+        ], 10),
+        `M${merge} ${evaluate.y} H${evalIn}`,
+      ].join(' '),
+      feedback: roundedRoute([
+        [evaluate.x, evaluate.bottom], [evaluate.x, labelY],
+        [optimize.x, labelY], [optimize.x, optReturn],
+      ]),
+      tips: [rightTip(genIn, generate.y), rightTip(optIn, optimize.y), rightTip(evalIn, evaluate.y)].join(' '),
+      returnTip: upTip(optimize.x, optReturn),
+    }
+  } else {
+    const fork = prepare.left - 12, merge = evaluate.right + 12
+    const forkY = (prepare.bottom + generate.top) / 2
+    const mergeY = (optimize.bottom + evaluate.top) / 2
+    const genIn = generate.left - 4, optIn = optimize.left - 4, evalIn = evaluate.top - 4
+    const returnX = 3, returnY = optimize.bottom - 14
+    flowLayout.value = {
+      width, height, labelY, labelX: (returnX + evaluate.x) / 2,
+      main: [
+        roundedRoute([[prepare.x, prepare.bottom], [prepare.x, forkY], [fork, forkY], [fork, optimize.y], [optIn, optimize.y]]),
+        `M${fork} ${generate.y} H${genIn}`,
+        roundedRoute([[generate.right, generate.y], [merge, generate.y], [merge, mergeY], [evaluate.x, mergeY], [evaluate.x, evalIn]]),
+        `M${optimize.right} ${optimize.y} H${merge}`,
+      ].join(' '),
+      feedback: roundedRoute([[evaluate.x, evaluate.bottom], [evaluate.x, labelY], [returnX, labelY], [returnX, returnY], [optIn, returnY]]),
+      tips: [rightTip(genIn, generate.y), rightTip(optIn, optimize.y), downTip(evaluate.x, evalIn)].join(' '),
+      returnTip: rightTip(optIn, returnY),
+    }
+  }
+}
+
+onMounted(() => {
+  updateFlowLayout()
+  const graph = flowGraph.value
+  if (graph) {
+    const observer = new ResizeObserver(updateFlowLayout)
+    observer.observe(graph)
+    graph.querySelectorAll('[data-flow-node]').forEach(node => observer.observe(node))
+    flowObserver = observer
+  }
+})
+onBeforeUnmount(() => flowObserver?.disconnect())
 </script>
 
-<style scoped>
-section {
-  scroll-margin-top: 80px;
-}
-</style>
+<style src="./home/home.css"></style>
 
 <route lang="yaml">
 meta:

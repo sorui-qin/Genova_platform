@@ -3,7 +3,7 @@
   <div class="page-header">
     <div class="page-header-copy">
       <h1>{{ title }}</h1>
-      <RouterLink v-if="help" :to="help" class="inline-flex items-center gap-1 text-xs text-primary hover:underline"><CircleHelp class="h-4 w-4" aria-hidden="true" />{{ helpLabel || $t('platform.modelHelp') }}</RouterLink>
+      <RouterLink v-if="help" :to="help" class="inline-flex items-center gap-1 text-xs text-info-foreground hover:underline"><CircleHelp class="h-4 w-4" aria-hidden="true" />{{ helpLabel || $t('platform.modelHelp') }}</RouterLink>
       <div v-if="$slots.breadcrumb" class="page-header-breadcrumb text-muted-foreground"><slot name="breadcrumb" /></div>
     </div>
     <div v-if="$slots.default" class="flex max-w-full flex-wrap items-center gap-2"><slot /></div>

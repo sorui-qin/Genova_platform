@@ -5,14 +5,14 @@
     <p v-if="loading" role="status">{{ L('加载对话…', 'Loading conversation…') }}</p>
     <Button v-if="error && !session" variant="outline" @click="initialize">{{ L('重新加载', 'Reload') }}</Button>
     <article v-for="turn in session?.turns || []" :key="turn.id" class="space-y-3 border-b pb-4">
-      <p class="whitespace-pre-wrap rounded-lg bg-slate-100 p-3 [overflow-wrap:anywhere]">{{ turn.message }}</p>
+      <p class="assistant-user-message ml-auto max-w-[90%] whitespace-pre-wrap [overflow-wrap:anywhere]">{{ turn.message }}</p>
       <p v-if="turn.response.safety_decision === 'refuse'" role="status" class="font-semibold text-slate-700" data-testid="safety-refused">{{ L('已拒绝', 'Refused') }}</p>
-      <div v-if="turn.response.message" class="prose prose-sm max-w-none break-words" v-html="markdown.render(turn.response.message)" />
+      <div v-if="turn.response.message" class="assistant-response prose prose-sm max-w-none break-words" v-html="markdown.render(turn.response.message)" />
       <p v-if="['queued', 'running'].includes(turn.status)" role="status">{{ L('正在分析…', 'Analyzing…') }}</p>
       <p v-if="['failed', 'interrupted'].includes(turn.status)" role="alert" class="text-red-700">{{ systemErrorMessage(turn.response, L('回答未完成', 'Reply incomplete')) }}</p>
       <details v-if="['failed', 'interrupted'].includes(turn.status) && (turn.response.error_message || turn.response.error_code)" class="text-xs text-slate-500"><summary>{{ t('agent.session.errorDetails') }}</summary><p class="whitespace-pre-wrap break-words">{{ turn.response.error_message || turn.response.error_code }}</p><p v-if="turn.response.trace_id">Trace: {{ turn.response.trace_id }}</p></details>
       <Button v-if="['failed', 'interrupted'].includes(turn.status) && (session?.research_task_state !== 'blocked' || turn.response.error_code === 'SAFETY_CHECK_UNAVAILABLE')" size="sm" variant="outline" :disabled="working" @click="retry(turn)">{{ L('重试', 'Retry') }}</Button>
-      <section v-for="(suggestion, index) in suggestions(turn)" :key="index" class="space-y-3 rounded-lg border p-3">
+      <section v-for="(suggestion, index) in suggestions(turn)" :key="index" class="assistant-card space-y-3 p-3">
         <p class="font-medium">{{ actionLabel(suggestion) }}</p>
         <p>{{ suggestion.reason }}</p>
         <dl class="space-y-2">
@@ -27,22 +27,26 @@
           <Button v-if="conflict === `${turn.id}:${index}`" size="sm" variant="outline" @click="conflict = ''">{{ L('保留当前值', 'Keep current values') }}</Button>
         </div>
       </section>
-      <div v-if="turn.response.evidence_details?.length" class="flex flex-wrap gap-2 text-xs">
-        <span v-for="source in turn.response.evidence_details" :key="source.chunk_id">{{ source.source_id }} · {{ source.section }}</span>
-      </div>
+      <details v-if="turn.response.evidence_details?.length" class="text-xs text-muted-foreground">
+        <summary class="cursor-pointer">{{ L('来源引用', 'Sources') }} ({{ turn.response.evidence_details.length }})</summary>
+        <ul class="mt-2 space-y-1">
+          <li v-for="source in turn.response.evidence_details" :key="source.chunk_id" class="break-words">{{ source.source_id }} / {{ source.section }}</li>
+        </ul>
+      </details>
     </article>
     <p v-if="error" role="alert" class="whitespace-pre-wrap text-red-700">{{ error }}</p>
     <p v-if="session?.research_task_state === 'blocked'" role="status" class="text-slate-600">{{ L('当前研究任务已阻断。若要开展独立的正常研究，请在主会话中发起新任务。', 'This research task is blocked. Start a new task in the main conversation for independent legitimate research.') }}</p>
     <Button v-if="pending" variant="outline" :disabled="working" @click="sendPending">{{ L('重试发送', 'Retry sending') }}</Button>
-    <form class="sticky bottom-0 mt-auto space-y-2 bg-white pt-3" @submit.prevent="submit">
-      <textarea v-model="message" rows="3" maxlength="4000" class="w-full resize-y rounded-lg border p-3" :aria-label="L('向智能体提问', 'Ask the assistant')" :placeholder="L('解释结果、比较指标或建议参数…', 'Explain results, compare metrics or suggest parameters…')" :disabled="Boolean(pending)" />
-      <div class="flex gap-2"><Button type="submit" :disabled="!session || working || Boolean(pending) || !message.trim()">{{ L('发送', 'Send') }}</Button><Button v-if="running" type="button" variant="outline" @click="stop">{{ L('停止', 'Stop') }}</Button></div>
+    <form class="agent-composer sticky bottom-0 mt-auto shrink-0" @submit.prevent="submit">
+      <textarea ref="composer" v-model="message" rows="1" maxlength="4000" class="agent-composer-input" :aria-label="L('向助手提问', 'Ask the assistant')" :placeholder="L('解释结果、比较指标或建议参数…', 'Explain results, compare metrics or suggest parameters…')" :disabled="Boolean(pending)" />
+      <div class="flex justify-end gap-2"><Button type="submit" class="h-8" :disabled="!session || working || Boolean(pending) || !message.trim()">{{ L('发送', 'Send') }}</Button><Button v-if="running" type="button" variant="outline" class="h-8" @click="stop">{{ L('停止', 'Stop') }}</Button></div>
     </form>
   </div>
 </template>
 <script setup lang="ts">
+import './assistant.css'
 import { createPagePoller } from '@/utils/pagePolling'
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import MarkdownIt from 'markdown-it'
 import AgentApiNotice from './AgentApiNotice.vue'
@@ -54,12 +58,21 @@ import { useWorkspaceState } from '@/composables/useWorkspace'
 import { randomUUID } from '@/utils/uuid'
 import { displayErrorMessage, systemErrorMessage } from '@/utils/requestError'
 
-const props = defineProps<{ module: AssistantModule; jobId?: string; context: ModuleContext; apply: (suggestion: ModuleSuggestion) => Promise<void> | void }>()
+const props = defineProps<{ module: AssistantModule; jobId?: string; context: ModuleContext; apply: (suggestion: ModuleSuggestion) => Promise<void> | void; draft?: string }>()
 const { locale, t } = useI18n()
 const L = (zh: string, en: string) => locale.value.startsWith('zh') ? zh : en
 const markdown = new MarkdownIt({ html: false, linkify: false })
 const session = ref<AgentSessionState | null>(null), loading = ref(false), sending = ref(false), applying = ref(false)
-const error = ref(''), message = ref(''), conflict = ref('')
+const error = ref(''), message = ref(props.draft || ''), conflict = ref('')
+const composer = ref<HTMLTextAreaElement | null>(null)
+watch([message, composer], () => {
+  void nextTick(() => {
+    const el = composer.value
+    if (!el) return
+    el.style.height = '0px'
+    el.style.height = `${Math.max(32, Math.min(120, el.scrollHeight))}px`
+  })
+})
 const { applied } = useWorkspaceState('module-assistant', () => `${props.module}:${props.jobId || 'draft'}`, { applied: [] as string[] })
 const pending = ref<Record<string, any> | null>(null)
 const running = computed(() => session.value?.turns.find(turn => ['queued', 'running'].includes(turn.status)))

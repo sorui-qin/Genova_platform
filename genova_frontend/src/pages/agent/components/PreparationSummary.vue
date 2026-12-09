@@ -64,7 +64,7 @@ const chainSelection = computed(() => {
   if (!selected.length) return L('未选择蛋白链', 'No protein chain selected')
   const target = proteins.find(component => component.component_id === props.payload.target_chain_component_id)
   const scope = `${props.pending ? L('建议保留：', 'Suggested: ') : L('保留：', 'Selected: ')}${selected.map(chainLabel).join('、')}`
-  return target ? `${L('目标链：', 'Target chain: ')}${chainLabel(target)} · ${scope}` : scope
+  return target ? `${L('目标链：', 'Target chain: ')}${chainLabel(target)} / ${scope}` : scope
 })
 function chainLabel(component: ComponentManifest['components'][number]) {
   const atom = component.atoms[0]
@@ -78,9 +78,9 @@ const preparationSummary = computed(() => [
   preparation.value.water_policy === 'remove_all' ? L('移除水','Remove water') : '',
   preparation.value.repair_missing_atoms ? L('修复缺失原子','Repair missing atoms') : '',
   preparation.value.nonstandard_policy === 'standardize_supported' ? L('标准化支持的残基','Standardize supported residues') : '',
-].filter(Boolean).join(' · ') || t('agent.ui.unavailable'))
+].filter(Boolean).join(' / ') || t('agent.ui.unavailable'))
 const protonationSummary = computed(() => {
   const policy = preparation.value.protonation_policy === 'recompute' ? L('重新计算质子化','Recompute protonation') : preparation.value.protonation_policy === 'preserve' ? L('保留质子化状态','Preserve protonation') : t('agent.ui.unavailable')
-  return preparation.value.ph == null ? policy : `${policy} · pH ${preparation.value.ph}`
+  return preparation.value.ph == null ? policy : `${policy} / pH ${preparation.value.ph}`
 })
 </script>

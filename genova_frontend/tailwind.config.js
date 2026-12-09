@@ -37,6 +37,11 @@ module.exports = {
             orange: { 50: 'rgb(var(--status-pending-bg-rgb) / <alpha-value>)', 100: 'rgb(var(--status-pending-bg-rgb) / <alpha-value>)', 500: 'rgb(var(--status-pending-rgb) / <alpha-value>)', 600: 'rgb(var(--status-pending-rgb) / <alpha-value>)', 700: 'rgb(var(--status-pending-rgb) / <alpha-value>)', 800: 'rgb(var(--status-pending-rgb) / <alpha-value>)', 900: 'rgb(var(--status-pending-rgb) / <alpha-value>)' },
             red: { 50: 'rgb(var(--status-failed-bg-rgb) / <alpha-value>)', 100: 'rgb(var(--status-failed-bg-rgb) / <alpha-value>)', 500: 'rgb(var(--status-failed-rgb) / <alpha-value>)', 600: 'rgb(var(--status-failed-rgb) / <alpha-value>)', 700: 'rgb(var(--status-failed-rgb) / <alpha-value>)', 800: 'rgb(var(--status-failed-rgb) / <alpha-value>)', 900: 'rgb(var(--status-failed-rgb) / <alpha-value>)' },
             rose: { 50: 'rgb(var(--status-failed-bg-rgb) / <alpha-value>)', 100: 'rgb(var(--status-failed-bg-rgb) / <alpha-value>)', 500: 'rgb(var(--status-failed-rgb) / <alpha-value>)', 600: 'rgb(var(--status-failed-rgb) / <alpha-value>)', 700: 'rgb(var(--status-failed-rgb) / <alpha-value>)', 800: 'rgb(var(--status-failed-rgb) / <alpha-value>)', 900: 'rgb(var(--status-failed-rgb) / <alpha-value>)' },
+            info: {
+              DEFAULT: 'rgb(var(--action-secondary-rgb) / <alpha-value>)',
+              surface: 'rgb(var(--action-secondary-bg-rgb) / <alpha-value>)',
+              foreground: 'rgb(var(--action-secondary-text-rgb) / <alpha-value>)',
+            },
             border: 'hsl(var(--border))',
   			input: 'hsl(var(--input))',
   			ring: 'hsl(var(--ring))',
@@ -88,10 +93,14 @@ module.exports = {
   				'5': 'hsl(var(--chart-5))'
   			}
   		},
+        borderWidth: { DEFAULT: '0.5px' },
+        transitionDuration: { DEFAULT: '250ms', 250: '250ms' },
+        transitionTimingFunction: { DEFAULT: 'cubic-bezier(0, 0, 0.2, 1)' },
+        boxShadow: { sm: '0 2px 8px rgb(var(--text-primary-rgb) / 0.06)' },
   		borderRadius: {
             xl: '12px',
             lg: '8px',
-            md: '8px',
+            md: '6px',
             sm: '4px'
   		},
   		keyframes: {

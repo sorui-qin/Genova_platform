@@ -24,7 +24,7 @@
 
             <div class="space-y-2">
               <Label for="generation-engine">{{ $t('platform.engine') }}</Label>
-              <select id="generation-engine" v-model="engine" class="h-9 w-full rounded-md border border-input bg-background px-3 text-sm">
+              <select id="generation-engine" v-model="engine" class="h-9 w-full rounded-md border border-input bg-card px-3 text-sm">
                 <option value="surfgen">SurfGen</option>
                 <option value="ecloudgen">ECloudGen</option>
               </select>
@@ -47,13 +47,14 @@
             <Button class="w-full" :disabled="submitting || (!pendingSubmission && !canSubmit)" @click="submit">
               {{ submitting ? $t('platform.submitting') : pendingSubmission ? L('重试原提交', 'Retry original submission') : $t('platform.submitTask') }}
             </Button>
+            <p v-if="!store.context && !pendingSubmission" class="text-xs text-slate-500">{{ L('还需要：选择蛋白环境。', 'Still needed: select a Protein Context.') }}</p>
             <p v-if="error" class="text-sm text-rose-700">{{ error }}</p>
           </div>
         </div>
 
         </template>
         <div class="flex h-full min-h-0 min-w-0 flex-col overflow-hidden">
-          <div class="flex min-h-12 shrink-0 flex-wrap items-center gap-3 border-b bg-card px-4 py-2">
+          <div class="workbench-toolbar">
             <h2 class="shrink-0 text-sm font-semibold">{{ $t('platform.structureWorkspace') }}</h2>
           </div>
           <div class="relative isolate min-h-0 flex-1">
@@ -252,7 +253,7 @@ async function handleStaleContext(exception: any) {
     contextRefresh.value++
     await router.replace({ query: { ...route.query, protein_context_id: undefined } })
   }
-  error.value = L('所选 Protein Context 已失效，请重新选择。其他参数已保留。', 'The selected Protein Context is no longer available. Select another one; other parameters have been kept.')
+  error.value = L('所选蛋白环境已失效，请重新选择。其他参数已保留。', 'The selected Protein Context is no longer available. Select another one; other parameters have been kept.')
   return true
 }
 
