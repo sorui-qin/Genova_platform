@@ -28,7 +28,7 @@ cleanup() {
     rm -rf -- "$staging"
 }
 trap cleanup EXIT
-cp "$root/compose.yml" "$root/compose.cdi.yml" "$root/configure-gpu.sh" "$root/README.md" "$root/README.en.md" "$root/DELETE.md" "$root/EPSO.md" "$root/SURFGEN_COMPATIBILITY.md" "$root/THIRD_PARTY_LICENSES.md" "$root/../LICENSE" "$root/../README.zh-CN.md" "$staging/"
+cp "$root/compose.yml" "$root/compose.cdi.yml" "$root/configure-gpu.sh" "$root/README.md" "$root/README.en.md" "$root/DELETE.md" "$root/EPSO.md" "$root/SURFGEN_COMPATIBILITY.md" "$root/THIRD_PARTY_LICENSES.md" "$root/../LICENSE" "$staging/"
 mkdir "$staging/licenses" "$staging/monitoring"
 cp "$root/monitoring/monitor.py" "$root/monitoring/web.py" "$root/monitoring/install.sh" "$root/monitoring/genova-monitor@.service" "$root/monitoring/genova-monitor-web@.service" "$root/monitoring/compose.monitoring.yml" "$root/monitoring/README.md" "$staging/monitoring/"
 # Extract the monitoring website built alongside this exact frontend image.
@@ -59,7 +59,7 @@ fi
 docker image save "${images[@]}" | "${compressor[@]}" > "$staging/images.tar.gz"
 (
     cd "$staging"
-    sha256sum compose.yml compose.cdi.yml configure-gpu.sh README.md README.en.md README.zh-CN.md DELETE.md EPSO.md SURFGEN_COMPATIBILITY.md THIRD_PARTY_LICENSES.md LICENSE licenses/* .env.example images.txt image-ids.txt image-manifest.jsonl images.tar.gz > SHA256SUMS
+    sha256sum compose.yml compose.cdi.yml configure-gpu.sh README.md README.en.md DELETE.md EPSO.md SURFGEN_COMPATIBILITY.md THIRD_PARTY_LICENSES.md LICENSE licenses/* .env.example images.txt image-ids.txt image-manifest.jsonl images.tar.gz > SHA256SUMS
     find monitoring -type f -print0 | sort -z | xargs -0 sha256sum >> SHA256SUMS
 )
 mv -T -- "$staging" "$output"

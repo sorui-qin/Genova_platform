@@ -108,7 +108,7 @@ CPU loader 加载 `ckpt/ecloudgen_decipher_ckpt` 后转 GPU 0；维度读取 `en
 
 初版的 EPSO 和 ECloudGen Worker 使用同一个镜像。引入可选的 GNINA 亲和力评分后，EPSO 增加了独立镜像。构建以 TarPass 镜像为基础，从同版本 ECloudGen 镜像复制 Conda 环境、模型代码和解码权重。启用评分时，EPSO 在自己的容器内调用 TarPass 环境运行配体准备和 GNINA。构建定义见源码仓库的 `deploy/epso.Dockerfile`。
 
-若严格解码补丁、模型代码或复制的权重有变动，先重建 ECloudGen 镜像，再重建 EPSO 镜像并重新创建受影响的 Worker。容器报 NVML 或 CUDA 初始化错误时，按发布目录或源码仓库的 `README.zh-CN.md` 中「GPU 排障」一节检查。
+若严格解码补丁、模型代码或复制的权重有变动，先重建 ECloudGen 镜像，再重建 EPSO 镜像并重新创建受影响的 Worker。容器运行环境的相关历史排障记录属于维护者参考，不作为通用接收方步骤。
 
 ```bash
 docker compose -f VERSE/docker-compose.yml build worker-ecloudgen worker-epso

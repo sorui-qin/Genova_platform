@@ -1,4 +1,6 @@
-# 平台 Runtime
+# 平台 Runtime 实现参考
+
+本文件面向源码维护者，记录内部运行实现与协议，不是普通使用者的操作指南。
 
 文中的回归测试和 benchmark 命令在 `test` 分支执行。
 
@@ -116,7 +118,7 @@ Redis 连接由 `VERSE/.env` 的 `REDIS_URL` 提供，必须包含密码。挂�
 EPSO 镜像包含 ECloudGen 模型组件和 TarPass 对接环境，两个 Worker 通过 GPU 文件锁轮流使用同一张显卡。
 EPSO 输出 SMILES CSV、轨迹和 metadata。启用亲和力目标时，逐轮对接临时构象并记录分数。需要对接姿态时使用 TarPass。
 ObjectiveSpec、默认参数来源、部署与验证命令见 [EPSO 接入说明](../../deploy/EPSO.md)。
-容器报告 NVML 或 CUDA 初始化错误时，见 [GPU 排障](../../README.zh-CN.md#gpu-排障系统升级后容器无法使用-cuda)。
+容器报告 NVML 或 CUDA 初始化错误时，见 [GPU 排障](../../deploy/MAINTENANCE.md#gpu-排障系统升级后容器无法使用-cuda)。
 
 
 ## 生成数量与停止信息

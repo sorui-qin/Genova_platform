@@ -27,7 +27,7 @@
         <CardHeader class="pb-4">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <CardTitle class="text-xl">
-              {{ t('auth.signup') || 'Sign Up' }}
+              {{ t('auth.signup') || 'Sign up' }}
             </CardTitle>
             <Button
               type="button"
@@ -110,7 +110,7 @@
                   <!-- Confirm Password Field -->
                   <div class="space-y-2">
                     <Label for="confirmPassword">
-                      {{ t('auth.confirmPassword') || 'Confirm Password' }} <span class="text-destructive">*</span>
+                      {{ t('auth.confirmPassword') || 'Confirm password' }} <span class="text-destructive">*</span>
                     </Label>
                     <Input
                       id="confirmPassword"
@@ -131,7 +131,7 @@
             <div class="flex pt-4">
               <Button type="submit" class="flex-1" :disabled="isSubmitting">
                 <Loader2 v-if="isSubmitting" class="w-4 h-4 mr-2 animate-spin" />
-                {{ t('auth.signup') || 'Sign Up' }}
+                {{ t('auth.signup') || 'Sign up' }}
               </Button>
             </div>
           </form>

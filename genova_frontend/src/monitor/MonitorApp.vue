@@ -17,7 +17,7 @@
       <form class="w-full max-w-[420px] space-y-4 rounded-lg border bg-card p-6" @submit.prevent="login">
         <div>
           <h2 class="text-xl font-semibold">{{ tr('管理员登录', 'Administrator sign-in') }}</h2>
-          <p class="mt-2 text-sm text-slate-500">{{ tr('请输入独立监控后台的邮箱和密码。', 'Enter your independent monitoring credentials.') }}</p>
+          <p class="mt-2 text-sm text-slate-500">{{ tr('请输入独立监控后台的邮箱和密码。', 'Enter your monitoring credentials.') }}</p>
         </div>
         <label class="block space-y-2 text-sm font-medium">
           <span>{{ tr('邮箱', 'Email') }}</span>

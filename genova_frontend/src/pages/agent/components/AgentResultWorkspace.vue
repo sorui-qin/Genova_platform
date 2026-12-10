@@ -87,7 +87,7 @@
           </div>
           <div class="rounded border border-slate-200 bg-slate-50 px-3 py-2">
             <span class="block text-slate-500">{{ $t('platform.engine') }}</span>
-            <strong class="text-sm capitalize text-slate-900">{{ engine }}</strong>
+            <strong class="text-sm text-slate-900">{{ engineDisplayName(engine) }}</strong>
           </div>
           <div class="rounded border border-slate-200 bg-slate-50 px-3 py-2">
             <span class="block text-slate-500">{{ $t('platform.page') }}</span>
@@ -317,7 +317,7 @@
 <script setup lang="ts">
 import '@/assets/module-workbench.css'
 import { createPagePoller } from '@/utils/pagePolling'
-import { generationQuantityWarning } from '@/utils/taskPresentation'
+import { engineDisplayName, generationQuantityWarning } from '@/utils/taskPresentation'
 import { computed, defineAsyncComponent, onBeforeUnmount, ref, watch } from 'vue'
 import request from '@/utils/request'
 import { Button } from '@/components/ui/button'

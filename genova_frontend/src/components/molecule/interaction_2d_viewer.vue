@@ -113,7 +113,7 @@ watch(() => props.diagram, async (diagram) => {
         stroke: style.color, 'stroke-width': 1, 'stroke-dasharray': style.dash })) line.setAttribute(key, String(value))
       const title = document.createElementNS(ns, 'title')
       const [chain, name, number, insertion] = interaction.residue_id.split('|')
-      title.textContent = `${interaction.type} · ${chain || '∅'}:${name}${number}${insertion} · ${interaction.distance.toFixed(2)} Å`
+      title.textContent = `${interaction.type} / ${chain || '∅'}:${name}${number}${insertion} / ${interaction.distance.toFixed(2)} Å`
       group.append(title, line)
       if (interaction.ligand_atom_ids.length > 1) {
         const circle = document.createElementNS(ns, 'circle')

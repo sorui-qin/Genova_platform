@@ -17,7 +17,7 @@
     <div v-if="plan.run.error" role="alert" class="space-y-2 text-sm text-red-700"><p>{{ L('阶段执行失败，已有结果已保留。可修改方案后重新批准。','This stage failed. Existing results are preserved. Revise the plan and approve it again.') }}</p><details><summary class="cursor-pointer">{{ L('错误详情','Error details') }}</summary><pre class="mt-2 max-h-48 overflow-auto whitespace-pre-wrap break-words">{{ plan.run.error }}</pre></details></div>
     <div class="flex flex-wrap gap-2">
       <Button v-if="editable && stage === 'preparation'" :disabled="busy || stale" @click="$emit('reviewPreparation')">{{ L('预览结构与准备方案', 'Review structure and preparation') }}</Button>
-      <template v-else-if="editable"><Button variant="outline" :disabled="busy || !valid" @click="saveCurrent">{{ L('保存方案', 'Save plan') }}</Button><Button :disabled="busy || !valid" @click="approveCurrent">{{ stage === 'postprocessing' ? L('批准并开始评价', 'Approve and Run Evaluation') : L('批准并执行生成 / 优化', 'Approve and run generation / optimization') }}</Button></template>
+      <template v-else-if="editable"><Button variant="outline" :disabled="busy || !valid" @click="saveCurrent">{{ L('保存方案', 'Save plan') }}</Button><Button :disabled="busy || !valid" @click="approveCurrent">{{ stage === 'postprocessing' ? L('批准并开始评价', 'Approve and run evaluation') : L('批准并执行生成 / 优化', 'Approve and run generation / optimization') }}</Button></template>
       <Button v-if="editable && stage === 'postprocessing'" variant="outline" :disabled="busy" @click="$emit('skip')">{{ L('跳过评价', 'Skip evaluation') }}</Button>
       <Button v-if="['running','analyzing'].includes(plan.state)" variant="outline" :disabled="busy" @click="$emit('pause')">{{ L('暂停后修订', 'Pause to revise') }}</Button>
       <Button v-if="plan.state === 'paused'" variant="outline" :disabled="busy" @click="$emit('resume')">{{ L('继续执行', 'Resume') }}</Button>
@@ -54,7 +54,7 @@ function saveCurrent() {
   emit('save', draft.value)
 }
 const stage = computed(() => draft.value.stage || (props.plan.run.source_workflow_id ? 'postprocessing' : draft.value.workflow ? 'generation' : 'preparation'))
-const stageLabel = computed(() => ({ preparation: L('蛋白准备方案','Protein preparation plan'), generation: L('生成 / 优化方案','Generation / optimization plan'), postprocessing: L('评价与筛选方案','Evaluation Plan') }[stage.value]))
+const stageLabel = computed(() => ({ preparation: L('蛋白准备方案','Protein preparation plan'), generation: L('生成 / 优化方案','Generation / optimization plan'), postprocessing: L('评价与筛选方案','Evaluation plan') }[stage.value]))
 const editable = computed(() => ['awaiting_approval','paused','blocked'].includes(props.plan.state))
 const valid = computed(() => !stale.value && parametersValid.value && !(stage.value === 'generation' && draft.value.workflow?.generator === 'delete' && !props.editSpec) && (!draft.value.sampling || Number.isInteger(draft.value.sampling.max_rounds) && draft.value.sampling.max_rounds >= 0 && draft.value.sampling.max_rounds <= 10))
 const workflowProposal = computed(() => ({payload: {plan: initial.value.workflow, plan_version: localVersion.value}}))

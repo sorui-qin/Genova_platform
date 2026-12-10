@@ -142,19 +142,19 @@
                 <p class="mb-1 mt-3 text-xs font-medium text-slate-600">{{ tr('原始报错提示', 'Original error message') }}</p>
                 <pre class="select-text whitespace-pre-wrap rounded border bg-white p-2 font-mono text-xs leading-relaxed [overflow-wrap:anywhere]">{{ failure.error_message }}</pre>
               </template>
-              <p v-else class="mt-2 text-sm text-slate-600">{{ failure.error_recorded ? tr('已记录错误，但没有可展示的异常提示。', 'An error was recorded, but no displayable exception message was found.') : tr('未记录详细错误。', 'No detailed error was recorded.') }}</p>
+              <p v-else class="mt-2 text-sm text-slate-600">{{ failure.error_recorded ? tr('已记录错误，但没有可展示的异常提示。', 'An error was recorded, but no readable error message is available.') : tr('未记录详细错误。', 'No detailed error was recorded.') }}</p>
               <div class="mt-3 border-t border-red-100 pt-3">
                 <Button size="sm" variant="outline" :disabled="failureLogs[failure.task_id]?.loading" @click="loadFailureLogs(detail.id, failure.task_id)">
-                  {{ failureLogs[failure.task_id]?.items ? tr('重新读取日志错误', 'Reload log errors') : tr('查看执行日志错误', 'View execution log errors') }}
+                  {{ failureLogs[failure.task_id]?.items ? tr('重新读取日志错误', 'Reload error messages') : tr('查看执行日志错误', 'View errors from execution logs') }}
                 </Button>
-                <p v-if="failureLogs[failure.task_id]?.loading" class="mt-2 text-xs text-slate-500" role="status">{{ tr('正在读取日志末尾…', 'Reading log tails…') }}</p>
+                <p v-if="failureLogs[failure.task_id]?.loading" class="mt-2 text-xs text-slate-500" role="status">{{ tr('正在读取日志末尾…', 'Reading recent log entries…') }}</p>
                 <p v-else-if="failureLogs[failure.task_id]?.error" class="mt-2 text-xs text-red-700" role="alert">{{ failureLogs[failure.task_id]?.error }}</p>
                 <template v-else-if="failureLogs[failure.task_id]?.items">
                   <p v-if="!failureLogs[failure.task_id]?.items?.length" class="mt-2 text-xs text-slate-600">{{ tr('未找到可读取的任务执行日志。', 'No readable task execution logs were found.') }}</p>
                   <div v-for="log in failureLogs[failure.task_id]?.items" :key="log.source" class="mt-3 min-w-0">
                     <p class="mb-1 break-all font-mono text-xs text-slate-600">{{ log.source }}<span v-if="log.tail_truncated" class="ml-2 font-sans">{{ tr('仅检查末尾', 'Tail only') }}</span></p>
                     <pre v-if="log.error_lines.length" class="select-text whitespace-pre-wrap rounded border bg-white p-2 font-mono text-xs leading-relaxed [overflow-wrap:anywhere]">{{ log.error_lines.join('\n') }}</pre>
-                    <p v-else class="text-xs text-slate-600">{{ tr('读取范围内未找到错误提示。', 'No error messages found in the inspected range.') }}</p>
+                    <p v-else class="text-xs text-slate-600">{{ tr('读取范围内未找到错误提示。', 'No error messages were found in the inspected range.') }}</p>
                   </div>
                 </template>
               </div>

@@ -29,7 +29,7 @@
           <div class="h-4 w-px bg-slate-200" />
           <div class="flex items-center gap-2 px-3 py-2">
             <Atom class="h-3.5 w-3.5 shrink-0 text-blue-600" />
-            <span class="font-semibold capitalize text-slate-900">{{ engineLabel }}</span>
+            <span class="font-semibold text-slate-900">{{ engineDisplayName(engineLabel) }}</span>
             <span class="text-slate-500">{{ $t('platform.engine') }}</span>
           </div>
           <div class="h-4 w-px bg-slate-200" />
@@ -173,7 +173,7 @@
 
 <script setup lang="ts">
 import { createPagePoller } from '@/utils/pagePolling'
-import { generationDeliverySummary, generationQuantityWarning } from '@/utils/taskPresentation'
+import { engineDisplayName, generationDeliverySummary, generationQuantityWarning } from '@/utils/taskPresentation'
 import '@/assets/module-workbench.css'
 import WorkspacePanelTabs from '@/components/workbench/WorkspacePanelTabs.vue'
 import FeedbackState from '@/components/workbench/FeedbackState.vue'

@@ -36,7 +36,7 @@
     </article>
     <p v-if="error" role="alert" class="whitespace-pre-wrap text-red-700">{{ error }}</p>
     <p v-if="session?.research_task_state === 'blocked'" role="status" class="text-slate-600">{{ L('当前研究任务已阻断。若要开展独立的正常研究，请在主会话中发起新任务。', 'This research task is blocked. Start a new task in the main conversation for independent legitimate research.') }}</p>
-    <Button v-if="pending" variant="outline" :disabled="working" @click="sendPending">{{ L('重试发送', 'Retry sending') }}</Button>
+    <Button v-if="pending" variant="outline" :disabled="working" @click="sendPending">{{ L('重试发送', 'Retry') }}</Button>
     <form class="agent-composer sticky bottom-0 mt-auto shrink-0" @submit.prevent="submit">
       <textarea ref="composer" v-model="message" rows="1" maxlength="4000" class="agent-composer-input" :aria-label="L('向助手提问', 'Ask the assistant')" :placeholder="L('解释结果、比较指标或建议参数…', 'Explain results, compare metrics or suggest parameters…')" :disabled="Boolean(pending)" />
       <div class="flex justify-end gap-2"><Button type="submit" class="h-8" :disabled="!session || working || Boolean(pending) || !message.trim()">{{ L('发送', 'Send') }}</Button><Button v-if="running" type="button" variant="outline" class="h-8" @click="stop">{{ L('停止', 'Stop') }}</Button></div>

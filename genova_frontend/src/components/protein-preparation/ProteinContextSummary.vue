@@ -132,7 +132,7 @@ async function downloadReport(row: typeof rows.value[number]) {
       </dl>
       <section v-if="showActions" class="space-y-2 border-t border-slate-100 pt-3" :aria-label="L('下一步', 'Next step')">
         <h4 class="text-xs font-semibold text-slate-800">{{ L('下一步', 'Next step') }}</h4>
-        <div v-for="group in [{ path: '/molgen', name: L('从头生成', 'De novo generation'), icon: FlaskConical }, { path: '/molopt', name: L('先导优化', 'Lead optimization'), icon: Dna }]" :key="group.path" class="rounded-lg border border-slate-200 p-3">
+        <div v-for="group in [{ path: '/molgen', name: L('从头生成', 'De Novo Generation'), icon: FlaskConical }, { path: '/molopt', name: L('先导优化', 'Lead Optimization'), icon: Dna }]" :key="group.path" class="rounded-lg border border-slate-200 p-3">
           <h5 class="mb-2 flex items-center gap-2 text-xs font-medium text-slate-700"><component :is="group.icon" class="size-4 text-slate-500" />{{ group.name }}</h5>
           <div class="grid grid-cols-2 gap-2">
             <template v-for="row in rows.filter(row => row.path === group.path)" :key="row.id">

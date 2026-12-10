@@ -1,4 +1,6 @@
-# 后端
+# 后端实现参考
+
+本文件面向源码维护者，记录内部接口与服务实现。普通部署者请阅读 [安装与迁移指南](../../deploy/README.md)。
 
 API 使用 `/api/v1`，入口为 `backend.main:app`；`python -m backend.worker` 负责 Outbox 投递、结果回写和文件清理，`python -m backend.workflow_worker` 负责工作流。
 
@@ -17,6 +19,6 @@ Workflow Worker 有待处理的工作流、会话或运行中的 Agent 轮次时
 
 已有数据库启动时自动应用 `migrations/20261130_account_recovery.sql`（包括关闭自动建表的实例）。老用户没有恢复码时正常登录后在设置中生成即可。
 
-删除先调用 `POST /api/v1/jobs/deletions/preview` 获取关联清单与签名确认令牌，再调用 `POST /api/v1/jobs/deletions`，传 `job_ids` 和 `confirmation_token`。确认后删除关联任务、会话与专属文件，保留原始输入。详细资源限制、重试和升级操作见 [部署说明](../../deploy/README.md)。
+删除先调用 `POST /api/v1/jobs/deletions/preview` 获取关联清单与签名确认令牌，再调用 `POST /api/v1/jobs/deletions`，传 `job_ids` 和 `confirmation_token`。确认后删除关联任务、会话与专属文件，保留原始输入。相关版本的变更背景见 [历史维护记录](../../deploy/HISTORY.md)，具体约定以当前实现和对应版本文档为准。
 
 历史任务通过通用结果和文件接口读取，不提供旧模型的新任务入口。

@@ -206,13 +206,6 @@ export default {
     delete_account_desc: '永久删除账户并移除所有工作空间的访问权限。',
     delete_account: '删除账户',
     enter_phone_number: '输入手机号码',
-    enter_verification_code: '输入验证码',
-    log_out_all_devices_desc: '退出除此设备外所有其他设备上的活动会话。',
-    log_out: '退出',
-    delete_my_account: '删除我的账户',
-    delete_account_desc: '永久删除账户并移除所有工作空间的访问权限。',
-    delete_account: '删除账户',
-    enter_phone_number: '输入手机号码',
     enter_verification_code: '输入验证码'
   }
 }

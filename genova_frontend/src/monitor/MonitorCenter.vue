@@ -9,7 +9,7 @@
   </div>
   <div v-if="warnings.length" class="shrink-0 border-b border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-700" role="status">
     {{ warnings.join(tr('；', '; ')) }}
-    <span class="ml-1">{{ tr('部分业务数据可能缺失或过期，宿主机监控继续运行。', 'Some business data may be stale or missing. Host monitoring continues.') }}</span>
+    <span class="ml-1">{{ tr('部分业务数据可能缺失或过期，宿主机监控继续运行。', 'Some application data may be stale or unavailable. Host monitoring continues.') }}</span>
   </div>
   <div v-if="tab!=='tasks'" class="min-h-0 flex-1 overflow-auto bg-background p-4 space-y-4">
     <div v-if="!overview?.enabled && !loading" class="workbench-panel p-5"><h2 class="font-semibold">{{tr('监控服务尚未启用','Monitoring not enabled')}}</h2><p class="mt-2 text-sm text-slate-600">{{tr('安装宿主机监控服务后即可在这里查看实时状态。原有任务管理不受影响。','Enable the host monitoring service to view live data. Existing task management remains available.')}}</p></div>
@@ -132,9 +132,9 @@ const warnings = computed(() => {
   const down = (name: string) => value.services.some(service => service.name === name && (service.state !== 'running' || service.health === 'unhealthy'))
   if (value.web_ok === false) issues.push(tr('Genova 普通前台不可用', 'Genova frontend unavailable'))
   if (down('backend-api')) issues.push(tr('Genova 后端不可用', 'Genova API unavailable'))
-  if (down('postgres') || value.business?.db_ok === false) issues.push(tr('业务数据库不可用', 'Business database unavailable'))
+  if (down('postgres') || value.business?.db_ok === false) issues.push(tr('业务数据库不可用', 'Application database unavailable'))
   if (down('redis') || value.business?.redis_ok === false) issues.push(tr('Redis 不可用', 'Redis unavailable'))
-  if (!value.business || !value.api_fresh) issues.push(tr('部分业务统计尚未更新', 'Business statistics awaiting updates'))
+  if (!value.business || !value.api_fresh) issues.push(tr('部分业务统计尚未更新', 'Application statistics awaiting an update'))
   return issues
 })
 const points=ref<MonitorPoint[]>([]); const historyApi=ref<MonitorApiStats>(); const alerts=ref<MonitorAlert[]>([]); const operations=ref<MonitorOperation[]>([]); const thresholds=ref<MonitorThresholds>(); const hours=ref(24); const loading=ref(false); const error=ref(''); let poller:ReturnType<typeof createPagePoller>|undefined; let historySequence=0
@@ -149,7 +149,7 @@ const cards=computed(()=>{const m=snapshot.value?.metrics||{}; const service=sna
 ]})
 const pageRanks=computed(()=>Object.entries(historyApi.value?.pages||{}).sort((a,b)=>b[1]-a[1]).slice(0,15)); const routeRanks=computed(()=>Object.entries(historyApi.value?.routes||{}).sort((a,b)=>b[1][0]-a[1][0]).slice(0,25))
 function p95(bins:number[]) {const n=bins.reduce((a,b)=>a+b,0); if(!n)return '—'; let seen=0;const bounds=[10,25,50,100,250,500,1000,2000,5000,10000,30000,120000,120001];for(let i=0;i<bins.length;i++){seen+=bins[i];if(seen>=n*.95)return i===12?'>120000':String(bounds[i])}return '—'}
-const thresholdFields=computed<{key:keyof MonitorThresholds;label:string}[]>(()=>[{key:'service_misses',label:tr('服务失联次数','Missed service samples')},{key:'disk_warning',label:tr('磁盘预警 (%)','Disk warning (%)')},{key:'disk_critical',label:tr('磁盘严重 (%)','Disk critical (%)')},{key:'api_error_percent',label:tr('API 错误率 (%)','API error rate (%)')},{key:'api_min_requests',label:tr('API 最少请求数/分钟','Minimum API requests/min')},{key:'api_minutes',label:tr('API 异常持续分钟','API error duration (min)')},{key:'queue_minutes',label:tr('队列停滞分钟','Queue stall (min)')}])
+const thresholdFields=computed<{key:keyof MonitorThresholds;label:string}[]>(()=>[{key:'service_misses',label:tr('服务失联次数','Missed service samples')},{key:'disk_warning',label:tr('磁盘预警 (%)','Disk warning (%)')},{key:'disk_critical',label:tr('磁盘严重 (%)','Disk critical (%)')},{key:'api_error_percent',label:tr('API 错误率 (%)','API error rate (%)')},{key:'api_min_requests',label:tr('API 最少请求数/分钟','Minimum API requests / min')},{key:'api_minutes',label:tr('API 异常持续分钟','API error duration (min)')},{key:'queue_minutes',label:tr('队列停滞分钟','Queue stall (min)')}])
 function serviceLabel(service:MonitorService){if(service.restart_pending)return tr('维护中','Maintenance');if(service.health==='unhealthy')return tr('不健康','Unhealthy');if(service.state==='running')return service.work_state==='busy'?tr('运行中 / 忙碌','Running / busy'):service.work_state==='maintenance'?tr('维护中','Maintenance'):(service.name.includes('worker')||service.name==='dispatcher')&&!service.heartbeat?tr('运行中 / 心跳未知','Running / heartbeat unknown'):tr('运行中','Running');return ({exited:tr('已停止','Stopped'),created:tr('未启动','Created'),missing:tr('不存在','Missing'),unknown:tr('未知','Unknown')})[service.state]||service.state}
 function probeLabel(result: MonitorGpuProbe | null) {
   return result == null ? tr('未验证','Not checked') : result.ok ? tr('通过','Passed') : tr('失败','Failed')
@@ -176,7 +176,7 @@ function operationState(state:string, action?:string){
   if (action?.endsWith('_service') && state==='succeeded') return tr('已完成','Completed')
   if (action==='restart_service' && state==='partial') return tr('已重启，待 CUDA 验证','Restarted, CUDA check pending')
   if (action==='restart_service' && state==='failed') return tr('已重启，GPU/CUDA 检查失败','Restarted, GPU/CUDA check failed')
-  return ({pending:tr('等待','Pending'),running:tr('处理中','Running'),succeeded:tr('已提交/完成','Submitted/completed'),rejected:tr('已拒绝','Rejected'),failed:tr('失败','Failed'),partial:tr('等待空闲验证','Awaiting CUDA verification'),uncertain:tr('结果待确认','Unconfirmed')})[state]||state}
+  return ({pending:tr('等待','Pending'),running:tr('处理中','Running'),succeeded:tr('已提交/完成','Submitted / completed'),rejected:tr('已拒绝','Rejected'),failed:tr('失败','Failed'),partial:tr('等待空闲验证','Awaiting CUDA verification'),uncertain:tr('结果待确认','Unconfirmed')})[state]||state}
 function operationClass(state: string) {
   if (state === 'succeeded') return 'text-emerald-700'
   if (state === 'failed' || state === 'rejected' || state === 'uncertain') return 'text-red-700'

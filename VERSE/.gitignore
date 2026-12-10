@@ -1,0 +1,24 @@
+# Local environment
+/.env
+
+# Local binary artifacts
+ckpt/
+checkpoints/
+**/assets/models/
+*.model
+*.pt
+*.pth
+*.ckpt
+*.tar.gz
+
+# Tests and offline evaluations are maintained on the test branch.
+/backend/tests/
+/backend/agent/test_*.py
+/backend/agent/knowledge/tests/
+/backend/agent/skills/tests/
+/backend/agent/evaluate.py
+/backend/agent/evaluate_long.py
+/backend/agent/scenario_tests/
+/backend/agent/knowledge/fixtures.py
+/genova_runtime/test_helpers.py
+/tarpass/benchmark.py

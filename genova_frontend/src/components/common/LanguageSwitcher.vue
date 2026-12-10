@@ -13,6 +13,17 @@ const groupName = useId()
     :aria-label="t('common.language')"
     class="language-switch"
   >
+    <label class="relative cursor-pointer" lang="en-US">
+      <input
+        type="radio"
+        :name="groupName"
+        value="en-US"
+        :checked="locale === 'en-US'"
+        class="peer sr-only"
+        @change="setLanguage('en-US')"
+      >
+      <span class="language-label">En</span>
+    </label>
     <label class="relative cursor-pointer" lang="zh-CN">
       <input
         type="radio"
@@ -23,17 +34,6 @@ const groupName = useId()
         @change="setLanguage('zh-CN')"
       >
       <span class="language-label">中</span>
-    </label>
-    <label class="relative cursor-pointer" lang="en-US">
-      <input
-        type="radio"
-        :name="groupName"
-        value="en-US"
-        :checked="locale === 'en-US'"
-        class="peer sr-only"
-        @change="setLanguage('en-US')"
-      >
-      <span class="language-label">EN</span>
     </label>
   </div>
 </template>

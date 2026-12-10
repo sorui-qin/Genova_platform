@@ -79,7 +79,7 @@
           </label>
 
           <div v-if="guestRecoveryAvailable" class="space-y-2 rounded border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
-            <p>{{ locale.startsWith('zh') ? '登录已有账号不会转移访客草稿和文件。可先复制恢复链接，也可以直接继续登录。' : 'Signing into an existing account does not transfer guest drafts or files. Copy a recovery link first, or continue signing in.' }}</p>
+            <p>{{ locale.startsWith('zh') ? '登录已有账号不会转移访客草稿和文件。可先复制恢复链接，也可以直接继续登录。' : 'Signing in to an existing account does not transfer guest drafts or files. Copy a recovery link first, or continue signing in.' }}</p>
             <Button type="button" size="sm" variant="outline" :disabled="isSubmitting" @click="copyGuestRecovery">{{ locale.startsWith('zh') ? '复制恢复链接' : 'Copy recovery link' }}</Button>
             <p v-if="recoveryCopied" role="status">{{ locale.startsWith('zh') ? '恢复链接已复制。' : 'Recovery link copied.' }}</p>
           </div>

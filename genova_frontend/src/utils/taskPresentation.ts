@@ -3,6 +3,14 @@ import type { BackendJobOut, BackendJobListOut } from '@/api/genovaBackend'
 export const activeJobStatuses = ['pending', 'queued', 'running', 'blocked', 'cancel_requested']
 export const resultRoutes: Record<string, string> = { molecule_generation: '/molgen/results', property_optimization: '/molopt/results', molecule_postprocessing: '/postprocessing/results' }
 export const toolRoutes: Record<string, string> = { protein_preparation: '/protein-preparation', molecule_generation: '/molgen', property_optimization: '/molopt', molecule_postprocessing: '/postprocessing' }
+const engineDisplayNames = new Map([
+  ['surfgen', 'SurfGen'], ['ecloudgen', 'ECloudGen'], ['delete', 'DELETE'], ['epso', 'EPSO'], ['tarpass', 'TarPass'],
+  ['gnina', 'GNINA'], ['unknown', 'Unknown'],
+])
+export function engineDisplayName(engine: unknown) {
+  const name = String(engine ?? '')
+  return engineDisplayNames.get(name.toLowerCase()) ?? name
+}
 export function jobTitle(job: BackendJobListOut) { return job.params.job_name || job.params.name || `${jobTypeLabel(job.job_type)} (${job.id.slice(0, 8)})` }
 export function jobTypeLabel(type: string) {
   const key = { protein_preparation: 'proteinPreparation', molecule_generation: 'deNovoGeneration', property_optimization: 'leadOptimization', molecule_postprocessing: 'postprocessing', tarpass: 'postprocessing' }[type]

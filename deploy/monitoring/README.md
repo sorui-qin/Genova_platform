@@ -4,7 +4,7 @@
 
 ## 安装与升级
 
-1. 使用原来的 Compose 项目名（`docker compose ls`），继续使用已有环境、镜像和数据卷。如果首次启用监控，需要当前版本的业务镜像支持采集和维护锁，并在空闲时重新创建相应容器。已启用监控的开发环境安装新网页并重启 backend-api 生效，现有挂载和历史数据继续使用。发布环境需要配套的新版本 backend 镜像。
+1. 使用原来的 Compose 项目名（`docker compose ls`），继续使用已有环境、镜像和数据卷。如果首次启用监控，需要当前版本的业务镜像支持采集和维护锁，并在空闲时重新创建相应容器。已启用监控的环境应按实际变更范围升级，继续使用现有挂载和历史数据。仅更新网页展示时不需要重启 backend-api；涉及监控后端接口的变更时，才需要同步升级对应后端服务和发布镜像。
 2. 准备独立网页。离线发布包已包含 `monitoring/web/`。从源码开发时，在 `genova_frontend/` 执行 `npm run build:monitor`，安装脚本会找到 `dist-monitor/`。使用在线发布镜像时，可从相同版本的 frontend 镜像提取网页文件（在发布目录执行，前提是已经设置 IMAGE_REPOSITORY 和 PLATFORM_VERSION）：
 
    ```bash
@@ -14,7 +14,7 @@
    docker rm "$container"
    ```
 
-   该临时容器只用于复制静态文件，无需启动。平时更新独立网页只需构建上述小型网页包并重新执行安装脚本。
+   该临时容器只用于复制静态文件，无需启动。完整安装或升级监控服务时使用安装脚本；仅更新独立网页时，按下文更新静态资源即可。
 3. 在发布目录安装。以下使用 genova 项目名、普通网站端口 18001 和管理员邮箱示例，请换成自己的值。
 
    ```bash
@@ -29,6 +29,16 @@
 
    开发环境从仓库根目录执行 `sudo bash deploy/monitoring/install.sh verse 18001 admin@example.com --tailscale`（按实际需要使用 --tailscale）。Compose 命令在 VERSE/ 内执行。安装后在对应项目的 .env 中保留 `GENOVA_MONITOR_ROOT=/var/lib/genova-monitor/项目名`，并在已有 COMPOSE_FILE 末尾加入监控 overlay；不要覆盖已选定的 CDI 配置。例如 CDI 发布环境为 `COMPOSE_FILE=compose.yml:compose.cdi.yml:monitoring/compose.monitoring.yml`，传统方式省略 `compose.cdi.yml`。开发环境使用 `docker-compose.yml:../deploy/compose.cdi.yml:../deploy/monitoring/compose.monitoring.yml`（传统方式同样省略 CDI）。后续在该 Compose 目录使用 docker compose 即可，Vite 的开发启动脚本也会读取这份配置。
 4. 首次安装会创建唯一的管理员账号，并在 `/var/lib/genova-monitor/项目名/first-login.txt` 保存邮箱和随机生成的初始密码。只有安装命令的本机执行用户能够读取该文件（root 安装则为 root）。请将密码保存到自己的密码管理器中。重复安装保留已有账号和密码，并自动配置监控与业务后端的专用凭据。管理员无需在普通网站注册，也无需手动授予业务管理员权限。
+
+### 仅更新独立监控网页
+
+如果改动只涉及界面布局、样式或文案，且未改变监控接口，可以单独更新静态网页：
+
+1. 从源码构建时，在 `genova_frontend/` 执行 `npm run build:monitor`，生成 `dist-monitor/`；也可使用对应版本的发布网页包。
+2. 在已有安装目录 `/usr/local/share/genova-monitor/项目名/` 中先同步新网页引用的静态资源，确认文件完整后再原子替换 `index.html`。保留旧的带内容哈希的资源文件，避免已打开的页面暂时无法加载原版本资源。
+3. 刷新监控网页，确认入口和新版资源可以正常访问。Web 服务会按请求读取静态文件，因此无需重新执行完整安装脚本，也无需重启监控采集、Web 服务、backend-api 或 Worker。
+
+如果同时修改了监控服务程序或后端接口，应按对应服务的升级要求处理，不能只替换网页。
 
 ## 日常访问
 
@@ -67,5 +77,7 @@ Web 服务以专用非 root 用户运行。主机监控与服务操作通过现�
 如果重启过程中失联，已提交的维护标记保持暂停，直到采集服务恢复并确认结果。遇到容器身份变化或结果未知时，由宿主机管理员核实。停用监控前确认无进行中的运维操作，停止 genova-monitor-web@项目名，从 .env 移除监控 overlay 配置并使用原 Compose 配置重新创建相关容器，随后停止 genova-monitor@项目名。历史数据保留。
 
 ## English summary
+
+For a static-only UI update with unchanged API contracts, publish the rebuilt web assets to the existing static directory and replace the entry HTML after the assets are available. Keep older hashed assets for open tabs. Do not rerun the full installer or restart backend, collector, web, or worker services solely for this UI update.
 
 The optional collector and independent administrator website require Linux, rootful Docker and systemd 247 or later. Use the same Compose project and existing application data. Run `sudo bash monitoring/install.sh PROJECT WEB_PORT ADMIN_EMAIL [--tailscale]` with the bundled static website. The installer creates one administrator, a private first-login file and a scoped credential for the local business API. Open `http://localhost:18002/` or the printed Tailscale IPv4 URL. One sign-in covers all five tabs; no business administrator grant or second login is required. Monitoring and its login work independently of the ordinary frontend, API and PostgreSQL. The collector retains the bounded 14-day history, and safe worker operations use the existing maintenance locks. The Web service runs as an unprivileged account without Docker access.

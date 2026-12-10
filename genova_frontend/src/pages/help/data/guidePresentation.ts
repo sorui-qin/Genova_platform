@@ -28,14 +28,14 @@ const currentUiGuides: Record<string, {
         ]],
         ['查阅指南', ['主要功能页面的页首提供对应的使用指南入口。也可通过指南顶部的分类或搜索查找所需说明。']],
       ]),
-      'en-US': uiGuide('Platform overview', 'Use Dashboard for common actions, or open individual pages directly from the sidebar.', 'Open Dashboard', [
+      'en-US': uiGuide('Platform overview', 'Use the Dashboard for common actions, or open pages directly from the sidebar.', 'Open Dashboard', [
         ['Main entry points', [
           'Dashboard: review items needing attention, task status, and recent structures and data.',
           'Design tools and Agent Assistant: open the corresponding page from the sidebar.',
           'Tasks & Results and Data Resources: view and manage existing records and files.',
           'Settings: view account information and assistant configuration.',
         ]],
-        ['Reading the guide', ['The main feature pages link to their corresponding guides from the page header. The categories and search at the top of the User guide help you find other articles.']],
+        ['Reading the guide', ['Each main page links to its guide from the header. Use the categories or search in the User guide to find other articles.']],
       ]),
     },
   },
@@ -87,12 +87,12 @@ const currentUiGuides: Record<string, {
       'en-US': uiGuide('Data Resources', 'Upload, find and manage personal resources, and browse built-in databases.', 'Open Data Resources', [
         ['Browsing and finding resources', [
           'Data Resources separates My Data and Built-in Databases. Personal resources open in the All category and list view; grid view is also available. Built-in databases use cards.',
-          'Personal resources support categories, resource or filename search, file-type filters, and sorting.',
+          'Browse personal resources by category, search by resource name or filename, filter by file type, and sort.',
           'Each resource is shown as one record. For resources containing multiple files, the preview provides a file selector or a related-file list when available.',
-          'File selectors in tool pages call built-in resources Example Data and list only files that meet the current selection conditions.',
+          'File selectors in tool pages refer to built-in resources as Example Data and list only files that meet the current selection conditions.',
         ]],
         ['Managing resources', [
-          'Upload File and Download are directly accessible; Rename and Delete are under More actions. Some multi-file resources require choosing a file to download. Rename File applies only to the selected file. Built-in databases can be browsed and downloaded, but not renamed or deleted.',
+          'Upload file and Download are directly accessible; Rename and Delete are under More actions. Some multi-file resources require choosing a file to download. Rename File applies only to the selected file. Built-in databases can be browsed and downloaded, but not renamed or deleted.',
           'Single and bulk deletion apply to the resource record and its files, not just the file currently shown in the preview. Review the resource name and selection count before deleting.',
           'Changing resource categories clears the selection. Name searches or file-type filters can hide selected resources. Review the selection count and hidden selection indicator before bulk deletion.',
           'Resources referenced by other records may be protected from deletion. Review the relationships and consequences rather than deleting associated records indiscriminately.',
@@ -122,7 +122,7 @@ const currentUiGuides: Record<string, {
       'en-US': uiGuide('Tasks & Results', 'Review task status, details and existing results, and manage task records.', 'Open Tasks & Results', [
         ['Viewing tasks', [
           'Dashboard provides three views: Needs attention, Running, and Recently completed. Needs attention also includes assistant conversations requiring attention. Partially succeeded tasks may appear in both Needs attention and Recently completed.',
-          'The list of computation tasks is in Tasks & Results.',
+          'Tasks & Results lists computational tasks.',
           'Filter by module or status, or search by task name or ID. Click a task name to open its details panel.',
           'In Tasks & Results, View results is shown only for tasks that support a dedicated results page and have succeeded or partially succeeded.',
           'For supported tasks, restoration actions such as Restore task parameters are available in the details panel. Restoration does not start a new task automatically; the interface indicates whether the saved configuration can be fully restored.',

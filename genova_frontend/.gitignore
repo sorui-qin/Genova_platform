@@ -1,4 +1,18 @@
-node_modules
+# Dependencies and build output
+node_modules/
+dist/
+/dist-monitor/
+/dist.tar.gz
+/stats.html
+.vite/
+
+# Local environment and static files
+/.env*
+.git.nested/
+/public/static/file/standalone/
 .DS_Store
-dist
-drugflow_frontend
+
+# Tests and offline evaluations are maintained on the test branch.
+/scripts/check-*.mjs
+/scripts/test-*.mjs
+/scripts/agent-smoke-backend.mjs

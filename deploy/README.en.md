@@ -1,6 +1,6 @@
 # Genova installation and migration
 
-**[Online platform](http://cadd.zju.edu.cn/genova/) · [Download Docker images (Zenodo)](https://zenodo.org/records/24141476)**
+**[中文安装说明](README.md) | [Online platform](http://cadd.zju.edu.cn/genova/) | [Download Docker images (Zenodo)](https://zenodo.org/records/24141476)**
 
 Genova integrates protein preparation, molecular generation or optimization,
 and candidate evaluation in an end-to-end molecular design platform. This
@@ -99,36 +99,16 @@ so client IP-based sign-in limits remain effective. Set `PUBLIC_BASE_URL` to
 the access address including `/genova` where supported.
 
 Keep the installation directory and Compose project name stable so that the
-same PostgreSQL, Redis, and shared data volumes are used.
+same PostgreSQL, Redis, and shared data volumes are used. Back up the data and
+original secrets before an upgrade or host migration.
 
 ## Verify the installation
 
-Run from the installation directory:
-
-```bash
-docker compose --env-file .env exec -T backend-api \
-  python -c "import urllib.request; print(urllib.request.urlopen('http://127.0.0.1:18000/healthz').read().decode())"
-docker compose --env-file .env exec -T worker-surfgen \
-  /opt/conda/envs/surfgen/bin/python -c \
-  "import torch; assert torch.cuda.is_available(); print(torch.ones(1, device='cuda').cpu())"
-docker compose --env-file .env exec -T worker-epso \
-  /opt/conda/envs/ecloudgen/bin/python -c \
-  "import torch; assert torch.cuda.is_available(); print(torch.ones(1, device='cuda').cpu())"
-docker compose --env-file .env exec -T worker-delete \
-  python3 -c "import torch; assert torch.cuda.is_available(); print(torch.ones(1, device='cuda').cpu())"
-docker compose --env-file .env exec -T worker-tarpass gnina --version
-```
-
-Check that the web interface and results pages load, and use the bundled examples
-to validate the computational modules you need. GPU detection alone does not
-establish full inference compatibility. To use the local Agent, configure a
-supported model API in Settings.
-
-Inspect recent logs if a service fails:
-
-```bash
-docker compose --env-file .env logs --tail=100
-```
+Check the Compose service status, configured web address, and port. Confirm
+that the platform page loads and that sign-in and sessions work. If optional
+monitoring is installed, use its documentation to check the monitoring website.
+These installation checks are separate from model validation; historical
+validation notes do not establish the result for the current release.
 
 ## Stop or restart
 
@@ -185,7 +165,7 @@ References: [Docker WSL backend](https://docs.docker.com/desktop/features/wsl/),
 
 For platform versions that support account recovery, the following applies.
 
-No mail service is required. Registration, conversion from a guest account, and password recovery issue a new long-lived, single-use recovery code. Save the code when it is displayed. Existing registered users can create or replace a code in Settings → Account security by confirming their current password. The server stores only its hash. Existing databases receive a nullable recovery-code field automatically; accounts and jobs are preserved.
+No mail service is required. Registration, conversion from a guest account, and password recovery issue a new long-lived, single-use recovery code. Save the code when it is displayed. Existing registered users can create or replace a code in Settings → Account security by confirming their current password.
 
 On the sign-in page, use the account email, saved recovery code, and new password to reset a forgotten password. A successful reset invalidates the old code and sign-in credentials and issues a new code. If the user has no recovery code and cannot sign in, an operator may issue a 30-minute, single-use reset link only after verifying account ownership:
 
@@ -195,71 +175,9 @@ docker compose --env-file .env exec backend-api python -m backend.password_reset
 
 Set `PUBLIC_BASE_URL` to the platform address including `/genova` for complete administrator reset links and ChatGPT authorization. Use HTTPS for public deployments.
 
-## GPU troubleshooting after a system upgrade
+## Access troubleshooting
 
-If a worker reports `Failed to initialize NVML: Unknown Error`, `CUDA_ERROR_NO_DEVICE`,
-or `No CUDA GPUs are available`, check the host, the running worker, and a temporary
-container from the exact same image. Run these commands from the release installation
-directory. For source development, run `docker compose` inside VERSE/ to retain the saved COMPOSE_FILE. Set `worker` to the affected service.
-
-```bash
-worker=worker-epso
-nvidia-smi
-docker compose --env-file .env exec -T "$worker" nvidia-smi </dev/null
-container_id=$(docker compose --env-file .env ps -q "$worker")
-image_id=$(docker inspect --format '{{.Image}}' "$container_id")
-docker run --rm --pull never --network none --gpus all --entrypoint nvidia-smi "$image_id"
-```
-
-- If the host check fails, check the NVIDIA driver and kernel modules, then complete
-  any reboot required by a driver or kernel upgrade and rerun `nvidia-smi` on the host.
-- If the host passes and the temporary container fails, repeat the test with a known-good
-  CUDA base image. If it also fails, check Docker GPU configuration and NVIDIA Container
-  Toolkit. If it passes, check the application image and service GPU settings. [Docker GPU access](https://docs.docker.com/engine/containers/gpu/)
-- If the temporary container passes and the running worker fails, check GPU device
-  access in the existing container. With systemd-managed cgroups, updates such as
-  `systemctl daemon-reload` can cause running containers to lose GPU access. Check the
-  cgroup driver with `docker info --format '{{.CgroupDriver}}'` and review system logs. [NVIDIA troubleshooting](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/troubleshooting.html#containers-losing-access-to-gpus-with-error-failed-to-initialize-nvml-unknown-error)
-
-Once the affected worker has finished running tasks, recreate it from the local image.
-
-```bash
-docker compose --env-file .env up -d --no-build --pull never \
-  --force-recreate --no-deps "$worker"
-```
-
-Verify a CUDA operation in the worker's own runtime. EPSO and ECloudGen use
-`/opt/conda/envs/ecloudgen/bin/python`, SurfGen uses `/opt/conda/envs/surfgen/bin/python`,
-and DELETE uses `python3`. For TarPass, use its Python environment to check CUDA memory allocation.
-
-```bash
-docker compose --env-file .env exec -T worker-epso \
-  /opt/conda/envs/ecloudgen/bin/python -c \
-  'import torch; print(torch.ones(1, device="cuda").item())' </dev/null
-docker compose --env-file .env exec -T worker-tarpass python - <<'PY'
-import ctypes
-
-cuda = ctypes.CDLL("libcudart.so.12")
-buffer = ctypes.c_void_p()
-status = cuda.cudaMalloc(ctypes.byref(buffer), ctypes.c_size_t(16))
-if status:
-    raise SystemExit(f"cudaMalloc failed: {status}")
-status = cuda.cudaFree(buffer)
-if status:
-    raise SystemExit(f"cudaFree failed: {status}")
-print("TarPass CUDA OK")
-PY
-```
-
-If `nvidia-smi` passes but computation fails, check `CUDA_VISIBLE_DEVICES`, the
-framework's CUDA build, and whether the failing operation supports the GPU architecture.
-Resubmit GPU-related failed jobs after the CUDA check passes.
-
-On 2026-11-24, the local EPSO and TarPass containers lost GPU access while temporary
-containers from the same images worked. A systemd reload had occurred after the affected
-containers started; the exact trigger is unconfirmed. Recreating both workers restored
-CUDA operations. Business inference and docking were not tested in this incident.
-See the incident details in `README.zh-CN.md` (included in the release archive).
+If the website is unavailable, check the configured address, port, and frontend service status. For runtime-specific issues, use the maintenance material for the matching release rather than assuming that a historical incident applies.
 
 ## Migrate accounts, jobs, and files
 
@@ -322,37 +240,20 @@ docker compose --env-file .env up -d --no-build --pull never --wait
 Verify an existing account, historical job, and artifact download before retiring
 the source. Never merge unrelated destination data into the restored volumes.
 
-## Development and subsequent releases
 
-Deployment uses `deploy/compose.yml`; `VERSE/docker-compose.yml` is the separate
-source-development entry point. Frontend/backend/TarPass and runtime adapters
-remain editable in Git. Release containers do not bind-mount that source: changing
-Git files alone does not update a running image deployment.
-
-For source development, configure `VERSE/.env` from its template, including
-`IMAGE_REPOSITORY` and `PLATFORM_VERSION` for external model images. Frontend
-development requires Node.js 22 and `npm ci --legacy-peer-deps`; use
-`npm --ignore-scripts run dev` to avoid the automatic backend startup hook.
-See [TarPass documentation](../VERSE/tarpass/README.md) for that package.
-
-Build and publish procedures are in [README.md](README.md).
-SurfGen adapter builds use an existing model image via `SURFGEN_BASE_IMAGE`;
-DELETE builds currently require the maintainer's cleaned `genova/delete:1.0.1`
-base. A source checkout alone does not supply the external model environments. Preserve upstream licenses when distributing images.
-
-For updates, wait for jobs to finish, back up data, and obtain the new release
-archive and its matching Compose configuration. Verify and load the new images,
-transfer instance-specific settings and original secrets, and use the matching
-image repository and version. Keep the same Compose project name and run
-`up -d --no-build --pull never --wait` after preparing the configuration.
-Do not overwrite published version tags. This repository does not provide an
-automatic cross-version database migration procedure. Git commits and registry
-pushes are separate actions; never commit `.env`, data volumes, weights, or backups.
 
 ## Optional monitoring
 
+Standard registration and guest access do not grant administrator privileges.
+The monitoring website uses a separate administrator account.
 Monitoring is not required to run Genova. For releases that include the
 optional monitoring package, follow [the monitoring guide](monitoring/README.md)
 after installing the platform. The version of Genova and its monitoring
 components must match; do not copy components from a newer checkout into
 an older release.
+
+
+## License
+
+The release archive includes the platform license (`LICENSE`) and
+[third-party license information](THIRD_PARTY_LICENSES.md).

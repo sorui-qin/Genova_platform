@@ -31,10 +31,10 @@ const { locale } = useI18n()
 const L=(zh:string,en:string)=>locale.value.startsWith('zh')?zh:en
 const label = (key: string) => ({
   input: L('输入', 'Input'),
-  preparation: L('蛋白准备', 'Protein preparation'),
+  preparation: L('蛋白准备', 'Protein Preparation'),
   site: L('位点与输入', 'Site and inputs'),
   generation: L('生成 / 优化', 'Generation / optimization'),
-  postprocessing: L('评价与筛选', 'Evaluation & screening'),
+  postprocessing: L('评价与筛选', 'Evaluation & Screening'),
   selection: L('结果与候选', 'Results & candidates'),
 }[key] || key)
 const state = (value: string) => ({
