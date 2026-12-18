@@ -35,10 +35,21 @@ class Settings:
         self.data_retention_enabled = _as_bool(os.getenv("DATA_RETENTION_ENABLED"), False)
         self.ecloudgen_full_target = _as_bool(os.getenv("ECLOUDGEN_FULL_TARGET"), True)
 
+        self.agent_turn_concurrency = int(os.getenv("AGENT_TURN_CONCURRENCY", "8"))
+        if not 1 <= self.agent_turn_concurrency <= 32:
+            raise ValueError("AGENT_TURN_CONCURRENCY must be between 1 and 32")
+        self.agent_watch_stop_seconds = float(os.getenv("AGENT_WATCH_STOP_SECONDS", "2.0"))
+        if not 0.5 <= self.agent_watch_stop_seconds <= 10.0:
+            raise ValueError("AGENT_WATCH_STOP_SECONDS must be between 0.5 and 10")
+
         self.database_url = os.getenv(
             "DATABASE_URL",
             "postgresql+psycopg://postgres:postgres@postgres:5432/genova",
         )
+        self.db_pool_size = int(os.getenv("DB_POOL_SIZE", max(10, self.agent_turn_concurrency + 4)))
+        self.db_max_overflow = int(os.getenv("DB_MAX_OVERFLOW", max(15, self.agent_turn_concurrency * 2)))
+        if self.db_pool_size < 1 or self.db_max_overflow < 0:
+            raise ValueError("DB_POOL_SIZE must be positive and DB_MAX_OVERFLOW must be non-negative")
         self.redis_url = os.getenv("REDIS_URL", "redis://redis:6379/0")
         self.redis_dispatch_queue = os.getenv("REDIS_DISPATCH_QUEUE", "genova:queue:dispatch")
         self.redis_result_queue = os.getenv("REDIS_RESULT_QUEUE", "genova:queue:result")
@@ -51,13 +62,8 @@ class Settings:
         self.refresh_token_expire_days = int(os.getenv("REFRESH_TOKEN_EXPIRE_DAYS", "14"))
         self.guest_code_expire_days = int(os.getenv("GUEST_CODE_EXPIRE_DAYS", "7"))
 
-        # Password reset mail; links point at PUBLIC_BASE_URL, never at a request's Host header.
+        # Trusted platform address for administrator reset links and ChatGPT authorization.
         self.public_base_url = os.getenv("PUBLIC_BASE_URL", "").strip().rstrip("/")
-        self.smtp_host = os.getenv("SMTP_HOST", "").strip()
-        self.smtp_port = int(os.getenv("SMTP_PORT", "465"))
-        self.smtp_username = os.getenv("SMTP_USERNAME", "")
-        self.smtp_password = os.getenv("SMTP_PASSWORD", "")
-        self.smtp_from = os.getenv("SMTP_FROM", "").strip() or self.smtp_username
 
         self.data_root = Path(os.getenv("DATA_ROOT", "/app/data")).resolve()
         # Non-structure upload size per file, and each user's total uploaded dataset storage.
@@ -73,6 +79,7 @@ class Settings:
         self.worker_idle_sleep_seconds = float(os.getenv("WORKER_IDLE_SLEEP_SECONDS", "0.5"))
         self.result_brpop_timeout = int(os.getenv("RESULT_BRPOP_TIMEOUT", "2"))
         self.workflow_poll_seconds = float(os.getenv("WORKFLOW_POLL_SECONDS", "1"))
+        self.workflow_idle_poll_seconds = float(os.getenv("WORKFLOW_IDLE_POLL_SECONDS", "5"))
 
         # Production must retain evidence across process restarts.
         production = self.environment in {"prod", "production"}

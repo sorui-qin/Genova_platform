@@ -1,5 +1,6 @@
 import json
 import uuid
+from threading import Lock
 from typing import Any
 
 import redis
@@ -11,6 +12,8 @@ from backend.models import Job, JobTask
 
 
 USER_CHANNEL_PREFIX = "genova:ws:user"
+_sync_redis_pool: redis.ConnectionPool | None = None
+_pool_lock = Lock()
 
 
 def get_user_channel(user_id: uuid.UUID) -> str:
@@ -21,8 +24,18 @@ def get_async_redis_client() -> redis_async.Redis:
     return redis_async.Redis.from_url(settings.redis_url, decode_responses=True)
 
 
+def get_sync_redis_pool() -> redis.ConnectionPool:
+    global _sync_redis_pool
+    with _pool_lock:
+        if _sync_redis_pool is None:
+            _sync_redis_pool = redis.ConnectionPool.from_url(
+                settings.redis_url, decode_responses=True, socket_connect_timeout=1, socket_timeout=1
+            )
+        return _sync_redis_pool
+
+
 def get_sync_redis_client() -> redis.Redis:
-    return redis.Redis.from_url(settings.redis_url, decode_responses=True)
+    return redis.Redis(connection_pool=get_sync_redis_pool())
 
 
 def _iso(value: Any) -> str | None:

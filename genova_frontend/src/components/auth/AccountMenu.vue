@@ -1,8 +1,8 @@
 <template>
   <DropdownMenu>
     <DropdownMenuTrigger as-child>
-      <button type="button" class="flex min-w-0 items-center gap-2 text-sm text-slate-600" :aria-label="$t('platform.accountMenu')">
-        <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-blue-600 text-xs font-semibold text-white">{{ name.charAt(0).toUpperCase() }}</span>
+      <button type="button" class="flex min-h-9 min-w-0 items-center gap-2 rounded-md text-sm text-muted-foreground" :aria-label="$t('platform.accountMenu')">
+        <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-semibold text-white">{{ name.charAt(0).toUpperCase() }}</span>
         <span class="max-w-[140px] truncate max-sm:hidden">{{ name }}</span>
         <ChevronDown class="h-3 w-3 shrink-0" />
       </button>
@@ -10,7 +10,7 @@
     <DropdownMenuContent align="end" class="w-60">
       <DropdownMenuLabel class="break-words">
         <div>{{ name }}</div>
-        <div class="text-xs font-normal text-slate-500">{{ user?.email }}</div>
+        <div class="text-xs font-normal text-muted-foreground">{{ user?.email }}</div>
       </DropdownMenuLabel>
       <DropdownMenuSeparator />
       <DropdownMenuItem @select="router.push('/settings')"><UserRound />{{ $t('platform.userSettings') }}</DropdownMenuItem>

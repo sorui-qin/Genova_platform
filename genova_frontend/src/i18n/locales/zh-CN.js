@@ -150,19 +150,24 @@ export default {
     retryingAttempt: '重试中 ({count}/{max})...',
     environmentWarning: '无法加载环境设置，使用默认配置',
     // 忘记密码相关
-    forgotPasswordDescription: '输入您的邮箱地址，我们将向您发送重置密码的链接。',
-    backToLogin: '回到登录页面',
+    forgotPasswordDescription: '使用注册邮箱和已保存的账户恢复码设置新密码。',
+    backToLogin: '返回登录',
     backToHome: '返回首页',
-    emailSentTitle: '请查收邮件',
-    emailSentMessage: '若该邮箱已注册，请前往',
-    emailSentSuffix: '查收重置链接（30 分钟内有效，仅可使用一次）',
-    passwordResetEmailDisabled: '邮件服务未开通，请联系管理员获取密码重置链接',
-    emailSentSuccess: '请求已提交',
-    sending: '发送中...',
-    sendEmail: '发送邮件',
+    recoveryCode: '账户恢复码',
+    recoveryCodePlaceholder: '输入已保存的恢复码',
+    recoveryCodeInvalid: '邮箱或恢复码不正确，或恢复码已失效。',
+    recoveryCodeSaveHint: '恢复码仅在本次显示。请妥善保存，持有恢复码的人可以重置您的密码。',
+    copyRecoveryCode: '复制恢复码',
+    downloadRecoveryCode: '下载恢复码',
+    recoveryCodeCopied: '恢复码已复制',
+    recoveryCodeCopyFailed: '复制失败，请手动复制恢复码。',
+    recoveryCodeContinueLogin: '已保存，前往登录',
+    recoveryCodeDone: '已保存，完成',
+    recoveryCodeLost: '若同时忘记密码和恢复码，请联系管理员核实身份后协助恢复。',
+    recoveryCodeReminder: '尚未设置账户恢复码，请前往设置生成并保存，以备忘记密码时使用。',
+    recoveryCodeSettings: '前往设置',
     reset: '重置',
     invalidEmail: '邮箱地址无效',
-    emailNotFound: '该邮箱地址不存在',
     // 密码重置相关
     resetPasswordDesc: '请输入您的新密码',
     setPasswordDesc: '请设置您的账户密码',
@@ -174,25 +179,15 @@ export default {
     tokenExpired: '链接已过期，请重新申请',
     invalidRequest: '请求参数错误',
     notFound: '请求的资源不存在',
-    // 账户激活相关
-    accountActivation: '账户激活',
-    activationLinkExpired: '激活链接已过期',
-    redirectingToLogin: '正在跳转到登录页...',
-    activationSuccess: '账户激活成功！',
-    reactivate: '重新激活',
-    reactivationEmailSent: '重新激活邮件已发送，请查看您的邮箱',
     // 注册表单专用
-    registrationSuccess: '注册成功，前往激活',
-    thankYouForRegistering: '感谢您的注册！',
-    pleaseCheck: '请查看',
-    toActivateAccount: '以激活您的账户',
-    backToHome: '返回首页',
+    registrationSuccess: '注册成功',
     goToLogin: '去登录',
     createDrugflowAccount: '创建您的账户',
     name: '姓名',
     namePlaceholder: '请输入您的姓名',
     email: '邮箱',
     emailPlaceholder: '输入正确的邮箱地址',
+    passwordRequirements: '8–20 个字符，包含字母和数字。',
     passwordHint: '密码（至少8个字符，包含数字和字母）',
     confirmPassword: '确认密码',
     confirmPasswordHint: '确认密码（至少8个字符，包含数字和字母）',
@@ -214,8 +209,6 @@ export default {
     phoneNumberRequired: '请先输入手机号码',
     verificationCodeSent: '验证码已发送',
     verificationCodeFailed: '验证码发送失败',
-    registrationSuccessMessage: '注册成功！请查看邮箱激活账号。',
-    registrationSuccessLogin: '注册成功，请登录。',
     // 错误处理
     badRequest: '请求错误',
     verificationCodeInvalid: '验证码无效或已过期',
@@ -360,7 +353,6 @@ export default {
     验证成功: '验证成功',
     验证失败: '验证失败',
     验证链接已过期: '验证链接已过期',
-    验证链接已过期: '验证链接已过期',
     中止: '中止',
   },
 
@@ -499,10 +491,6 @@ export default {
 
   modules: {
     // 活性预测
-    docking: {
-      title: 'Inno-Docking',
-      tips: '集蛋白预处理、配体预处理，对接参数设置为一体的AI对接'
-    },
     pepdocking: {
       title: 'Inno-PepDocking',
       tips: '高精度多肽对接计算平台，基于RAPiDock算法'
@@ -515,60 +503,16 @@ export default {
       title: 'Inno-ImmunePred',
       tips: '基于SITA和ImmuneScape的B/T细胞表位预测'
     },
-    rescoring: {
-      title: 'Inno-Rescoring',
-      tips: '基于AI的打分函数，重新评估蛋白质-配体的结合亲和力'
-    },
     
     // 成药性预测
-    admet: {
-      title: 'Inno-ADMET',
-      tips: '系统性评估分子的成药性'
-    },
-    admet_sa: {
-      title: 'Inno-SA',
-      tips: '预测分子中是否存在毒性子结构'
-    },
-    admet_fh: {
-      title: 'ChemFH',
-      tips: '快速过滤频繁命中化合物'
-    },
     // AI建模
-    qsar: {
-      title: 'Inno-QSAR',
-      tips: '基于AI的QSAR建模'
-    },
     
-    qsar_application: {
-      title: 'Inno-QSAR Application',
-      tips: 'Inno-QSAR衍生的用于预测的模块'
-    },
     
     // 应用场景
-    molecular_factory: {
-      title: '分子工厂',
-      tips: '产出专家满意&可快速被验证的分子'
-    },
     
     // 其他工具
-    protein_process: {
-      title: '蛋白预处理',
-      tips: '交互式的对蛋白进行编辑及预处理'
-    },
-    ligand_process: {
-      title: '配体预处理',
-      tips: '分子处理工具'
-    },
-    ai_spectrum: {
-      title: 'AI解谱',
-      tips: '快速解析碳谱，帮助专家识别分子结构'
-    },
-    structure_extraction: {
-      title: '结构提取及表格识别',
-      tips: '该功能用于快速获取图中分子结构的信息'
-    },
     data_manage: {
-      title: '数据中心',
+      title: "数据资源",
       tips: '用户个人数据管理'
     },
     pocket_pred: {
@@ -579,7 +523,7 @@ export default {
 
   data: {
     "支持PDB、CIF、CSV/TSV、SDF、MOL、MOL2格式": "支持 PDB、CIF、CSV/TSV、SDF、MOL、MOL2 格式",
-    "数据中心为空": "数据中心为空",
+    "数据中心为空": "暂无数据资源",
     "存在相同的数据集": "存在相同的数据集",
     // 通用
     内置数据: '内置数据',
@@ -682,13 +626,6 @@ export default {
     加载失败: '数据加载失败',
     
     // 内置数据库描述
-    'Enamine_desc': 'Enamine REAL数据库是全球最大的商业化合物库，包含超过400万个可合成化合物',
-    'ChemDiv_desc': 'ChemDiv化合物库提供多样性的小分子化合物，广泛用于药物发现',
-    'ChemBridge_desc': 'ChemBridge数据库包含高质量的筛选化合物，适用于HTS和虚拟筛选',
-    'TopScience_Core_desc': 'TopScience核心数据集包含精选的药物样分子',
-    'TopScience_Extend_desc': 'TopScience扩展数据集提供更大规模的化学多样性',
-    'TopScience_Refine_desc': 'TopScience精炼数据集经过优化和过滤的高质量化合物',
-    'Drug_Repurposing_desc': '药物重定位化合物库包含已知药物和生物活性化合物',
     
     // 数据来源模块
     重打分: '重打分',
@@ -698,7 +635,7 @@ export default {
     'QSAR建模': 'QSAR建模',
     'QSAR应用': 'QSAR应用',
     光谱AI: '光谱AI',
-    数据中心: '数据中心',
+    数据中心: "数据资源",
     未知来源: '未知来源',
     文件名不能为空: '文件名不能为空',
   },
@@ -709,15 +646,15 @@ export default {
     正在下载: '正在从PDB数据库下载...',
     输入4位: '请输入4位PDB ID，将自动下载',
     上传: '上传PDB文件',
-    数据中心导入pdb: '从数据中心选择蛋白质',
+    数据中心导入pdb: "从数据资源选择蛋白质",
     上传csvsdf: '上传CSV/SDF文件',
-    数据中心导入csvsdf: '从数据中心选择配体',
+    数据中心导入csvsdf: "从数据资源选择配体",
     请输入正确PDBID: '请输入正确的PDB ID',
     警告: '警告',
     加载成功: '加载成功',
     示例加载失败: '示例文件加载失败',
-    数据中心导入sdf: '点击从数据中心选择SDF文件',
-    数据中心导入pdf: '点击从数据中心选择PDF文件'
+    数据中心导入sdf: "点击从数据资源选择SDF文件",
+    数据中心导入pdf: "点击从数据资源选择PDF文件"
   },
 
   task: {
@@ -788,7 +725,7 @@ export default {
     输入SMILES: '输入SMILES',
     绘制分子: '绘制分子',
     上传文件: '上传文件',
-    数据中心: '数据中心',
+    数据中心: "数据资源",
     任务名称: '任务名称',
     预估消耗: '预估消耗',
     tokens: 'tokens',
@@ -797,7 +734,6 @@ export default {
     预测属性: '预测属性',
     提交任务: '提交任务',
     提交中: '提交中...',
-    示例: '示例',
     重置: '重置',
     确认: '确认',
     选择文件: '选择文件',
@@ -813,7 +749,6 @@ export default {
     拖拽文件或点击上传: '拖拽文件或点击上传',
     点击上传: '点击上传',
     或选择示例文件: '或选择示例文件',
-    选择示例: '选择示例',
     SMILES输入: 'SMILES输入',
     文件上传: '文件上传',
     蛋白上传: '蛋白上传',
@@ -821,7 +756,6 @@ export default {
     数据选择: '数据选择',
     数据预览: '数据预览',
     SMILES预览: 'SMILES预览',
-    选择smiles: '选择SMILES列',
     选择smiles列: '选择SMILES列',
     已输入分子结构: '已输入分子结构',
     已绘制分子结构: '已绘制分子结构',
@@ -933,7 +867,6 @@ export default {
     显示无效分子: '显示无效分子',
     参数详情: '参数详情',
     确认: '确认',
-    取消: '取消',
     确认删除: '确认删除',
     SaveSuccess: '保存成功',
     SaveError: '保存失败',
@@ -942,8 +875,6 @@ export default {
     优化中: '优化中',
     优化成功: '构象优化完成',
     优化失败: '构象优化失败',
-    仅收藏: '仅收藏',
-    当前配体: '当前配体',
     Filter: '筛选',
     RTMScore_opt: 'RTMScore (优化后)',
     取消: '取消',
@@ -984,7 +915,6 @@ export default {
     错误: '错误',
     加载相互作用数据失败: '加载相互作用数据失败',
     保存文件: '保存文件',
-    下载文件: '下载文件',
   },
 
   setting: {
@@ -1054,17 +984,6 @@ export default {
     step4: '结构优化',
     
     // 蛋白输入相关
-    input_protein: '蛋白质输入',
-    外部数据库导入: '外部数据库导入',
-    input_pdbid: '输入PDB ID',
-    select_to_keep_polymer: '选择保留的蛋白链',
-    select_water: '选择水分子/配体',
-    select_water_tips: '选择要保留的水分子和配体',
-    het_name: '配体名称',
-    water_5a: '5Å内水分子',
-    no_data: '暂无数据',
-    delete: '删除',
-    quick_delete: '快速删除无关水分子',
     
     // 结构修复相关
     correct_structure: '结构问题修复',
@@ -1078,7 +997,6 @@ export default {
     disulfide_bond_tips: '是否添加二硫键约束来优化蛋白结构',
     
     // 蛋白优化相关
-    optimize_protein: '蛋白优化选项',
     
     // 导航按钮
     next: '下一步',
@@ -1099,12 +1017,8 @@ export default {
     task_name_required: '任务名称不能为空',
     
     // 优化选项
-    add_hydrogens: '添加氢原子',
-    modify_protonation: '修改质子化状态',
     modify_protonation_at_ph: '修改质子化状态 pH:',
-    optimize_hydrogen: '优化氢键网络',
     optimize_hydrogen_bonding: '优化氢键网络',
-    energy_minimization: '能量最小化',
     force_field: '力场',
     ph_value: 'pH值',
     
@@ -1139,7 +1053,7 @@ export default {
     // 数据源标签
     pdb_database: 'PDB 数据库',
     protein_upload: '蛋白上传',
-    data_center: '数据中心',
+    data_center: "数据资源",
     structure: '结构',
     input_protein: '输入蛋白质',
     外部数据库导入: '外部数据库导入',
@@ -1162,7 +1076,5 @@ export default {
     optimize_hydrogen: '优化氢键网络',
     energy_minimization: '启用能量最小化，并选择力场',
     forcefield: '力场：',
-    蛋白上传: '蛋白上传',
-    结构: '结构'
   }
 } 

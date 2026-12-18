@@ -1,4 +1,5 @@
 import json
+import fcntl
 import logging
 import time
 import uuid
@@ -22,12 +23,13 @@ from backend.result_rows import (
 )
 
 from backend.utils import parse_iso_datetime, utcnow
+from genova_runtime.monitoring import work, try_work, run_leased, heartbeat
 from genova_runtime.queue_delivery import acknowledge_message, queue_consumer, reserve_message
 
 
 logger = logging.getLogger("backend-worker")
 TERMINAL_TASK_STATUSES = {"succeeded", "failed", "skipped", "canceled"}
-ACTIVE_TASK_STATUSES = {"pending", "blocked", "queued", "running"}
+ACTIVE_TASK_STATUSES = {"pending", "blocked", "queued", "running", "cancel_requested"}
 
 
 def _update_protein_preparation_context(db, task, *, status_value, result_payload=None, error_message=None):
@@ -97,14 +99,18 @@ def update_job_aggregate(db: Session, job_id: uuid.UUID) -> None:
     started_candidates = [task.started_at for task in tasks if task.started_at is not None]
     finished_candidates = [task.finished_at for task in tasks if task.finished_at is not None]
 
-    if any(status in {"running", "queued"} for status in statuses):
+    if 'cancel_requested' in statuses:
+        job.status = 'cancel_requested'
+    elif any(status in {"running", "queued"} for status in statuses):
         job.status = "running"
     elif any(status in {"pending", "blocked"} for status in statuses):
         job.status = "pending"
     else:
         failed_count = sum(1 for status in statuses if status == "failed")
         succeeded_count = sum(1 for status in statuses if status == "succeeded")
-        if failed_count == 0:
+        if job.status == 'cancel_requested' or 'canceled' in statuses:
+            job.status = 'canceled'
+        elif failed_count == 0:
             job.status = "succeeded"
         elif succeeded_count > 0:
             job.status = "partial_succeeded"
@@ -123,6 +129,7 @@ def update_job_aggregate(db: Session, job_id: uuid.UUID) -> None:
         "blocked": sum(1 for status in statuses if status == "blocked"),
         "queued": sum(1 for status in statuses if status == "queued"),
         "running": sum(1 for status in statuses if status == "running"),
+        "cancel_requested": sum(1 for status in statuses if status == "cancel_requested"),
         "succeeded": sum(1 for status in statuses if status == "succeeded"),
         "failed": sum(1 for status in statuses if status == "failed"),
         "skipped": sum(1 for status in statuses if status == "skipped"),
@@ -136,7 +143,7 @@ def _mark_task_failed_from_processing_error(queue_job_id: uuid.UUID, error_messa
         event_to_publish: tuple[uuid.UUID, uuid.UUID] | None = None
         with db.begin():
             task = db.scalar(select(JobTask).where(JobTask.queue_job_id == queue_job_id))
-            if task is None or task.status in TERMINAL_TASK_STATUSES:
+            if task is None or task.status in TERMINAL_TASK_STATUSES | {'cancel_requested'}:
                 return
             task.status = "failed"
             task.error_message = str(error_message)[:8000]
@@ -175,6 +182,62 @@ def _mark_downstream_skipped_on_failure(db: Session, failed_task: JobTask) -> No
         dep.updated_at = utcnow()
 
 
+_cancellation_failures = {}
+
+
+def process_cancellations(queue_ids=None):
+    """The committed task state is the durable request; the receipt lock proves execution has stopped."""
+    from genova_runtime.queue_worker import request_cancellation, save_receipt
+    root = settings.data_root / '.runtime_receipts'
+    with SessionLocal() as db:
+        query = select(JobTask.queue_job_id).where(JobTask.status == 'cancel_requested')
+        if queue_ids is not None:
+            query = query.where(JobTask.queue_job_id.in_(queue_ids))
+        ids = list(db.scalars(query))
+    for queue_id in ids:
+        attempts, retry_at = _cancellation_failures.get(queue_id, (0, 0))
+        if time.monotonic() < retry_at:
+            continue
+        try:
+            with SessionLocal() as db:
+                with db.begin():
+                    task = db.scalar(select(JobTask).where(JobTask.queue_job_id == queue_id,
+                        JobTask.status == 'cancel_requested').with_for_update(skip_locked=True))
+                    if task is None:
+                        _cancellation_failures.pop(queue_id, None)
+                        continue
+                    request_cancellation(root, queue_id)
+                    with (root / f'{queue_id}.lock').open('a') as lock:
+                        try:
+                            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                        except BlockingIOError:
+                            _cancellation_failures.pop(queue_id, None)
+                            continue
+                        receipt_path = root / f'{queue_id}.json'
+                        message = json.loads(receipt_path.read_text()).get('message', {}) if receipt_path.is_file() else {}
+                        # Keep one durable receipt rather than a permanent extra cancellation file.
+                        save_receipt(receipt_path, {'canceled': True})
+                        (root / f'{queue_id}.cancel').unlink(missing_ok=True)
+                        task.status = 'canceled'
+                        task.finished_at = task.updated_at = utcnow()
+                        task.error_message = 'CANCELED: the task was canceled'
+                        if task.task_code == 'protein_preparation' or task.task_code.startswith('context_compatibility_'):
+                            try:
+                                _update_protein_preparation_context(db, task, status_value='failed',
+                                    result_payload=message.get('result') if message.get('status') == 'failed' else None,
+                                    error_message='Protein preparation was canceled')
+                            except ValueError:
+                                pass  # The Context no longer waits for this task.
+                        if not task.task_code.startswith('plip2d_'):
+                            update_job_aggregate(db, task.job_id)
+                        job_id, task_id = task.job_id, task.id
+                _cancellation_failures.pop(queue_id, None)
+                _publish_job_update(db, job_id, task_id=task_id)
+        except OSError:
+            logger.exception('Cancellation delivery failed for queue_job_id=%s; will retry', queue_id)
+            _cancellation_failures[queue_id] = (attempts + 1, time.monotonic() + min(60, 2 ** min(attempts, 6)))
+
+
 def process_outbox_batch(rds: redis.Redis) -> int:
     processed = 0
     with SessionLocal() as db:
@@ -195,7 +258,7 @@ def process_outbox_batch(rds: redis.Redis) -> int:
                 for row in records:
                     try:
                         task = db.scalar(select(JobTask).where(JobTask.id == row.job_task_id).with_for_update().execution_options(populate_existing=True))
-                        if task is not None and (task.status in TERMINAL_TASK_STATUSES
+                        if task is not None and (task.status in TERMINAL_TASK_STATUSES | {'cancel_requested'}
                                                  or str(task.queue_job_id) != row.payload.get('job_id')):
                             row.status = "canceled"
                             row.updated_at = utcnow()
@@ -242,7 +305,7 @@ def recover_outbox() -> None:
         db.execute(update(QueueOutbox).where(
             QueueOutbox.status == "sent",
             QueueOutbox.job_task_id.in_(select(JobTask.id).where(
-                JobTask.status.in_(ACTIVE_TASK_STATUSES),
+                JobTask.status.in_(ACTIVE_TASK_STATUSES - {'cancel_requested'}),
                 cast(JobTask.queue_job_id, String) == QueueOutbox.payload['job_id'].astext,
             )),
         ).values(status="pending", attempts=0, last_error=None))
@@ -287,7 +350,7 @@ def _process_result_message(rds: redis.Redis, raw) -> None:
                     logger.warning("No job_task found for queue_job_id=%s", queue_job_id)
                     return
 
-                if task.status in TERMINAL_TASK_STATUSES:
+                if task.status in TERMINAL_TASK_STATUSES | {'cancel_requested'}:
                     if task.status == 'canceled' and task.task_code == 'protein_preparation' and message.get('status') == 'failed' and isinstance(message.get('result'), dict) and message['result'].get('report'):
                         _update_protein_preparation_context(db, task, status_value='failed', result_payload=message['result'], error_message=task.error_message)
                     if task.status == 'canceled' and task.task_code.startswith('context_compatibility_') and message.get('status') == 'failed' and isinstance(message.get('result'), dict) and message['result'].get('compatibility_report'):
@@ -393,7 +456,8 @@ def _process_result_message(rds: redis.Redis, raw) -> None:
 
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s | %(levelname)s | %(message)s")
-    ensure_tables()
+    with work():
+        ensure_tables()
     rds = redis.Redis.from_url(settings.redis_url, decode_responses=True)
     logger.info(
         "Backend worker online. dispatch_queue=%s result_queue=%s",
@@ -406,8 +470,11 @@ def main() -> None:
     cleanup = None
     next_cleanup = 0
     next_automatic_cleanup = 0
+    with work():
+        process_cancellations()
     with queue_consumer(rds, settings.redis_result_queue):
-        recover_outbox()
+        with work():
+            recover_outbox()
         while True:
             if cleanup is not None and cleanup.done():
                 try:
@@ -420,12 +487,23 @@ def main() -> None:
                 cleanup = None
             if cleaner and time.monotonic() >= next_cleanup and (cleanup is None or cleanup.done()):
                 automatic = time.monotonic() >= next_automatic_cleanup
-                cleanup = cleaner.submit(sweep, rds, automatic=automatic)
-                next_cleanup = time.monotonic() + 30
-                if automatic:
-                    next_automatic_cleanup = time.monotonic() + 3600
-            sent = process_outbox_batch(rds)
-            got_result = process_one_result(rds)
+                lease = try_work()
+                if lease is not None:
+                    try:
+                        cleanup = cleaner.submit(run_leased, lease, sweep, rds, automatic=automatic)
+                    except BaseException:
+                        lease.close()
+                        raise
+                    next_cleanup = time.monotonic() + 30
+                    if automatic:
+                        next_automatic_cleanup = time.monotonic() + 3600
+            heartbeat('busy' if cleanup else 'idle')
+            with work():
+                sent = process_outbox_batch(rds)
+                process_cancellations()
+                got_result = process_one_result(rds)
+                from backend.monitoring import sample_business
+                sample_business()
             if sent == 0 and not got_result:
                 time.sleep(settings.worker_idle_sleep_seconds)
 

@@ -15,7 +15,6 @@
         :rotation="rotation" :style="{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})` }"
         :loading-text="$t('platform.loading')" :error-text="$t('platform.moleculePreviewFailed')" />
     </div>
-    <p class="text-xs text-slate-500">{{ $t('platform.panMoleculeHint') }}</p>
     <div class="max-h-[35%] shrink-0 overflow-auto border border-slate-200 bg-slate-50 p-3 text-sm" aria-live="polite">
       <div v-if="propertiesLoading">{{ $t('platform.loading') }}</div>
       <dl v-else-if="properties" class="grid gap-x-4 gap-y-2 sm:grid-cols-[auto_1fr_auto_1fr]">

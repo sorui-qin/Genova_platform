@@ -1,5 +1,5 @@
 from dataclasses import replace
-from backend.agent.reasoning import request_settings
+from backend.agent.reasoning import model_reasoning, request_settings
 
 from openai import AsyncOpenAI, omit
 from pydantic_ai.models.openai import OpenAIResponsesModel
@@ -10,10 +10,12 @@ from pydantic_ai.providers.openai import OpenAIProvider
 
 class ChatGPTResponsesModel(OpenAIResponsesModel):
     def __init__(self, model, api_key, http_client=None, reasoning=None):
+        base_url = "https://api.openai.com/v1"
+        config = model_reasoning(reasoning, base_url, model, "chatgpt")
         # shortcut: this endpoint rejects max_output_tokens; use server limits if OpenAI adds support.
         super().__init__(model, provider=OpenAIProvider(openai_client=AsyncOpenAI(
-            api_key=api_key, base_url="https://api.openai.com/v1", http_client=http_client,
-            max_retries=0)), settings=request_settings(reasoning), profile=OpenAIModelProfile(
+            api_key=api_key, base_url=base_url, http_client=http_client,
+            max_retries=2)), settings=request_settings(config), profile=OpenAIModelProfile(
                 openai_responses_requires_streaming=True,
                 openai_responses_requires_store_false=True,
                 openai_system_prompt_role="developer",

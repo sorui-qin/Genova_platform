@@ -1,0 +1,63 @@
+Genova Academic Software License - Non-Commercial, No Redistribution
+
+Copyright (c) 2026 Drug Design and Computational Biology Group, Zhejiang University.
+All rights reserved.
+
+1. Scope
+
+This license covers the Genova platform source code, its compiled forms, and
+associated documentation and materials for which the copyright holder has
+authority to grant these terms (the "Software"). Third-party components,
+including their code, models, weights, data, and documentation, are excluded
+and remain subject to their respective licenses and applicable permissions.
+Any material offered under a separate license remains subject to that license.
+Nothing in this license withdraws rights validly granted under another license.
+
+2. Non-commercial research and education
+
+The copyright holder grants a royalty-free, non-exclusive, non-transferable
+license to download, install, use, copy, and modify the Software solely for
+the recipient's non-commercial research and educational purposes. The
+recipient may deploy the Software and share permitted copies and modifications
+with authorized members of the same research group for those purposes.
+Retain this license and the applicable copyright and attribution notices in
+all permitted copies and modifications.
+
+Commercial use is outside this grant, including research and development for
+commercial advantage, research performed on behalf of a commercial entity,
+paid services, and integration into commercial products or services, whether
+or not a fee is charged for the Software itself.
+
+3. Redistribution
+
+Except for the internal sharing permitted above, recipients may not distribute,
+publish, transfer, sublicense, sell, or otherwise provide copies of the Software
+or its modifications to third parties, whether in source, binary, or packaged
+form. Commercial use, external redistribution, and other uses outside the
+scope of this license require prior written permission from the copyright
+holder. Direct requests for permission to the Genova project maintainers.
+These restrictions do not limit rights granted under applicable law or by the
+hosting service's terms to view and fork the public repository on that service.
+
+4. Research results and attribution
+
+Recipients may publish and share their research findings and experimental
+results. This license does not impose additional restrictions on those results
+solely because the Software was used to obtain them. Rights and conditions
+applicable to third-party materials remain unaffected. Publications arising
+from use of the Software must acknowledge Genova and cite the project or its
+associated scholarly publication, when available.
+
+5. Reservation of rights and termination
+
+All rights not expressly granted by this license are reserved. Permission
+under this license terminates if the recipient fails to comply with its terms.
+
+6. Disclaimer
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE, AND NONINFRINGEMENT. TO THE EXTENT
+PERMITTED BY APPLICABLE LAW, THE COPYRIGHT HOLDER AND CONTRIBUTORS SHALL NOT
+BE LIABLE FOR ANY CLAIM, DAMAGES, OR OTHER LIABILITY ARISING FROM THE SOFTWARE
+OR ITS USE. NO MAINTENANCE, SUPPORT, OR UPDATES ARE GUARANTEED.

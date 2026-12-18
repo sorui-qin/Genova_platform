@@ -20,7 +20,7 @@ const delegatedProps = computed(() => {
     :class="
       cn(
         'shrink-0 bg-border relative',
-        props.orientation === 'vertical' ? 'w-px h-full' : 'h-px w-full',
+        props.orientation === 'vertical' ? 'w-[0.5px] h-full' : 'h-[0.5px] w-full',
         props.class,
       )
     "

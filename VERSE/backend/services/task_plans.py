@@ -1,20 +1,100 @@
 from copy import deepcopy
 from datetime import datetime, timedelta
+import logging
 import uuid
 
 from sqlalchemy import select
 from sqlalchemy.orm import object_session
 
+from backend.agent.diagnostics import redact
 from backend.agent.task_plan import TaskPlan
-from backend.agent.session_schemas import SessionTurnRequest
+from backend.agent.session_schemas import SelectionSpec, SessionTurnRequest
+from backend.agent.schemas import ResultSelection
+from backend.agent.plan_state import active_state, merge_parameters, stated_requirements
 from backend.models import AgentTurn, ActionProposal, ResearchTask, WorkflowRun, Job, JobTask
 from backend.services.workflows import WorkflowError, workflow_steps
 from backend.utils import utcnow
 from backend.workflows.contracts import digest
-from backend.agent.language import completion_text, task_language, task_text, session_text, session_interface_language, turn_text
+from backend.agent.language import completion_text, stage_goal, task_language, task_text, session_text, session_interface_language, turn_text
 
 
 ACTIVE = {'approved', 'running', 'pause_requested', 'analyzing'}
+APPROVAL_PHASE = {'preparation': 'awaiting_preparation_approval', 'generation': 'awaiting_workflow_approval',
+                  'postprocessing': 'awaiting_postprocessing_approval'}
+
+
+def edit_binding(task):
+    plan = task.task_plan or {}
+    binding = (task.workflow_preferences or {}).get('_pending_edit')
+    if (binding and plan.get('state') == 'awaiting_approval'
+            and binding['proposal_id'] == plan.get('proposal_id') and binding['version'] == plan.get('version')):
+        return binding
+
+
+def require_no_pending_edit(task):
+    prefs = task.workflow_preferences or {}
+    if prefs.get('_hold_plan') or ('_pending_edit' in prefs and (task.task_plan or {}).get('state') == 'awaiting_approval'):
+        raise WorkflowError('PENDING_EDIT', task_text(task,
+            '请先补全或放弃未完成的修改，再操作方案卡片。',
+            'Complete or discard the pending changes before using the plan card.'), 409)
+
+
+_CHOICES = {'generation', 'generation_source', 'generation_source_version', 'seed_source',
+            'selection', 'site_request', 'preparation_defaults'}
+_CHOICE_GROUPS = {
+    'research_requirements': {'research_paradigm', 'num_molecules', 'postprocessing_enabled',
+                              'postprocessing_deferred', 'prefilters', 'ranking'},
+    'postprocessing': {'choice', 'enabled', 'prefilters', 'turn_id', 'updated_at'},
+}
+
+
+def original_choices(preferences):
+    """Only editable settings, preserving absent keys. Never copy evidence or another binding."""
+    saved = {key: preferences[key] for key in _CHOICES if key in preferences}
+    for group, keys in _CHOICE_GROUPS.items():
+        if group in preferences:
+            saved[group] = {k: v for k, v in preferences[group].items() if k in keys}
+    return deepcopy(saved)
+
+
+def restore_choices(preferences, original):
+    """An empty original clears a first draft. Keep unrelated preferences changed during editing."""
+    result = {k: v for k, v in preferences.items() if k not in _CHOICES | {'_pending_edit', '_hold_plan'}}
+    for group, keys in _CHOICE_GROUPS.items():
+        current = result.pop(group, {})
+        extra = {k: v for k, v in current.items() if k not in keys}
+        if group == 'postprocessing' and (not original.get(group) or
+                current.get('turn_id') != original[group].get('turn_id')):
+            extra.pop('evidence', None)
+        if extra or group in original:
+            result[group] = {**extra, **original.get(group, {})}
+    result.update({key: original[key] for key in _CHOICES if key in original})
+    return result
+
+
+def mark_pending_edit(session, task, turn):
+    """Call before writing any choices under the session lock. Only the source advances."""
+    plan = task.task_plan or {}
+    if plan.get('state') != 'awaiting_approval':
+        return
+    if (task.owner_user_id != session.owner_user_id or task.id != session.research_task_id
+            or turn.session_id != session.id or turn.research_task_id != task.id or not turn.id):
+        raise WorkflowError('EDIT_CHANGED', task_text(task,
+            '该修改不属于当前会话或任务。', 'The edit belongs to another session or task.'), 409)
+    preferences = task.workflow_preferences or {}
+    binding = edit_binding(task)
+    if '_pending_edit' in preferences and (not binding or binding['input_revision'] != session.input_revision):
+        raise WorkflowError('EDIT_CHANGED', 'The pending edit has expired.', 409)
+    if not binding:
+        binding = {'proposal_id': plan['proposal_id'], 'version': plan['version'],
+                   'input_revision': session.input_revision, 'original_choices': original_choices(preferences)}
+    task.workflow_preferences = {**preferences, '_pending_edit': {**binding, 'source_turn_id': str(turn.id)}}
+
+
+def finish_edit(task, *, keep_hold=False):
+    keys = {'_pending_edit'} if keep_hold else {'_pending_edit', '_hold_plan'}
+    if (task.workflow_preferences or {}).keys() & keys:
+        task.workflow_preferences = {k: v for k, v in task.workflow_preferences.items() if k not in keys}
 
 
 def store(task, value):
@@ -38,32 +118,41 @@ def internal_turn(db, session, task, key, message='', *, queued=False):
     return turn
 
 
-def save(db, session, turn, changes):
+def save(db, session, turn, changes, *, completing_edit=False):
     from backend.services import agent_sessions as sessions
     task = db.scalar(select(ResearchTask).where(ResearchTask.id == session.research_task_id).with_for_update())
+    if not completing_edit:
+        require_no_pending_edit(task)
+    elif (session.pending_requirements or turn.session_id != session.id or turn.research_task_id != task.id
+          or task.owner_user_id != session.owner_user_id):
+        raise WorkflowError('EDIT_CHANGED', 'The pending edit has changed.', 409)
     current = task.task_plan or {}
     if current.get('state') in ACTIVE:
         raise WorkflowError('TASK_PAUSE_REQUIRED', 'Pause the task before revising its plan', 409)
     from backend.agent.schemas import WorkflowPlan
-    from backend.workflows.commands import merge_patch
-    definition = merge_patch(current.get('definition', {}), changes)
-    previous_workflow = current.get('definition', {}).get('workflow') or {}
-    generation_changes = (changes.get('workflow') or {}).get('generation', {})
-    if generation_changes.get('engine') and generation_changes['engine'] != previous_workflow.get('generation', {}).get('engine'):
-        definition['workflow']['generation'] = deepcopy(generation_changes)
+    active = active_state({'task_plan': current})
+    definition = merge_parameters(active.plan.get('definition', {}), changes)
+    previous_workflow = active.workflow
     if 'workflow' not in definition and session.active_workflow_id:
         run = db.get(WorkflowRun, session.active_workflow_id)
         definition['workflow'] = deepcopy(run.plan_json)
     extras = sessions.session_values(session)
     definition.setdefault('key_interactions', extras.get('key_interactions', []))
     definition.setdefault('reference_dataset_id', extras.get('reference_dataset_id'))
-    definition.setdefault('goal', task.goal)
-    if 'completion' not in changes and changes.get('stage') != current.get('definition', {}).get('stage'):
+    if 'completion' not in changes and definition.get('stage') != current.get('definition', {}).get('stage'):
         definition['completion'] = completion_text(definition.get('stage') or ('generation' if definition.get('workflow') else 'preparation'), task_language(task))
     definition.setdefault('completion', completion_text(definition.get('stage') or 'preparation', task_language(task)))
+    # The saved header is rendered after selection merging and source-batch resolution.
+    definition.setdefault('goal', definition['completion'])
     if not current and definition.get('workflow'):
         definition.setdefault('sampling', {'enabled':True, 'max_rounds':2})
     plan = TaskPlan.model_validate(definition)
+    preferences = deepcopy(task.workflow_preferences or {})
+    if plan.workflow and (preferences.get('selection') or plan.workflow.selection != ResultSelection()):
+        # Keep filters and summary metrics outside the hashed WorkflowPlan.
+        selected = sessions.workflow_selection(task, plan.workflow.selection)
+        preferences['selection'] = selected.model_dump(mode='json')
+        plan.workflow.selection = ResultSelection(**selected.model_dump(include=set(ResultSelection.model_fields)))
     if current.get('state') == 'paused' and current.get('run', {}).get('workflow_id'):
         child = db.get(WorkflowRun, uuid.UUID(current['run']['workflow_id']))
         steps = {step.step_key: step for step in workflow_steps(db, child.id)}
@@ -97,11 +186,14 @@ def save(db, session, turn, changes):
         from tarpass.filters import validate_filters
         validate_filters([rule.model_dump(mode='json') for rule in plan.workflow.postprocessing.prefilters], pre=True)
     if plan.workflow and plan.workflow.protein_context_id:
-        from backend.services.jobs import validate_protein_context_for_generation
-        validate_protein_context_for_generation(db, session.owner_user_id, uuid.UUID(plan.workflow.protein_context_id))
+        from backend.services.jobs import (optimization_seed_source, validate_generation_context_support,
+            validate_protein_context_for_generation)
+        context = validate_protein_context_for_generation(db, session.owner_user_id, uuid.UUID(plan.workflow.protein_context_id))
         if plan.workflow.protein_context_id != session.assets.get('protein_context_id'):
             raise WorkflowError('INPUT_CHANGED', 'Bind the selected Context before saving the plan', 409)
-    value = {'definition': plan.model_dump(mode='json'), 'version': current.get('version', 0) + 1,
+        seed = optimization_seed_source(plan.workflow, session.assets)
+        validate_generation_context_support(context, plan.workflow.generator, has_seed_source=bool(seed and seed.get('dataset_id')))
+    value = {'definition': plan.model_dump(mode='json'),
         'state': 'awaiting_approval', 'run': deepcopy(current.get('run', {})) if current.get('state') in {'paused', 'awaiting_approval'} and current.get('definition', {}).get('stage') == plan.stage else {}}
     if current.get('state') == 'blocked' and plan.stage == 'generation' and previous_workflow.get('protein_context_id') == (plan.workflow.protein_context_id if plan.workflow else None):
         previous_run = current.get('run', {})
@@ -109,7 +201,7 @@ def save(db, session, turn, changes):
     if current.get('state') == 'blocked' and plan.stage == 'postprocessing':
         previous_run = current.get('run', {})
         value['run'] = {key: deepcopy(previous_run[key]) for key in
-            ('rounds', 'source_workflow_ids', 'postprocessed_workflow_ids') if key in previous_run}
+            ('rounds', 'source_workflow_id', 'source_workflow_ids', 'postprocessed_workflow_ids') if key in previous_run}
     if plan.stage == 'postprocessing' and current.get('state') in {'completed', 'partial'}:
         previous_run = current.get('run', {})
         value['run'].update({key: deepcopy(previous_run[key]) for key in (
@@ -119,48 +211,102 @@ def save(db, session, turn, changes):
     if value['run'].get('deadline'):
         value['run'].setdefault('budget_hours', current['definition']['auto_hours'])
     if plan.stage == 'postprocessing' and plan.workflow and not value['run'].get('workflow_id'):
-        source_id = next(iter(value['run'].get('source_workflow_ids', [])), None) or session.active_workflow_id
+        run = value['run']
+        processed = run.get('postprocessed_workflow_ids', [])
+        remaining = (identity for identity in run.get('source_workflow_ids', []) if identity not in processed)
+        source_id = run.pop('source_workflow_id', None) or next(remaining, None) or session.active_workflow_id
         source = db.get(WorkflowRun, uuid.UUID(str(source_id))) if source_id else None
-        if source is None:
-            value['run'].pop('source_workflow_id', None)
-        else:
+        if source is not None:
             steps = {step.step_key: step for step in workflow_steps(db, source.id)}
             previous_plan = WorkflowPlan.model_validate(source.plan_json).model_dump(mode='json')
+            requested = value['definition']['workflow']
+            # Later sampling rounds only generated the shortfall. Retry that batch, not the first round's count.
+            if (current.get('state') == 'blocked' and processed and str(source.id) in run.get('source_workflow_ids', [])
+                    and requested['generator'] == previous_plan['generator']
+                    and requested['generation'] == previous_workflow.get('generation')):
+                count = 'target_num_molecules' if requested['generator'] == 'ecloudgen' else 'num_molecules'
+                requested['generation'][count] = previous_plan['generation'][count]
             if ((steps['generation'].status == 'succeeded' or source.status in {'approved', 'running'})
-                    and not steps['postprocessing'].job_id
-                    and all(plan.workflow.model_dump(mode='json').get(field) == previous_plan.get(field)
+                    and sessions.can_submit_postprocessing(db, steps['postprocessing'])
+                    and all(requested.get(field) == previous_plan.get(field)
                         for field in ('generator', 'generation', 'protein_context_id', 'seed_source'))):
-                value['run']['source_workflow_id'] = str(source.id)
-            else:
-                value['run'].pop('source_workflow_id', None)
+                run['source_workflow_id'] = str(source.id)
     if plan.stage == 'postprocessing' and not value['run'].get('source_workflow_id') and not value['run'].get('workflow_id'):
         raise WorkflowError('SOURCE_NOT_READY', 'Postprocessing requires successful generation results', 409)
     if value['run'].get('source_workflow_id') and not plan.iteration.enabled:
         value['definition']['sampling'] = None
+    previous = active.plan.get('definition', {})
+    candidate = value['definition']
+    goals = {lang: stage_goal(plan.stage, candidate['workflow'], lang, preferences.get('selection'))
+             for lang in ('zh', 'en')}
+    same_stage = previous.get('stage') == plan.stage
+    # A structured edit can supply its own objective. Only regenerate a carried-over
+    # header if it was actually derived from the preceding stage settings.
+    if not same_stage or plan.goal in goals.values() or (
+            plan.goal == previous['goal'] and any(
+                plan.goal == stage_goal(plan.stage, previous.get('workflow'), lang,
+                                        (task.workflow_preferences or {}).get('selection'))
+                for lang in goals)):
+        candidate['goal'] = goals['zh' if task_language(task) == 'zh' else 'en']
+    pending = list(db.scalars(select(ActionProposal).where(ActionProposal.session_id == session.id,
+        ActionProposal.kind == 'task_plan', ActionProposal.status == 'pending')))
+    payload = {'task_plan': value['definition'], 'task_plan_version': current.get('version', 0),
+        **({'selection': preferences['selection']} if plan.workflow and preferences.get('selection') else {}),
+        **({'prepared_spec': plan.preparation['prepared_spec']} if plan.preparation else {}),
+        **({'reference_dataset_id': plan.reference_dataset_id} if plan.reference_dataset_id else {})}
+    # The signed input fingerprint includes the proposal version. Compare before incrementing it.
+    if current.get('state') == 'awaiting_approval' and same_stage:
+        # Compare with the signed wording only for exact translations of generated
+        # labels. Never rewrite the stored definition or the payload for a new version.
+        comparable = candidate.copy()
+        if previous['goal'] in goals.values() and candidate['goal'] in goals.values():
+            comparable['goal'] = previous['goal']
+        completions = {completion_text(plan.stage, lang) for lang in goals}
+        if previous['completion'] in completions and candidate['completion'] in completions:
+            comparable['completion'] = previous['completion']
+        comparison = {**payload, 'task_plan': comparable}
+        for old in pending:
+            if (comparable == previous and str(old.id) == current.get('proposal_id') and old.payload == comparison
+                    and old.input_fingerprint == sessions.fingerprint(db, session, comparison)):
+                if completing_edit:
+                    finish_edit(task)
+                    session.phase = APPROVAL_PHASE[plan.stage]
+                session.last_error = None
+                return {'task_plan': current, 'proposal_id': str(old.id), 'reused': True,
+                    'warnings': plan._validation_warnings, 'message': turn_text(turn,
+                        '方案没有变化，已保留原卡片。', 'The existing plan is unchanged.')}
+    value['version'] = current.get('version', 0) + 1
+    payload['task_plan_version'] = value['version']
     store(task, value)
     if plan.workflow:
-        preferences = deepcopy(task.workflow_preferences or {})
         preferences['postprocessing'] = {**preferences.get('postprocessing', {}),
             'prefilters': [rule.model_dump(mode='json') for rule in plan.workflow.postprocessing.prefilters]}
+        requirements = stated_requirements(value['definition']['workflow'], preferences.get('research_requirements') or {})
+        if preferences.get('selection'):
+            requirements['ranking'] = preferences['selection']
+        preferences['research_requirements'] = requirements
+        preferences['generation'] = deepcopy(value['definition']['workflow']['generation'])
+        if plan.workflow.generator in {'surfgen', 'ecloudgen'}:
+            preferences.pop('seed_source', None)
         task.workflow_preferences = preferences
-    for old in db.scalars(select(ActionProposal).where(ActionProposal.session_id == session.id,
-            ActionProposal.kind == 'task_plan', ActionProposal.status == 'pending')):
+    for old in pending:
         old.status = 'stale'
-    proposal = sessions.create_proposal(db, session, turn, 'task_plan',
-        {'task_plan': value['definition'], 'task_plan_version': value['version'],
-         **({'prepared_spec': plan.preparation['prepared_spec']} if plan.preparation else {}),
-         **({'reference_dataset_id': plan.reference_dataset_id} if plan.reference_dataset_id else {})})
+    proposal, _ = sessions.create_proposal(db, session, turn, 'task_plan', payload)
     value['proposal_id'] = str(proposal.id)
     store(task, value)
-    session.phase = {'preparation':'awaiting_preparation_approval',
-        'postprocessing':'awaiting_postprocessing_approval','generation':'awaiting_workflow_approval'}[plan.stage]
-    return {'task_plan': value, 'proposal_id': str(proposal.id), 'message': turn_text(turn, '当前阶段方案已保存，请批准后执行。', 'The current stage plan has been saved. Please approve it to proceed.')}
+    if completing_edit:
+        finish_edit(task)
+    session.phase = APPROVAL_PHASE[plan.stage]
+    session.last_error = None
+    return {'task_plan': value, 'proposal_id': str(proposal.id), 'reused': False, 'warnings': plan._validation_warnings,
+        'message': turn_text(turn, '当前阶段方案已保存，可在卡片核对设置。', 'The current stage draft is ready for review.')}
 
 
 def approve(db, session, proposal):
     task = db.scalar(select(ResearchTask).where(ResearchTask.id == session.research_task_id).with_for_update())
+    require_no_pending_edit(task)
     value = deepcopy(task.task_plan)
-    if value['proposal_id'] != str(proposal.id) or proposal.payload['task_plan'] != value['definition']:
+    if not active_state({'task_plan': value}).matches(proposal):
         raise WorkflowError('PLAN_CHANGED', 'Approve the current task plan', 409)
     value['state'] = 'running'
     run = value.setdefault('run', {})
@@ -209,6 +355,12 @@ def approve(db, session, proposal):
             draft.status, draft.refinement_state = 'superseded', 'closed'
             for old in db.scalars(select(ActionProposal).where(ActionProposal.workflow_id == draft.id, ActionProposal.status == 'pending')):
                 old.status = 'stale'
+    if value['definition']['stage'] == 'generation' and run['phase'] == 'start':
+        # Return the new revision with the approval itself, before the worker starts the first round.
+        from backend.workflows.commands import design
+        draft = design(db, session)
+        session.input_revision += 1
+        draft.revision = session.input_revision
     store(task, value)
     session.phase = 'executing'
     proposal.execution = {'research_task_id': str(task.id), 'version': value['version']}
@@ -248,10 +400,7 @@ def _start_round(db, session, task, value, plan):
     if plan['generator'] == 'delete' and not plan['generation']['edit'].get('edit_spec_id'):
         raise WorkflowError('DELETE_EDITOR_REQUIRED', 'Save the DELETE edit in the visual editor before execution', 422)
     if value['definition'].get('stage') == 'generation':
-        sessions.record_postprocessing_choice(db, session, internal_turn(db, session, task,
-            f"postprocessing-skip:{value['version']}:{run['round']}:{run.get('sampling_round', 0)}"),
-            'skip', 'approved generation stage')
-        plan['postprocessing'] = {'enabled': False, 'prefilters': plan['postprocessing'].get('prefilters', [])}
+        plan['postprocessing']['enabled'] = False
     key = f"task:{value['version']}:round:{run['round']}:sample:{run.get('sampling_round', 0)}:attempt:{run.get('attempt', 0)}"
     turn = internal_turn(db, session, task, key)
     source_id = run.get('source_workflow_id') if value['definition'].get('stage') == 'postprocessing' else None
@@ -264,7 +413,8 @@ def _start_round(db, session, task, value, plan):
         session.active_workflow_id = child.id
     else:
         result = save_plan(db, session, turn, WorkflowPlan.model_validate(plan), new=True,
-            create_workflow_id=uuid.uuid5(task.id, key))
+            create_workflow_id=uuid.uuid5(task.id, key),
+            reuse_revision=value['definition']['stage'] == 'generation' and run['phase'] == 'start')
         proposal = db.get(ActionProposal, uuid.UUID(result['proposal_id']))
         if run.get('sampling_round', 0):
             effective = deepcopy(proposal.payload['effective_generation'])
@@ -284,7 +434,7 @@ def _start_round(db, session, task, value, plan):
     run.setdefault('batches', {}).setdefault(str(run['round']), []).append(str(child.id))
     if value['definition'].get('stage') == 'postprocessing':
         post_step = next(step for step in workflow_steps(db, child.id) if step.step_key == 'postprocessing')
-        if post_step.job_id and db.get(Job, post_step.job_id).status in {'failed', 'canceled'}:
+        if (post_step.job_id or child.status in {'failed', 'canceled'}) and sessions.can_submit_postprocessing(db, post_step):
             post_step.job_id, post_step.status = None, 'awaiting_approval'
             post_step.error_code = post_step.error_message = None
             child.status, child.refinement_state = 'running', 'running'
@@ -294,8 +444,6 @@ def _start_round(db, session, task, value, plan):
                 'key_interactions': value['definition']['key_interactions'], 'reference_dataset_id': value['definition']['reference_dataset_id']}})
         post_proposal = db.get(ActionProposal, uuid.UUID(post['proposal_id']))
         sessions.approve_proposal(db, session, post_proposal.id, post_proposal.action_hash)
-    elif not plan['postprocessing']['enabled']:
-        sessions.record_postprocessing_choice(db, session, turn, 'skip', 'approved generation stage')
     run['phase'] = 'workflow'
     store(task, value)
 
@@ -317,7 +465,45 @@ def _finish(db, session, task, value, reason):
         message = session_text(db, session, '已达到执行时限，现有结果已保留。', 'The time limit has been reached. Existing results have been saved.')
     elif reason == 'quantity_shortfall':
         message += session_text(db, session, '数量补采样预算已耗尽，未达到目标数量；已有结果可继续后处理。', ' The resampling budget is exhausted and the target count was not reached. Existing results can proceed to postprocessing.')
-    internal_turn(db, session, task, f"task:{value['version']}:final:{reason}", message)
+    turn = internal_turn(db, session, task, f"task:{value['version']}:final:{reason}", message)
+    if stage != 'postprocessing' or reason != 'completed' or turn.response.get('proposal_id'):
+        return
+    selection = (task.workflow_preferences or {}).get('selection')
+    if not selection:
+        return
+    try:
+        from backend.services.agent_sessions import execute_action
+        with db.begin_nested():
+            spec = SelectionSpec.model_validate(selection)
+            if not (spec.filters or spec.top_k is not None or spec.sort_by not in (None, '', 'molecule_id')):
+                return
+            if not session.active_workflow_id or str(session.active_workflow_id) != value['run']['workflow_id']:
+                raise WorkflowError('INPUT_CHANGED', 'The completed workflow is no longer active', 409)
+            preview = execute_action(db, session, turn, SessionTurnRequest(
+                client_request_id=turn.client_request_id, intent='selection', selection=spec))
+            matched, selected = preview['matched_count'], preview['selected_count']
+            message = turn_text(turn,
+                f'后处理已完成。按预设条件匹配到 {matched} 个分子，选中 {selected} 个。请确认筛选卡片以保存候选集。',
+                f'Postprocessing is complete. Your criteria matched {matched} molecules and selected {selected}. Confirm the selection card to save the candidate set.')
+            turn.response = {**preview, 'message': message}
+    except Exception:
+        logging.getLogger(__name__).exception("Could not preview selection for task %s", task.id)
+        turn.response = {'message': turn_text(turn,
+            '后处理已完成，结果已保留。未能生成筛选卡片，请检查筛选条件后重试。',
+            'Postprocessing is complete and the results are saved. Check the selection criteria and retry the preview.')}
+
+
+def record_answer(task, turn, pending):
+    """Attach a completed response to exactly the question seen by the semantic router."""
+    plan = task.task_plan or {}
+    semantic = turn.audit.get('semantic_intent') or {}
+    if (plan.get('state') != 'waiting_input' or pending.get('state') != 'waiting_input'
+            or plan['version'] != pending['version'] or turn.research_task_id != task.id
+            or plan['run'].get('analysis_turn_id') != pending['run'].get('analysis_turn_id')
+            or turn.status != 'completed' or semantic.get('intent') != 'supply_info'
+            or not semantic.get('answers_pending_question')):
+        return
+    task.task_plan = {**plan, 'run': {**plan['run'], 'answer_turn_id': str(turn.id)}}
 
 
 def _advance(db, session):
@@ -334,8 +520,11 @@ def _advance(db, session):
         return task.task_plan['state'] in ACTIVE | {'paused', 'blocked', 'waiting_input'}
     value = deepcopy(task.task_plan)
     if value['state'] == 'awaiting_approval':
-        session.phase = {'preparation':'awaiting_preparation_approval',
-            'postprocessing':'awaiting_postprocessing_approval', 'generation':'awaiting_workflow_approval'}[value['definition']['stage']]
+        if edit_binding(task):
+            if session.phase != 'awaiting_site':
+                session.phase = 'waiting_input'
+            return True
+        session.phase = APPROVAL_PHASE[value['definition']['stage']]
         return True
     if value['state'] in {'paused', 'blocked'}:
         return True
@@ -343,7 +532,10 @@ def _advance(db, session):
         answer_id = value['run'].get('answer_turn_id')
         if answer_id:
             answer = db.get(AgentTurn, uuid.UUID(answer_id))
-            if answer.status == 'completed' and not answer.response.get('error_code'):
+            semantic = (answer.audit.get('semantic_intent') or {}) if answer else {}
+            if (answer and answer.research_task_id == task.id and answer.session_id == session.id
+                    and answer.status == 'completed' and not answer.response.get('error_code')
+                    and semantic.get('intent') == 'supply_info' and semantic.get('answers_pending_question')):
                 question = db.get(AgentTurn, uuid.UUID(value['run']['analysis_turn_id']))
                 following = internal_turn(db, session, task, f"answer:{answer.id}",
                     question.request['message'] + task_text(task, '\n用户补充：', '\nUser clarification: ') + answer.request['message'], queued=True)
@@ -439,7 +631,7 @@ def _advance(db, session):
         if plan.stage == 'preparation':
             turn = internal_turn(db, session, task, f"prepare:{value['version']}:{state['recoveries'].get('preparation', 0)}")
             payload = {**plan.preparation, 'preparation_protocol_version': 2}
-            proposal = sessions.create_proposal(db, session, turn, 'prepare', payload)
+            proposal, _ = sessions.create_proposal(db, session, turn, 'prepare', payload)
             sessions.approve_proposal(db, session, proposal.id, proposal.action_hash)
             state['phase'] = 'preparing'
             store(task, value)
@@ -452,7 +644,7 @@ def _advance(db, session):
         return True
     if state['phase'] == 'preparing':
         job = db.get(Job, session.preparation_job_id)
-        if job.status in {'pending', 'queued', 'running'}:
+        if job.status in {'pending', 'queued', 'running', 'cancel_requested'}:
             return True
         if job.status != 'succeeded':
             value['state'] = 'blocked'
@@ -462,7 +654,8 @@ def _advance(db, session):
             return True
         if plan.workflow is None or not plan.site:
             _finish(db, session, task, value, 'completed')
-            session.phase, session.pending_requirements = 'awaiting_site', ['site']
+            session.phase = 'awaiting_site'
+            session.pending_requirements = list(dict.fromkeys([*session.pending_requirements, 'site']))
             return True
         from backend.services.prepared_receptors import get_prepared_receptor
         from backend.services.binding_sites import artifact
@@ -485,17 +678,23 @@ def _advance(db, session):
         store(task, value)
         return True
     if state['phase'] == 'context':
+        context = sessions.get_owned_dataset(db, uuid.UUID(state['prepared_context_id']), session.owner_user_id)
         validation_id = session.assets.get('context_validation_job_id')
         if validation_id:
             validation = db.get(Job, uuid.UUID(validation_id))
-            if validation.status in {'pending', 'queued', 'running'}:
+            if validation.status in {'pending', 'queued', 'running', 'cancel_requested'}:
                 return True
-            if validation.status != 'succeeded':
+            # A validation job aggregates several models. Check their individual results on partial failure.
+            models = (context.meta.get('compatibility') or {}).get('models') or {}
+            if validation.status != 'succeeded' and not (validation.status == 'failed' and any(
+                    model.get('status') in {'full', 'limited'} for model in models.values())):
                 raise WorkflowError('CONTEXT_VALIDATION_FAILED', 'Prepared Context validation failed', 409)
         definition = plan.workflow.model_dump(mode='json')
         definition['protein_context_id'] = state['prepared_context_id']
         _finish(db, session, task, value, 'completed')
-        turn = internal_turn(db, session, task, f"generation-draft:{value['version']}", session_text(db, session, '位点与模型输入已准备好，请检查分子计算方案并批准执行。', 'The binding site and model inputs are ready. Review the molecule calculation plan before approval.'))
+        if sessions.needs_engine_choice(db, session, task, context, definition['generator'], definition.get('seed_source')):
+            return True
+        turn = internal_turn(db, session, task, f"generation-draft:{value['version']}", session_text(db, session, '位点与模型输入已准备好，分子计算方案可在卡片核对。', 'The binding site and model inputs are ready. The molecule calculation draft is ready for review.'))
         save(db, session, turn, {'stage': 'generation', 'preparation': None, 'site': None, 'workflow': definition})
         return True
     if state['phase'] == 'workflow':
@@ -504,8 +703,8 @@ def _advance(db, session):
         step = steps['postprocessing' if stage == 'postprocessing' else 'generation']
         if child.status in {'failed', 'canceled'} or step.status in {'failed', 'canceled'}:
             value['state'] = 'blocked'
-            notice = session_text(db, session, '阶段执行失败，已停止。可以重试原方案或修改模型及参数后重新批准。', 'This stage failed and has stopped. Retry the original plan or revise it and approve again.')
-            state['error'] = notice + ('\n' + step.error_message if step.error_message else '')
+            notice = session_text(db, session, '阶段执行失败，已停止。可检查原方案的模型及参数。', 'This stage failed and has stopped. Check the model and parameters in the plan.')
+            state['error'] = notice + ('\n' + redact(step.error_message) if step.error_message else '')
             store(task, value)
             internal_turn(db, session, task, f"failed:{value['version']}:{child.id}", notice)
             return True
@@ -529,18 +728,31 @@ def _advance(db, session):
                 _start_round(db, session, task, value, next_plan)
                 return True
             _finish(db, session, task, value, 'quantity_shortfall' if produced is not None and produced < target else 'completed')
-            if plan.workflow.postprocessing.enabled:
+            deferred = ((task.workflow_preferences or {}).get('research_requirements') or {}).get('postprocessing_deferred')
+            if deferred and produced == 0:
+                return True
+            if deferred or plan.workflow.postprocessing.enabled:
                 # A separate draft grants no permission to dispatch TarPass.
                 following = deepcopy(task.task_plan)
                 following['run']['source_workflow_ids'] = list(state['rounds'])
                 following['run']['postprocessed_workflow_ids'] = []
                 store(task, following)
+                if deferred:
+                    from backend.agent.clarification import issue_fields, presentation_fields
+                    turn = internal_turn(db, session, task, f"post-choice:{value['version']}",
+                        session_text(db, session, '生成已完成。是否为这些结果拟定后处理方案？',
+                                     'Generation is complete. Prepare a postprocessing draft for these results?'))
+                    session.phase, turn.status = 'waiting_input', 'needs_input'
+                    reply = dict(turn.response)
+                    issue_fields(session, reply, presentation_fields(['postprocessing']), value['version'])
+                    turn.response = reply
+                    return True
                 postprocessing = plan.workflow.postprocessing.model_dump(mode='json')
                 if 'prefilters' in (task.workflow_preferences or {}).get('postprocessing', {}):
                     postprocessing['prefilters'] = deepcopy(task.workflow_preferences['postprocessing']['prefilters'])
                 turn = internal_turn(db, session, task, f"post-draft:{value['version']}",
-                    session_text(db, session, '已生成后处理草稿，请检查方案中的实际前筛条件并批准执行。' if postprocessing['prefilters'] else '已生成后处理草稿，不设置性质前筛。请检查方案并批准执行。',
-                        'A postprocessing draft has been created. Review its configured prefilters before approval.' if postprocessing['prefilters'] else 'A postprocessing draft has been created without property prefilters. Review the plan before approval.'))
+                    session_text(db, session, '已生成后处理草稿，可在卡片核对前筛条件。' if postprocessing['prefilters'] else '已生成后处理草稿，未设置性质前筛。',
+                        'A postprocessing draft has been created. The card shows the configured prefilters.' if postprocessing['prefilters'] else 'A postprocessing draft has been created without property prefilters.'))
                 source = db.get(WorkflowRun, uuid.UUID(state['rounds'][0]))
                 definition = deepcopy(source.plan_json)
                 definition['postprocessing'] = postprocessing
@@ -579,6 +791,8 @@ def advance(db, session):
     task = db.get(ResearchTask, session.research_task_id)
     if task is None or not task.task_plan:
         return False
+    if task.task_plan['state'] == 'waiting_input' and not task.task_plan['run'].get('answer_turn_id'):
+        return True
     from fastapi import HTTPException
     from backend.services.jobs import DomainValidationError
     try:
@@ -601,23 +815,33 @@ def advance(db, session):
         return True
 
 
+def _pending_draft(db, task, turn):
+    proposal = db.scalar(select(ActionProposal).where(ActionProposal.turn_id == turn.id))
+    if proposal is None:
+        return None
+    if (proposal.kind != 'task_plan' or proposal.status != 'pending'
+            or str(proposal.id) != (task.task_plan or {}).get('proposal_id')):
+        raise WorkflowError('ACTION_STALE', 'The draft is no longer pending', 409)
+    return {'task_plan': task.task_plan, 'proposal_id': str(proposal.id)}
+
+
 def capture_workflow(db, session, source_turn, workflow):
-    task = db.get(ResearchTask, session.research_task_id)
     if source_turn.audit.get('task_plan_event'):
         return
+    task = db.get(ResearchTask, session.research_task_id)
     if task.task_plan and task.task_plan['state'] in ACTIVE:
         raise WorkflowError('TASK_PAUSE_REQUIRED', 'Pause the task before revising its plan', 409)
     turn = internal_turn(db, session, task, f'draft:{source_turn.id}')
-    existing = db.scalar(select(ActionProposal).where(ActionProposal.turn_id == turn.id))
-    if existing:
-        return
-    planned = deepcopy(workflow.plan_json)
-    choice = ((task.workflow_preferences or {}).get('postprocessing') or {}).get('choice')
-    if choice in {'run', 'skip'}:
-        planned['postprocessing']['enabled'] = choice == 'run'
-    save(db, session, turn, {'stage': 'generation', 'workflow': planned, 'preparation': None, 'site': None})
+    result = _pending_draft(db, task, turn)
+    if not result:
+        planned = deepcopy(workflow.plan_json)
+        choice = ((task.workflow_preferences or {}).get('postprocessing') or {}).get('choice')
+        if choice in {'run', 'skip'}:
+            planned['postprocessing']['enabled'] = choice == 'run'
+        result = save(db, session, turn, {'stage': 'generation', 'workflow': planned, 'preparation': None, 'site': None})
     if workflow.action_proposal_id:
         db.get(ActionProposal, workflow.action_proposal_id).status = 'stale'
+    return result
 
 
 def require_editable(db, session, turn):
@@ -627,13 +851,14 @@ def require_editable(db, session, turn):
 
 
 def stop(db, session, *, cancel=False):
-    task = db.get(ResearchTask, session.research_task_id)
-    if task and task.task_plan and task.task_plan['state'] in ACTIVE:
-        if cancel:
+    task = db.get(ResearchTask, session.research_task_id) if session.research_task_id else None
+    if task and task.task_plan:
+        state = task.task_plan['state']
+        if cancel and state not in {'completed', 'partial', 'canceled'}:
             value = deepcopy(task.task_plan)
             value['state'] = 'canceled'
             store(task, value)
-        else:
+        elif not cancel and state in ACTIVE:
             pause(db, session)
 
 
@@ -655,14 +880,28 @@ def capture_postprocessing(db, session, source_turn, workflow, proposal):
         return
     task = db.get(ResearchTask, session.research_task_id)
     turn = internal_turn(db, session, task, f'postdraft:{source_turn.id}')
-    existing = db.scalar(select(ActionProposal).where(ActionProposal.turn_id == turn.id))
+    existing = _pending_draft(db, task, turn)
     if existing:
-        return
+        proposal.status = 'stale'
+        return existing
+    current = task.task_plan or {}
+    sources = (current.get('run') or {}).get('source_workflow_ids') or []
+    if (current.get('definition', {}).get('stage') == 'generation' and len(sources) > 1
+            and current.get('state') in {'completed', 'partial'}):
+        # The active run can be the last shortfall batch. The approval starts with the first batch.
+        from backend.services.workflows import owned_workflow
+        first = owned_workflow(db, uuid.UUID(sources[0]), session.owner_user_id)
+        if (str(workflow.id) not in sources or first.research_task_id != task.id
+                or first.plan_json['protein_context_id'] != workflow.plan_json['protein_context_id']):
+            raise WorkflowError('INPUT_CHANGED', 'The generation batches have changed.', 409)
+        workflow = first
     planned = deepcopy(workflow.plan_json)
     config = proposal.payload['postprocessing']
     planned['postprocessing'] = {'enabled': True, 'prefilters': config['prefilters']}
-    selected = proposal.payload['selection']
-    planned['selection'] = {key: selected.get(key) for key in ('sort_by', 'descending', 'top_k')}
+    preferences = task.workflow_preferences or {}
+    selected = SelectionSpec(**{**(preferences.get('selection') or {}), **proposal.payload['selection']}).model_dump(mode='json')
+    task.workflow_preferences = {**preferences, 'selection': selected}
+    planned['selection'] = {key: selected[key] for key in ResultSelection.model_fields}
     result = save(db, session, turn, {'stage': 'postprocessing', 'workflow': planned, 'key_interactions': config['key_interactions'],
         'reference_dataset_id':config.get('reference_dataset_id')})
     proposal.status = 'stale'

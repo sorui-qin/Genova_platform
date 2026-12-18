@@ -35,6 +35,11 @@ async def save(edit_id: uuid.UUID, request: EditSubmission, http: Request, db: S
         session = owned_session(db,row.session_id,user.id)
         await assess_existing(db,user.id,session=session,action={'operation':'save_editor','changes':request.changes})
         row = owned_edit(db,edit_id,user.id)
+        if request.approve_after_save:
+            from backend.agent.research_safety import require_task
+            from backend.services.task_plans import require_no_pending_edit
+            session = owned_session(db, row.session_id, user.id, lock=True)
+            require_no_pending_edit(require_task(db, session.research_task_id, user.id))
         result = save_edit(db, row, request.changes, interface_language=page_language(http))
         if request.approve_after_save and result.get('proposal_id'):
             from backend.models import ActionProposal

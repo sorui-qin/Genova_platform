@@ -17,7 +17,7 @@
             <div class="workbench-table-area">
               <div class="workbench-table-scroll">
                 <table>
-                  <thead><tr><th>#</th><th>{{ $t('platform.structure') }}</th><th>SMILES</th><th v-for="key in sourceColumns" :key="key">{{ key }}</th></tr></thead>
+                  <thead><tr><th>#</th><th class="workbench-structure-col">{{ $t('platform.structure') }}</th><th>SMILES</th><th v-for="key in sourceColumns" :key="key">{{ key }}</th></tr></thead>
                   <tbody>
                     <tr v-if="!filteredRows.length"><td :colspan="sourceColumns.length + 3" class="text-center text-muted-foreground">{{ $t('platform.ppNoResults') }}</td></tr>
                     <tr v-for="row in pagedRows" :key="row.id" class="hover:bg-slate-50">
@@ -42,9 +42,9 @@
             <section class="workbench-section">
               <h2>{{ $t('platform.ppSourceContext') }}</h2>
               <label class="block text-sm">{{ $t('platform.sourceGenerationTask') }}
-                <select v-model="sourceId" :disabled="restoring" class="mt-2 h-9 w-full rounded-md border border-input bg-background px-3 text-sm" @change="chooseSource">
+                <select v-model="sourceId" :disabled="restoring" class="mt-2 h-9 w-full rounded-md border border-input bg-card px-3 text-sm" @change="chooseSource">
                   <option value="">{{ $t('platform.selectACompletedGeneration') }}</option>
-                  <option v-for="job in sources" :key="job.id" :value="job.id">{{ job.params.job_name || job.params.name || job.id.slice(0, 8) }} · {{ $t(job.job_type === 'property_optimization' ? 'platform.leadOptimization' : 'platform.deNovoGeneration') }} · {{ new Date(job.created_at).toLocaleString($i18n.locale) }}</option>
+                  <option v-for="job in sources" :key="job.id" :value="job.id">{{ job.params.job_name || job.params.name || job.id.slice(0, 8) }} / {{ $t(job.job_type === 'property_optimization' ? 'platform.leadOptimization' : 'platform.deNovoGeneration') }} / {{ new Date(job.created_at).toLocaleString($i18n.locale) }}</option>
                 </select>
               </label>
               <Button v-if="hasMore" variant="outline" size="sm" :disabled="loading" @click="loadSources">{{ $t('platform.loadMoreTasks') }}</Button>

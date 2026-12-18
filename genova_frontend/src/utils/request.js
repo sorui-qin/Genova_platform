@@ -1,8 +1,8 @@
 import axios from 'axios'
-import router from '../router'
+import { tutorialDocument } from '@/tutorial/document'
 import { APP_BASE_PATH } from './appBase'
 // import { useRouter } from 'vue-router'
-import { useToast } from '@/components/ui/toast'
+import { useToast } from '@/components/ui/toast/use-toast'
 import { clearStoredAuthState, readStoredUserInfo } from './guestSession'
 import i18n, { translate } from '@/i18n'
 import { requestErrorMessage } from './requestError'
@@ -49,7 +49,8 @@ const notifyAuthExpiredOnce = () => {
   })
 }
 
-const refreshAccessToken = async () => {
+export const refreshAccessToken = async () => {
+  if (tutorialDocument) throw new axios.CanceledError('Tutorial is offline')
   const currentRefreshToken = localStorage.getItem('cs_refresh_token')
   if (!currentRefreshToken) {
     throw new Error('Missing refresh token')
@@ -100,7 +101,12 @@ const requestAuthIsCurrent = (config) => {
 // 设置axios请求头加入token
 instance.interceptors.request.use(
   config => {
-    // config.headers.token = localStorage.getItem('csrf_access_token')
+    // Training data ships with the page. Never send business requests or credentials.
+    if (tutorialDocument) {
+      config.withCredentials = false
+      config.adapter = async cfg => (await import('@/tutorial/v2/adapter')).localResponse(cfg)
+      return config
+    }
     config.headers = config.headers || {}
     // An explicit credential probe must not refresh or clear the active account.
     const authorization = typeof config.headers.get === 'function' ? config.headers.get('Authorization') : config.headers.Authorization
@@ -130,6 +136,7 @@ instance.interceptors.response.use(
     return response
   },
   async error => {
+    if (tutorialDocument) return Promise.reject(error)
     const status = error?.response?.status
     const originalRequest = error?.config || {}
     const requestUrl = originalRequest?.url || ''
@@ -182,19 +189,15 @@ instance.interceptors.response.use(
           title: translate('platform.requestErrors.title'),
           description: translate(hasGuestCode ? 'platform.requestErrors.guestInvalid' : 'platform.requestErrors.signInAgain'),
         })
-        if (router.currentRoute.value.path.startsWith('/admin-monitor')) {
-          router.push('/login').finally(() => {
-            isHandling401 = false
-          })
-        } else {
-          isHandling401 = false
-        }
+        isHandling401 = false
       }
     } else if ([502, 404, 500].includes(status) && !(status === 404 && originalRequest.method === 'delete')) {
       // Deleting something already gone is not an error for the user; DELETE callers report other failures themselves.
       useToast().toast({
         variant: "destructive",
-        title: translate('platform.requestErrors.title'),
+        title: translate(requestUrl === '/api/v1/jobs' && originalRequest.method === 'get'
+          ? 'platform.requestErrors.taskList'
+          : 'platform.requestErrors.title'),
         description: requestErrorMessage(error)
       })
     }

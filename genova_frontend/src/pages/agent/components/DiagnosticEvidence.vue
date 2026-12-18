@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { engineDisplayName } from '@/utils/taskPresentation'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import MarkdownIt from 'markdown-it'
@@ -6,6 +7,7 @@ import MarkdownIt from 'markdown-it'
 const props = defineProps<{ evidence: Record<string, any>; notes?: string }>()
 const { t } = useI18n()
 const markdown = new MarkdownIt({ html: false, linkify: true, breaks: true })
+const notesText = computed(() => props.notes?.trim() === '{}' ? '' : props.notes?.trim())
 const errors = computed(() => props.evidence.errors || props.evidence.job?.tasks?.filter((task: any) => task.error) || [])
 const sources = computed(() => props.evidence.sources || [])
 const excerpts = computed(() => (props.evidence.evidence || []).map((entry: any) => ({
@@ -15,17 +17,13 @@ const excerpts = computed(() => (props.evidence.evidence || []).map((entry: any)
 </script>
 
 <template>
-  <details v-if="errors.length || sources.length || excerpts.length || notes" class="rounded-lg border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs text-slate-600">
+  <details v-if="errors.length || sources.length || excerpts.length || notesText" class="rounded-lg border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs text-slate-600">
     <summary class="cursor-pointer font-medium">{{ t('agent.session.diagnosticEvidence') }}</summary>
     <div class="mt-3 space-y-4 border-t border-slate-200 pt-3">
-      <section v-if="notes" class="space-y-2">
-        <h4 class="font-medium">{{ t('agent.session.diagnosticNotes') }}</h4>
-        <div class="prose prose-sm max-w-none break-words" v-html="markdown.render(notes)" />
-      </section>
       <section v-if="errors.length" class="space-y-3">
         <h4 class="font-medium">{{ t('agent.session.diagnosticErrors') }}</h4>
         <div v-for="error in errors" :key="error.task_id" class="space-y-1">
-          <p class="break-words font-medium">{{ error.engine || error.task_code }}<span v-if="error.error_code"> · {{ error.error_code }}</span></p>
+          <p class="break-words font-medium">{{ engineDisplayName(error.engine || error.task_code) }}<span v-if="error.error_code"> / {{ error.error_code }}</span></p>
           <p v-if="error.stage">{{ t('agent.session.failureStage') }}: {{ error.stage }}</p>
           <pre class="max-h-64 overflow-auto whitespace-pre-wrap break-words rounded bg-white p-2">{{ error.error }}</pre>
           <p v-if="error.error_truncated">{{ t('agent.session.diagnosticErrorTruncated') }}</p>
@@ -54,6 +52,11 @@ const excerpts = computed(() => (props.evidence.evidence || []).map((entry: any)
           <p v-if="source.scan_complete">{{ t('agent.session.diagnosticScanComplete') }}</p>
         </div>
       </section>
+      <details v-if="notesText" class="space-y-2">
+        <summary class="cursor-pointer font-medium">{{ t('agent.session.diagnosticNotes') }}</summary>
+        <pre v-if="notesText.startsWith('{')" class="max-h-64 overflow-auto whitespace-pre-wrap break-all">{{ notesText }}</pre>
+        <div v-else class="prose prose-sm max-w-none break-words" v-html="markdown.render(notesText)" />
+      </details>
     </div>
   </details>
 </template>

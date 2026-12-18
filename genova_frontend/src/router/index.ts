@@ -1,12 +1,13 @@
 import { setupLayouts } from 'virtual:generated-layouts'
-import { createRouter, createWebHistory } from 'vue-router'
+import { createRouter, createMemoryHistory, createWebHistory } from 'vue-router'
 // @ts-ignore
 import generatedRoutes from '~pages'
 import { createRouterGuard } from './guard'
+import { tutorialDocument } from '@/tutorial/document'
 
 const routes = setupLayouts(generatedRoutes)
 const router = createRouter({
-  history: createWebHistory(import.meta.env.BASE_URL),
+  history: tutorialDocument ? createMemoryHistory() : createWebHistory(import.meta.env.BASE_URL),
   routes,
   scrollBehavior() {
     return {
@@ -17,11 +18,14 @@ const router = createRouter({
   },
 })
 
-router.beforeEach((to) => {
-  // There is no 404 page; send unknown addresses home instead of rendering a blank screen.
-  if (!to.matched.length) return '/'
-})
-
-createRouterGuard(router)
+if (!tutorialDocument) {
+  router.beforeEach(to => {
+    // A separate tab can open the tutorial without unloading unsaved work.
+    if (to.meta.tutorial) return false
+    // There is no 404 page; send unknown addresses home instead of rendering a blank screen.
+    if (!to.matched.length) return '/'
+  })
+  createRouterGuard(router)
+}
 
 export default router

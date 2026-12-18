@@ -1,0 +1,1 @@
+ALTER TABLE users ADD COLUMN IF NOT EXISTS recovery_code_hash VARCHAR(64) NULL;

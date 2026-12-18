@@ -62,7 +62,7 @@ PY
 
 - `no kernel image is available for execution on the device` / `invalid device function`：优先检查出错阶段对应的 CUDA 内核或扩展架构。
 - `undefined symbol`：优先检查 Torch 与扩展的二进制版本是否混装。
-- 宿主机正常、容器内 `NVML` 或 CUDA 不可用时，用同一镜像启动临时容器复测。临时容器通过时，按 `README.zh-CN.md` 的「GPU 排障」步骤重新创建受影响的 Worker 并复查 CUDA。
+- 宿主机正常、容器内 `NVML` 或 CUDA 不可用时，用同一镜像启动临时容器复测。临时容器通过时，后续处理应以对应版本的维护资料为准。
 - `CUDA out of memory`：检查显存占用和实际推理峰值，不能直接归因于架构不兼容。
 
 ## 兼容镜像的最小改动方向

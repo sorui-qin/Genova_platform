@@ -1,15 +1,29 @@
 <template>
-  <div v-if="hasRecoveryContext">
-    <Dialog v-model:open="dialogOpen">
+  <div v-if="hasRecoveryContext || issuedRecoveryCode">
+    <div v-if="hasRecoveryContext" class="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-blue-100 bg-blue-50 px-3 py-2 text-xs text-blue-950">
+      <span v-if="!currentUser?.claim_pending_signin">{{ L('访客恢复链接可访问本次访客会话的全部任务，请私下保存。', 'Keep your recovery link private. It grants access to all tasks in this guest session.') }}</span>
+      <Button v-if="!currentUser?.claim_pending_signin" size="sm" variant="outline" @click="copyRecoveryLink">{{ $t('platform.copyRecoveryLink') }}</Button>
+      <button type="button" class="underline" @click="maybeOpenDialog">{{ $t(currentUser?.claim_pending_signin ? 'platform.goToSignInPage' : 'platform.claimAccount') }}</button>
+    </div>
+    <Dialog :open="dialogOpen" @update:open="setDialogOpen">
       <DialogContent class="max-w-lg">
         <DialogHeader>
-          <DialogTitle>{{ $t(currentUser?.claim_pending_signin ? 'platform.claimedPendingSignIn' : 'platform.saveOrClaimThisGuestSession') }}</DialogTitle>
+          <DialogTitle>{{ $t(issuedRecoveryCode ? 'platform.accountClaimed' : currentUser?.claim_pending_signin ? 'platform.claimedPendingSignIn' : 'platform.saveOrClaimThisGuestSession') }}</DialogTitle>
           <DialogDescription>
-            {{ $t(currentUser?.claim_pending_signin ? 'platform.claimedPendingSignInDescription' : 'platform.guestRecoveryWarning') }}
+            {{ $t(issuedRecoveryCode ? 'platform.yourGuestSessionIsNowAttachedToARegularAccount' : currentUser?.claim_pending_signin ? 'platform.claimedPendingSignInDescription' : 'platform.guestRecoveryWarning') }}
           </DialogDescription>
         </DialogHeader>
 
-        <div class="space-y-4">
+        <div v-if="issuedRecoveryCode" class="space-y-4">
+          <RecoveryCodeDisplay :code="issuedRecoveryCode" :email="issuedRecoveryEmail" />
+          <p v-if="!isClaiming && currentUser?.claim_pending_signin" role="alert" class="text-sm text-amber-700">
+            {{ $t('platform.claimedAccountSignInFailed', { email: currentUser.email }) }}
+          </p>
+          <Button class="w-full" :disabled="isClaiming" @click="finishRecoveryCodeDisplay">
+            {{ $t(currentUser?.claim_pending_signin ? 'auth.recoveryCodeContinueLogin' : 'auth.recoveryCodeDone') }}
+          </Button>
+        </div>
+        <div v-else class="space-y-4">
           <div v-if="!currentUser?.claim_pending_signin" class="space-y-2">
             <Label class="text-xs font-semibold text-slate-700">{{ $t('platform.recoveryLink') }}</Label>
             <div class="rounded border border-slate-200 bg-slate-50 px-3 py-2 text-xs break-all text-slate-700">
@@ -48,7 +62,7 @@
             </div>
 
             <div class="flex items-center justify-end gap-2 pt-1">
-              <Button size="sm" variant="outline" @click="dialogOpen = false">{{ $t('platform.later') }}</Button>
+              <Button size="sm" variant="outline" :disabled="isClaiming" @click="setDialogOpen(false)">{{ $t('platform.later') }}</Button>
               <Button size="sm" :disabled="isClaiming" @click="submitClaim">
                 {{ isClaiming ? $t(currentUser?.claim_pending_signin ? 'platform.loading' : 'platform.claiming') : currentUser?.claim_pending_signin ? $t('platform.retryClaimedAccountSignIn') : $t('platform.claimAccount') }}
               </Button>
@@ -61,7 +75,7 @@
 </template>
 
 <script setup lang="ts">
-import { translate } from '@/i18n'
+import i18n, { translate } from '@/i18n'
 
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -70,6 +84,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import RecoveryCodeDisplay from '@/components/auth/RecoveryCodeDisplay.vue'
 import { claimGuestSessionApi } from '@/api/user'
 import { copyText } from '@/utils/clipboard'
 import {
@@ -80,15 +95,20 @@ import {
 import { displayErrorMessage } from '@/utils/requestError'
 
 const props = defineProps<{
-  jobId: string
+  jobId?: string
+  tasksLink?: boolean
 }>()
 
+const L = (zh: string, en: string) => i18n.global.locale.value.startsWith('zh') ? zh : en
 const route = useRoute()
 const router = useRouter()
 
 const dialogOpen = ref(false)
 const isClaiming = ref(false)
 const claimError = ref('')
+const issuedRecoveryCode = ref('')
+const issuedRecoveryEmail = ref('')
+const issuedRecoveryOwner = ref('')
 const currentUser = ref(readStoredUserInfo())
 const pendingRefreshTimers: number[] = []
 const claimForm = reactive({
@@ -103,24 +123,32 @@ const guestCode = computed(() => {
   return currentUser.value?.is_guest === true ? getStoredGuestCode() : ''
 })
 
-const hasRecoveryContext = computed(() => !!props.jobId && (currentUser.value?.claim_pending_signin === true || (currentUser.value?.is_guest === true && !!guestCode.value)))
+const hasRecoveryContext = computed(() => (props.tasksLink || !!props.jobId) && (currentUser.value?.claim_pending_signin === true || (currentUser.value?.is_guest === true && !!guestCode.value)))
 
 const recoveryLink = computed(() => {
   if (!hasRecoveryContext.value || !guestCode.value) return ''
   const resolved = router.resolve({
-    path: route.path,
-    query: {
-      ...route.query,
-      job_id: props.jobId,
-      gc: guestCode.value,
-    },
+    path: props.tasksLink ? '/results' : route.path,
+    query: { job_id: props.jobId || undefined, gc: guestCode.value },
   })
   return `${window.location.origin}${resolved.href}`
 })
 
 function refreshCurrentUser() {
   currentUser.value = readStoredUserInfo()
+  if (issuedRecoveryCode.value && currentUser.value?.id !== issuedRecoveryOwner.value) {
+    issuedRecoveryCode.value = issuedRecoveryEmail.value = issuedRecoveryOwner.value = ''
+    dialogOpen.value = false
+  }
 }
+
+function refreshAuthState() {
+  // Claiming replaces the guest credentials with registered credentials.
+  // Do not discard the just-issued code during that in-flight transition.
+  if (!isClaiming.value) refreshCurrentUser()
+}
+
+const authEvents = ['storage', 'genova:auth-updated', 'genova:auth-cleared']
 
 function scheduleCurrentUserRefresh() {
   for (const delay of [0, 200, 800]) {
@@ -139,6 +167,38 @@ function maybeOpenDialog() {
 
 function goToLogin() {
   return router.push({ path: '/login', query: { redirect: safeAuthRedirect(route.fullPath) } })
+}
+
+async function finishClaim() {
+  dialogOpen.value = false
+  const nextQuery = { ...route.query }
+  delete nextQuery.gc
+  if (props.jobId && !props.tasksLink) nextQuery.job_id = props.jobId
+  toast({
+    title: translate('platform.accountClaimed'),
+    description: translate('platform.yourGuestSessionIsNowAttachedToARegularAccount'),
+  })
+  await router.replace({ path: route.path, query: nextQuery })
+}
+
+async function finishRecoveryCodeDisplay() {
+  if (isClaiming.value) return
+  const user = readStoredUserInfo()
+  const owner = issuedRecoveryOwner.value
+  issuedRecoveryCode.value = issuedRecoveryEmail.value = issuedRecoveryOwner.value = ''
+  dialogOpen.value = false
+  if (!user || user.id !== owner) return
+  if (user.claim_pending_signin) await goToLogin()
+  else await finishClaim()
+}
+
+function setDialogOpen(open: boolean) {
+  if (!open && isClaiming.value) return
+  if (!open && issuedRecoveryCode.value) {
+    void finishRecoveryCodeDisplay()
+    return
+  }
+  dialogOpen.value = open
 }
 
 async function copyRecoveryLink() {
@@ -186,21 +246,17 @@ async function submitClaim() {
       email: pendingUser?.email || claimForm.email.trim(),
       username: pendingUser?.username || claimForm.username.trim(),
       password: claimForm.password,
+    }, (code, user) => {
+      issuedRecoveryCode.value = code
+      issuedRecoveryEmail.value = user.email
+      issuedRecoveryOwner.value = user.id
+      claimForm.password = claimForm.confirmPassword = ''
+      refreshCurrentUser()
+      dialogOpen.value = true
     })
     if (readStoredUserInfo()?.id !== response.data.id || readStoredUserInfo()?.claim_pending_signin) return
     refreshCurrentUser()
-    dialogOpen.value = false
-    const nextQuery = { ...route.query }
-    delete nextQuery.gc
-    nextQuery.job_id = props.jobId
-    toast({
-      title: translate('platform.accountClaimed'),
-      description: translate('platform.yourGuestSessionIsNowAttachedToARegularAccount'),
-    })
-    await router.replace({
-      path: route.path,
-      query: nextQuery,
-    })
+    if (!issuedRecoveryCode.value) await finishClaim()
   } catch (error: any) {
     refreshCurrentUser()
     if (!currentUser.value?.claim_pending_signin) {
@@ -221,7 +277,7 @@ watch(
     if (value) {
       const currentUser = readStoredUserInfo()
       claimForm.username = claimForm.username || String(currentUser?.username || '')
-      maybeOpenDialog()
+      if (currentUser?.claim_pending_signin) maybeOpenDialog()
     }
   },
   { immediate: true },
@@ -238,11 +294,12 @@ watch(
 )
 
 onMounted(() => {
+  authEvents.forEach(event => window.addEventListener(event, refreshAuthState))
   refreshCurrentUser()
   if (hasRecoveryContext.value) {
     const currentUser = readStoredUserInfo()
     claimForm.username = claimForm.username || String(currentUser?.username || '')
-    maybeOpenDialog()
+    if (currentUser?.claim_pending_signin) maybeOpenDialog()
   }
   if (guestCode.value) {
     scheduleCurrentUserRefresh()
@@ -250,6 +307,7 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  authEvents.forEach(event => window.removeEventListener(event, refreshAuthState))
   for (const timer of pendingRefreshTimers) {
     window.clearTimeout(timer)
   }

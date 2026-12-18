@@ -50,17 +50,20 @@ def knowledge_documents():
 
 @lru_cache(maxsize=1)
 def current_help_hashes():
+    """Pin both generated Help entries and Markdown protocols to the installed files."""
+    from backend.agent.knowledge.ingestion_service import BUNDLED_PROTOCOLS, PROTOCOL_DIR
     from backend.agent.knowledge.utils import compute_content_hash
 
     hashes = {f"help-{entry['id']}-{language}": compute_content_hash(content)
               for entry, language, content in knowledge_documents()}
-    hashes['bundled-tarpass-interpretation-2026-09'] = compute_content_hash(
-        Path(__file__).with_name('protocols').joinpath('tarpass_interpretation_2026_09.md').read_text(encoding='utf-8'))
+    for source_id, (filename, _, _) in BUNDLED_PROTOCOLS.items():
+        hashes[source_id] = compute_content_hash((PROTOCOL_DIR / filename).read_text(encoding='utf-8'))
     hashes['tarpass_interpretation_2026_09'] = hashes['bundled-tarpass-interpretation-2026-09']
     return hashes
 
 
 def is_current_help_revision(source_id, content_hash):
-    # Historical Help citations remain resolvable, but search uses the content shipped with this backend.
-    return (not source_id.startswith('help-') and source_id not in {'bundled-tarpass-interpretation-2026-09', 'tarpass_interpretation_2026_09'}
-            or current_help_hashes().get(source_id) == content_hash)
+    # Historical citations remain resolvable. Only installed content is searchable.
+    if not source_id.startswith(('help-', 'bundled-')) and source_id != 'tarpass_interpretation_2026_09':
+        return True
+    return current_help_hashes().get(source_id) == content_hash

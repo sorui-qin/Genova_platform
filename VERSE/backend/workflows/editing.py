@@ -6,7 +6,7 @@ from backend.services.jobs import validate_protein_context_for_generation, get_o
 from backend.services.workflows import WorkflowError
 from backend.workflows.commands import execute, design
 from backend.workflows.contracts import Command
-from backend.workflows.bindings import validate_resources
+from backend.workflows.bindings import compact_fingerprint, validate_resources
 from genova_runtime.pdb2pqr_compat import file_sha256
 from backend.utils import utcnow
 
@@ -23,7 +23,7 @@ def open_edit(db, session, kind, expected_version):
         EditSession.expected_revision == expected_version,
         EditSession.status == "open",
     ).order_by(EditSession.created_at.desc(), EditSession.id.desc()))
-    if existing is not None and existing.inputs == bound:
+    if existing is not None and compact_fingerprint(existing.inputs) == bound:
         return existing
     state = {"assets": draft.assets, "values": draft.values}
     if session.active_workflow_id:
@@ -90,8 +90,6 @@ def save_edit(db, row, changes, *, interface_language=None):
         if operation == 'save_site':
             result['reused_preparation'] = True
     elif row.kind == "protein":
-        structural = {field["requirement"] for field in sessions.pending_clarification_fields(db, session) if field["type"] == "structure"}
-        remaining = [item for item in session.pending_requirements or [] if item not in structural]
         from backend.agent.input_validation import validate_structure_input
         from backend.services.protein_contexts import _protein_file_or_400, _validate_uploaded_ligand
         assets = row.state["assets"]
@@ -106,9 +104,8 @@ def save_edit(db, row, changes, *, interface_language=None):
         if not session.assets.get("protein_context_id"):
             proposal_command = Command(command_id=uuid.uuid5(row.id, "prepare"), expected_version=session.input_revision, operation="prepare")
             proposal = execute(db, session, proposal_command, source="visual_editor", interaction_id=row.id, interface_language=interface_language)
-            result = {**result, "proposal_id": proposal.get("proposal_id")}
-        session.pending_requirements = remaining
-        result = {**result, "missing_requirements": remaining}
+            result = {**result, "proposal_id": proposal.get("proposal_id"),
+                      "missing_requirements": list(session.pending_requirements)}
     else:
         from genova_runtime.delete_edits import DeleteEditValidationError, read_reference, validate_delete_edit
         from backend.agent.schemas import DeleteEditConfig
@@ -146,7 +143,7 @@ def save_edit(db, row, changes, *, interface_language=None):
             operation="select_context", changes=values), source="visual_editor", interaction_id=row.id, interface_language=interface_language)
         result = {**result, "edit_spec_id": str(spec.id), "mode": edit["mode"], "summary": metadata}
         plan = row.state.get("workflow_plan")
-        if plan and plan["generator"] == "delete":
+        if not result.get('missing_requirements') and plan and plan["generator"] == "delete":
             plan = {**plan, "generation": {**plan["generation"], "edit": {"mode": edit["mode"], "edit_spec_id": str(spec.id)}}}
             saved = execute(db, session, Command(command_id=uuid.uuid5(row.id, "delete-plan"), expected_version=session.input_revision,
                 operation="create_workflow", changes=plan), source="visual_editor", interaction_id=row.id, interface_language=interface_language)

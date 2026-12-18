@@ -119,10 +119,14 @@ def job_diagnostics(db, user_id, job_id):
         error, truncated = bounded_error(redact(info.get('message') or task.error_message or ''))
         # The task's own error text, whose last line is the stated reason; quoted from here, not from a large report file.
         tail, last_line = error_tail(redact(task.error_message or info.get('message') or ''))
-        tasks.append(dict(task_id=str(task.id), task_code=task.task_code, engine=task.runtime_task, status=task.status,
+        entry = dict(task_id=str(task.id), task_code=task.task_code, engine=task.runtime_task, status=task.status,
             stage=info.get('stage'), error_code=info.get('error_code'), error_category=info.get('error_category'),
             error=error, error_truncated=truncated, error_tail=tail, error_last_line=last_line, objects=info.get('objects', [])[:30],
-            recovery_action=info.get('recovery_action'), ref=f'job:{job.id}:task:{task.id}'))
+            recovery_action=info.get('recovery_action'), ref=f'job:{job.id}:task:{task.id}')
+        if task.task_code in {'molecule_generation', 'property_optimization'}:
+            entry['engine'] = task.output_payload.get('engine') or task.runtime_task
+            entry['result_count'] = task.output_payload.get('result_count')
+        tasks.append(entry)
     sources = [entry[1] for entry in diagnostic_sources(job_id).values()]
     result = dict(**job_summary(job), tasks=tasks, sources=sources)
     saved = (job.params or {}).get('postprocessing') or {}
@@ -238,7 +242,9 @@ def remember(deps, result):
         errors.extend({**task, 'job_id': result['job_id']} for task in result['tasks'] if task.get('error'))
         state['errors'] = errors[-8:]
     if 'lines' in result:
-        pages = [item for item in state.get('sources', []) if item['source_id'] != result['source_id']]
+        cursor = (result['job_id'], result['source_id'])
+        pages = [item for item in state.get('sources', [])
+                 if (item.get('job_id'), item.get('source_id')) != cursor]
         pages.append({key: result[key] for key in ('job_id', 'source_id', 'name', 'source_version', 'ref', 'query',
                       'start_line', 'start_column', 'next_line', 'next_column', 'scan_complete')})
         state['sources'] = pages[-12:]

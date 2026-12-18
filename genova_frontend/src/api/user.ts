@@ -6,9 +6,10 @@ export interface ApiResponse<T = any> { code?: number; message?: string; data: T
 export interface RegisterParams { email: string; username: string; password: string }
 export interface SigninParams { email: string; password: string }
 export interface ResetPasswordParams { token: string; password: string; confirm_password: string }
+export interface RecoverPasswordParams { email: string; recovery_code: string; password: string; confirm_password: string }
 
-export async function signupApi(params: RegisterParams): Promise<AxiosResponse<ApiResponse>> {
-  return request.post<ApiResponse>('/api/v1/auth/register', params)
+export async function signupApi(params: RegisterParams): Promise<AxiosResponse<UserWithRecoveryCode>> {
+  return request.post<UserWithRecoveryCode>('/api/v1/auth/register', params)
 }
 
 /**
@@ -28,8 +29,12 @@ export interface BackendCurrentUser {
   is_active: boolean
   is_admin: boolean
   is_guest: boolean
+  has_recovery_code: boolean
   created_at: string
 }
+
+export interface RecoveryCodeResponse { recovery_code: string; ok: boolean }
+export interface UserWithRecoveryCode extends BackendCurrentUser { recovery_code: string }
 
 export interface GuestSessionResponse extends LoginResponse {
   guest_code: string
@@ -44,10 +49,14 @@ function tokenSubject(token: string): string {
 
 // The selected identity: a same-user token refresh keeps it, a sign-in, sign-out or account switch changes it.
 export function authIdentity(): string {
+  const storedUser = readStoredUserInfo()
+  // Recovery-code setup changes account metadata, not the selected identity.
+  const user = storedUser && { ...storedUser }
+  if (user) delete user.has_recovery_code
   return JSON.stringify([
     tokenSubject(localStorage.getItem('cs_bearer_token') || ''),
     localStorage.getItem('cs_guest_code') || '',
-    localStorage.getItem('cs_user_info'),
+    user,
     localStorage.getItem(AUTH_EPOCH_KEY) || '',
   ])
 }
@@ -71,6 +80,13 @@ export async function changePasswordApi(params: { current_password: string; new_
   return response
 }
 
+export async function replaceRecoveryCodeApi(current_password: string, identity = authIdentity()): Promise<AxiosResponse<UserWithRecoveryCode>> {
+  const response = await request.post<UserWithRecoveryCode>('/api/v1/auth/recovery_code', { current_password })
+  if (authIdentity() !== identity) throw new CanceledError('Authentication changed during recovery code replacement')
+  invalidateCurrentUser(false)
+  return response
+}
+
 export async function createGuestSessionApi(): Promise<AxiosResponse<GuestSessionResponse>> {
   return request.post<GuestSessionResponse>('/api/v1/auth/guest')
 }
@@ -81,7 +97,7 @@ export async function claimGuestSessionApi(params: {
   email: string
   username: string
   password: string
-}): Promise<AxiosResponse<BackendCurrentUser>> {
+}, onRecoveryCode: (code: string, user: BackendCurrentUser) => void): Promise<AxiosResponse<BackendCurrentUser>> {
   if (claiming) throw new CanceledError('Account claim is already in progress')
   claiming = true
   // Only a different identity cancels the claim; a same-user token refresh does not.
@@ -96,14 +112,17 @@ export async function claimGuestSessionApi(params: {
       user = {
         id: stored.id || '', email: stored.email || '', username: stored.username || '',
         is_active: stored.is_active === true, is_admin: stored.is_admin === true,
-        is_guest: false, created_at: stored.created_at || '',
+        is_guest: false, has_recovery_code: stored.has_recovery_code === true, created_at: stored.created_at || '',
       }
     } else {
-      const response = await request.post<BackendCurrentUser>('/api/v1/auth/claim', params)
+      const response = await request.post<UserWithRecoveryCode>('/api/v1/auth/claim', params)
       if (selected() !== snapshot) throw new CanceledError('Authentication changed during account claim')
-      user = response.data
+      const { recovery_code, ...claimedUser } = response.data
+      user = claimedUser
       persistUserInfo(user, true)
       snapshot = selected()
+      // The account is already bound, even if the subsequent sign-in fails.
+      onRecoveryCode(recovery_code, user)
     }
     const login = await signinApi({ email: user.email, password: params.password }, snapshot)
     if (!login.data.access_token || !login.data.refresh_token) throw new Error('Invalid sign-in response')
@@ -182,11 +201,11 @@ export async function signoutApi(params: { refresh_token: string }, credentials?
   } : undefined)
 }
 
-/**
- * Forgot password
- */
-export async function forgotPasswordApi(params: { email: string }): Promise<AxiosResponse<ApiResponse>> {
-  return request.post<ApiResponse>('/api/v1/auth/forgot_password', params)
+/** Reset a password with the account's saved recovery code. */
+export async function recoverPasswordApi(params: RecoverPasswordParams): Promise<AxiosResponse<RecoveryCodeResponse>> {
+  return request.post<RecoveryCodeResponse>('/api/v1/auth/recover_password', params, {
+    headers: { Authorization: '', 'X-Guest-Code': '' },
+  })
 }
 
 /**
@@ -202,9 +221,9 @@ export async function resetPasswordValidateApi(token: string): Promise<AxiosResp
  */
 export async function resetPasswordUpdateApi(
   params: ResetPasswordParams
-): Promise<AxiosResponse<ApiResponse>> {
+): Promise<AxiosResponse<RecoveryCodeResponse>> {
   const url = `/api/v1/auth/reset_password`
-  return request.post<ApiResponse>(url, params)
+  return request.post<RecoveryCodeResponse>(url, params)
 }
 
 /**

@@ -24,14 +24,15 @@
 
             <div class="space-y-2">
               <Label for="generation-engine">{{ $t('platform.engine') }}</Label>
-              <select id="generation-engine" v-model="engine" class="h-9 w-full rounded-md border border-input bg-background px-3 text-sm">
+              <select id="generation-engine" :data-tour="tutorialDocument ? 'sg-engine' : undefined" v-model="engine" class="h-9 w-full rounded-md border border-input bg-card px-3 text-sm">
                 <option value="surfgen">SurfGen</option>
                 <option value="ecloudgen">ECloudGen</option>
               </select>
             </div>
-            <div class="space-y-2">
+            <div class="space-y-2" :data-tour="tutorialDocument ? 'sg-count' : undefined">
               <Label>{{ $t(engine === 'ecloudgen' ? 'platform.ecloudgenTargetCount' : 'platform.maximumValidMoleculesToReturn') }}</Label>
-              <Input v-model.number="numMolecules" type="number" min="1" max="50000" step="1" />
+              <MoleculeCountPresets :count="Number(numMolecules)" :limit="50000" @choose="numMolecules = $event" />
+              <Input :aria-label="L('分子数量', 'Molecule count')" v-model.number="numMolecules" type="number" min="1" max="50000" step="1" />
               <p class="text-xs text-slate-500">{{ $t('platform.numberInput.range', { range: $t('platform.numberInput.between', { min: 1, max: 50000 }) }) }}</p>
               <p v-if="platformSeeds" class="text-xs text-slate-500">{{ $t('platform.generationPlatformSeeds') }}</p>
             </div>
@@ -44,16 +45,18 @@
             <p v-if="engine === 'ecloudgen' && samplingError" class="text-sm text-rose-700">{{ samplingError }}</p>
             <p v-if="pendingSubmission && !submitting" role="status" class="text-sm text-amber-700">{{ L('暂未确认任务是否创建，请重试原提交；当前参数改动仍保留。', 'Task creation is not confirmed. Retry the original submission; your edits are preserved.') }}</p>
             <p v-else-if="confirmedJob && !submitting" role="status" class="text-sm text-green-700">{{ L('原任务已确认，可明确发起新任务。', 'Original task confirmed. You may submit a new task.') }} <RouterLink :to="{path:'/dashboard',query:{job_id:confirmedJob}}" class="underline">{{ L('查看任务', 'View task') }}</RouterLink></p>
-            <Button class="w-full" :disabled="submitting || (!pendingSubmission && !canSubmit)" @click="submit">
+            <Button :data-tour="tutorialDocument ? 'sg-submit' : undefined" class="w-full" :disabled="submitting || (!pendingSubmission && !canSubmit)" @click="submit">
               {{ submitting ? $t('platform.submitting') : pendingSubmission ? L('重试原提交', 'Retry original submission') : $t('platform.submitTask') }}
             </Button>
+            <p v-if="!store.context && !pendingSubmission" class="text-xs text-slate-500">{{ L('还需要：选择蛋白环境。', 'Still needed: select a Protein Context.') }}</p>
+            <p v-if="store.context && !pendingSubmission && !restoring && !restoreFailed && !canSubmit && inputHint" role="status" class="text-xs text-amber-800">{{ inputHint }}</p>
             <p v-if="error" class="text-sm text-rose-700">{{ error }}</p>
           </div>
         </div>
 
         </template>
         <div class="flex h-full min-h-0 min-w-0 flex-col overflow-hidden">
-          <div class="flex min-h-12 shrink-0 flex-wrap items-center gap-3 border-b bg-card px-4 py-2">
+          <div class="workbench-toolbar">
             <h2 class="shrink-0 text-sm font-semibold">{{ $t('platform.structureWorkspace') }}</h2>
           </div>
           <div class="relative isolate min-h-0 flex-1">
@@ -86,6 +89,7 @@ import i18n, { translate } from '@/i18n'
 import { NAME_MAX_LENGTH, nameLengthHint, nameTooLong } from '@/utils/nameLength'
 
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { exampleManifest } from '@/api/examples'
 import { useRoute, useRouter } from 'vue-router'
 import { isProteinContextReady, contextBox, contextReceptorFile, matchesSavedReference } from '@/types/proteinContext'
 import { getProteinContext } from '@/api/proteinContext'
@@ -100,7 +104,7 @@ import ProteinContextSelector from '@/components/protein-preparation/ProteinCont
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { effectiveGenerationSampling, SURFGEN_ROUND_TARGET } from '@/utils/generationForm'
+import { effectiveGenerationSampling, savedSampling, SURFGEN_ROUND_TARGET } from '@/utils/generationForm'
 import GenerationAdvanced from '@/components/common/GenerationAdvanced.vue'
 import ModuleAssistantPanel from '@/pages/agent/components/ModuleAssistantPanel.vue'
 import { useModuleSuggestion } from '@/composables/useModuleSuggestion'
@@ -108,12 +112,17 @@ import type { ModuleContext, ModuleSuggestion } from '@/api/moduleAssistant'
 import { useProteinContextStore } from '@/stores/proteinContext'
 import { displayErrorMessage } from '@/utils/requestError'
 
+import MoleculeCountPresets from '@/components/molecule/MoleculeCountPresets.vue'
 import { useJobSubmission } from '@/composables/useJobSubmission'
+import { tutorialDocument } from '@/tutorial/document'
+import { guide } from '@/tutorial/v2/runtime'
+
 const { pendingSubmission, confirmedJob, sendJob } = useJobSubmission('molgen')
 const route = useRoute()
 const { panelOpen } = useWorkspaceState('molgen-workspace', () => String(route.query.restore_job_id || route.query.edit_session_id || 'draft'), { panelOpen: true })
 const router = useRouter()
 const store = useProteinContextStore()
+const stopContextPolling = store.startPolling()
 store.clear()
 const viewer = ref<InstanceType<typeof protein3d_molstar> | null>(null)
 const engine = ref<'surfgen' | 'ecloudgen'>('surfgen')
@@ -126,8 +135,9 @@ const numMolecules = ref(1000)
 const platformSeeds = computed(() => engine.value === 'surfgen' && Number(numMolecules.value) > SURFGEN_ROUND_TARGET)
 const cloudEstimate = ref<number>()
 const advanced = ref<InstanceType<typeof GenerationAdvanced> | null>(null)
+const surfgenDefaults = { beam_size: 500, max_steps: 50, element_threshold: 0.3, bond_threshold: 0.4, seed: 2020 }
 const sampling = ref<Record<'surfgen' | 'ecloudgen', Record<string, number | string>>>({
-  surfgen: { beam_size: 500, max_steps: 50, element_threshold: 0.3, bond_threshold: 0.4, seed: 2020 },
+  surfgen: { ...surfgenDefaults },
   ecloudgen: { noise: 0.1, inv_temp: 2, budget_multiplier: 3, seed: 42, num_clouds: '', decodes_per_cloud: 100 },
 })
 const samplingLoading = ref(false)
@@ -141,10 +151,19 @@ const restoring = ref(Boolean(route.query.restore_job_id))
 const restoreFailed = ref(false)
 let active = true
 const timestamp = new Date().toISOString().slice(0, 19).replace('T', '_').replace(/:/g, '')
-const defaultTaskName = computed(() => `${engine.value.toUpperCase()}_${timestamp}`)
+const defaultTaskName = computed(() => tutorialDocument ? '2VT4 SurfGen' : `${engine.value.toUpperCase()}_${timestamp}`)
+const inputHint = computed(() => {
+  if (store.guestValidationPending)
+    return L('访客的计算名额正用于模型检查。可以继续编辑，检查结束后即可提交。', 'Model checks are using your guest job slot. Keep editing while they finish. Submission will unlock automatically.')
+  if (!isProteinContextReady(store.context, engine.value))
+    return store.context?.compatibility?.models[engine.value]?.status === 'pending'
+      ? L('正在检查模型输入，通过后即可继续。', 'Checking model inputs. Wait for validation to finish.')
+      : L('请在蛋白环境中查看模型检查结果，或选择其他环境。', 'Check model compatibility in the Protein Context or select another Context.')
+  return ''
+})
 const canSubmit = computed(() =>
   Boolean(
-    !restoring.value && !restoreFailed.value && !nameTooLong(taskName.value) && isProteinContextReady(store.context, engine.value)
+    !store.guestValidationPending && !restoring.value && !restoreFailed.value && !nameTooLong(taskName.value) && isProteinContextReady(store.context, engine.value)
     && Number.isInteger(Number(numMolecules.value))
     && Number(numMolecules.value) > 0
     && Number(numMolecules.value) <= 50000
@@ -221,7 +240,7 @@ async function loadContext(contextId = String(route.query.protein_context_id || 
     return true
   } catch (exception: any) {
     if (!active) return false
-    store.clear()
+    if (!tutorialDocument || store.contextId !== contextId) store.clear()
     error.value = displayErrorMessage(exception, translate('platform.failedToLoadProteinContext'))
     return false
   }
@@ -251,7 +270,7 @@ async function handleStaleContext(exception: any) {
     contextRefresh.value++
     await router.replace({ query: { ...route.query, protein_context_id: undefined } })
   }
-  error.value = L('所选 Protein Context 已失效，请重新选择。其他参数已保留。', 'The selected Protein Context is no longer available. Select another one; other parameters have been kept.')
+  error.value = L('所选蛋白环境已失效，请重新选择。其他参数已保留。', 'The selected Protein Context is no longer available. Select another one; other parameters have been kept.')
   return true
 }
 
@@ -267,6 +286,18 @@ function editContext() {
       module: engine.value,
       context_id: store.contextId,
     },
+  })
+}
+
+if (tutorialDocument) {
+  watch([engine, numMolecules, () => sampling.value.surfgen], () => {
+    guide.message.value = undefined
+    guide.recovery.value = undefined
+    guide.generationField.value = engine.value === 'surfgen' ? undefined : 'sg-engine'
+    error.value = ''
+  }, { deep: true })
+  watch(engine, value => {
+    if (value !== 'surfgen') guide.hint('本例使用 SurfGen。请恢复模型后继续。', 'Select SurfGen to match this example.')
   })
 }
 
@@ -294,6 +325,17 @@ async function submit() {
     await assistantPanel.value?.bindToJob(response.data.id)
     await router.push({ path: '/dashboard', query: { job_id: response.data.id } })
   } catch (exception: any) {
+    if (tutorialDocument && guide.message.value) {
+      if (guide.generationField.value) guide.recovery.value = {
+        label: ['恢复示例参数', 'Restore example settings'],
+        run: () => {
+          engine.value = 'surfgen'
+          numMolecules.value = 1000
+          sampling.value.surfgen = { ...surfgenDefaults }
+        },
+      }
+      return
+    }
     if (!await handleStaleContext(exception)) error.value = displayErrorMessage(exception, translate('platform.submitFailed'))
   } finally {
     submitting.value = false
@@ -302,7 +344,19 @@ async function submit() {
 
 async function initialize() {
   const id = String(route.query.restore_job_id || '')
-  if (!id) { engine.value = route.query.engine === 'ecloudgen' ? 'ecloudgen' : 'surfgen'; await Promise.all([loadContext(), refreshSamplingPlan()]); return }
+  if (!id) {
+    engine.value = route.query.engine === 'ecloudgen' ? 'ecloudgen' : 'surfgen'
+    if (engine.value === 'ecloudgen' && route.query.example === 'ecloudgen' && route.query.protein_context_id) {
+      try {
+        const params = (await exampleManifest()).runs.ecloudgen.generation
+        if (!active) return
+        numMolecules.value = params.target_num_molecules
+        for (const key of Object.keys(sampling.value.ecloudgen)) sampling.value.ecloudgen[key] = params[key]
+      } catch (exc) { error.value = displayErrorMessage(exc); return }
+    }
+    await Promise.all([loadContext(), refreshSamplingPlan()])
+    return
+  }
   store.clear()
   try {
     const job = (await getBackendJob(id)).data
@@ -323,13 +377,10 @@ async function initialize() {
     if (!await loadContext(contextId)) throw new Error(error.value)
     if (!active) return
     engine.value = params.engine
-    for (const key of Object.keys(sampling.value[engine.value])) {
-      if (!key.endsWith('_threshold') && params[key] != null) sampling.value[engine.value][key] = params[key]
-    }
-    if (engine.value === 'ecloudgen') {
-      if (params.num_clouds == null) sampling.value.ecloudgen.num_clouds = ''
-      await refreshSamplingPlan()
-    }
+    const saved = savedSampling(sampling.value[engine.value], params, task?.input_payload)
+    if (!saved) throw new Error(L('原采样参数缺失或不一致，请新建任务并核对参数。', 'Original sampling settings are missing or inconsistent. Start a new task and review the settings.'))
+    sampling.value[engine.value] = saved
+    if (engine.value === 'ecloudgen') await refreshSamplingPlan()
     const snapshot = job.params.structure_context
     if (snapshot?.protein_file_id !== contextReceptorFile(store.context)
       || (task?.input_payload.reference_ligand && task.input_payload.reference_ligand !== snapshot?.reference_ligand_path)
@@ -346,7 +397,7 @@ async function initialize() {
 }
 
 onMounted(initialize)
-onBeforeUnmount(() => { active = false })
+onBeforeUnmount(() => { active = false; stopContextPolling?.() })
 </script>
 
 <route lang="yaml">

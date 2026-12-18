@@ -1,10 +1,22 @@
 import { ref } from 'vue'
+import { tutorialDocument } from '@/tutorial/document'
 import { createBackendJob, type BackendJobCreatePayload } from '@/api/genovaBackend'
 import { randomUUID } from '@/utils/uuid'
 import { readStoredUserInfo } from '@/utils/guestSession'
 
 interface Submission { key: string; payload: BackendJobCreatePayload }
 export function useJobSubmission(scope: string) {
+  if (tutorialDocument) {
+    return {
+      pendingSubmission: ref<Submission | null>(null),
+      confirmedJob: ref(''),
+      sendJob: async (payload?: BackendJobCreatePayload) => {
+        if (!payload) throw new Error('Missing example settings')
+        // The tutorial adapter never issues an HTTP request or saves a retry draft.
+        return createBackendJob(payload, 'tutorial')
+      },
+    }
+  }
   const owner = readStoredUserInfo()?.id || ''
   const storageKey = `genova:job-submission:${owner}:${scope}`
   let saved: Submission | null = null

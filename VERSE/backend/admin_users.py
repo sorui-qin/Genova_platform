@@ -1,4 +1,4 @@
-"""Grant or revoke an existing account's admin role from the deployment shell."""
+"""Maintain legacy business role flags; the independent monitor provisions its own administrator."""
 import argparse
 from uuid import UUID
 

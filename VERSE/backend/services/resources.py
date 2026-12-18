@@ -9,7 +9,7 @@ from backend.config import settings
 from backend.models import DataRetentionDeletion, Dataset, Job, JobTask, User
 
 
-ACTIVE = ('pending', 'blocked', 'queued', 'running')
+ACTIVE = ('pending', 'blocked', 'queued', 'running', 'cancel_requested')
 
 
 def storage_usage(db, user_id):

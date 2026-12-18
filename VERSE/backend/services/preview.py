@@ -221,7 +221,7 @@ def request_interaction_preview(
     db.execute(select(Job.id).where(Job.id == job.id).with_for_update())
 
     state = get_interaction_preview_status(job, payload, db=db)
-    if state["status"] in ("succeeded", "pending", "queued", "running"):
+    if state["status"] in ("succeeded", "pending", "queued", "running", "cancel_requested"):
         return state
 
     # If we have valid cached details, generate the diagram synchronously

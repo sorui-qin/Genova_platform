@@ -1,10 +1,9 @@
 <template>
-  <Card id="agent-preferences" class="mb-4 p-4 shadow-none sm:p-5">
-    <h2 class="mb-2 text-lg font-semibold text-slate-900">{{ t('settings.work_preferences_title') }}</h2>
-    <p class="mb-4 text-sm text-slate-500">{{ t('settings.work_preferences_hint') }}</p>
+  <Card id="agent-preferences" class="p-4">
+    <h2 class="mb-3 text-base font-semibold text-foreground" :title="t('settings.work_preferences_hint')">{{ t('settings.work_preferences_title') }}</h2>
     <p v-if="loaded && !items.length" class="text-sm text-gray-500">{{ t('settings.work_preferences_empty') }}</p>
     <ul v-else class="space-y-2">
-      <li v-for="item in items" :key="item.id" class="flex items-start justify-between gap-3 rounded-md border bg-gray-50 px-3 py-2">
+      <li v-for="item in items" :key="item.id" class="flex items-start justify-between gap-3 border-t py-3">
         <span class="min-w-0 break-words text-sm text-gray-900">{{ item.text }}</span>
         <Button type="button" variant="outline" size="sm" :disabled="busy" :aria-label="`${t('settings.work_preferences_delete')}: ${item.text}`" @click="remove(item.id)">
           {{ t('settings.work_preferences_delete') }}

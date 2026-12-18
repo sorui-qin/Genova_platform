@@ -1,0 +1,62 @@
+import assert from 'node:assert/strict'
+
+export async function testGeneration(page) {
+  const step = async id => {
+    await page.locator('[data-current-step="' + id + '"]').waitFor()
+    await page.locator('[data-tour-tip][data-anchor]').waitFor()
+  }
+  const target = id => page.locator('[data-tour="sg-' + id + '"]')
+  const tip = page.locator('[data-tour-tip]')
+  await step('sg-submit')
+  await target('count').locator('input').waitFor()
+  assert.equal(await target('count').locator('input').inputValue(), '1000')
+  assert.equal(await page.locator('#generation-engine').inputValue(), 'surfgen')
+  assert.equal(await target('advanced').evaluate(el => el.open), false)
+  await target('advanced').locator('summary').click()
+  assert.equal(await page.locator('#surfgen-beam_size').inputValue(), '500')
+  await page.locator('#surfgen-beam_size').fill('499')
+  await target('submit').click()
+  await tip.getByRole('status').filter({ hasText: /搜索宽度|Beam size/ }).waitFor()
+  await page.locator('[data-tour-tip][data-anchor=sg-beam_size]').waitFor()
+  await tip.getByText('恢复示例参数').click()
+  await page.waitForFunction(() => document.querySelector('#surfgen-beam_size')?.value === '500')
+  await target('submit').click()
+  await replaySurfGen(page)
+  await step('sg-results')
+  await page.locator('main tbody tr').first().waitFor()
+  assert.match(await page.locator('main').innerText(), /262/)
+  await page.locator('main tbody tr').first().getByRole('button').first().click()
+  await page.locator('[role=dialog] canvas:visible').first().waitFor()
+  await tip.waitFor({ state: 'hidden' })
+  await page.keyboard.press('Escape')
+  await target('results').click()
+  await page.locator('[data-current-step="tp-pre"]').waitFor()
+}
+
+async function replaySurfGen(page) {
+  const id = 'sg-dashboard'
+  const step = page.locator('[data-current-step="' + id + '"]')
+  const bell = page.locator('[data-tour=task-notifications]')
+  const row = page.locator('[data-tour="' + id + '"]')
+  await step.waitFor()
+  await page.locator('tr.is-selected .status-badge').getByText(/运行|Running/i).waitFor()
+  await page.locator('[data-tour-tip][data-anchor=task-notifications]').waitFor()
+  // Waiting longer than a replay before opening the bell must not skip the running state.
+  await page.waitForTimeout(3200)
+  await page.reload()
+  await page.locator('tr.is-selected .status-badge').getByText(/运行|Running/i).waitFor()
+  await bell.click()
+  await page.locator('[data-replay=running]').waitFor()
+  assert.equal(await row.getAttribute('aria-disabled'), 'true')
+  await row.click({ force: true })
+  await step.waitFor()
+  await page.locator('[data-replay=completed]').waitFor()
+  await page.locator('tr.is-selected .status-badge').getByText(/完成|成功|Succeeded|Completed/i).waitFor()
+  assert.match(await row.innerText(), /查看结果|View results/i)
+  assert.match(await row.getAttribute('href'), /molgen\/results/)
+  if (process.env.V2_SCREENSHOTS) await page.screenshot({ path: process.env.V2_OUT + '/notification.png' })
+  await page.reload()
+  await bell.click()
+  await page.locator('[data-replay=completed]').waitFor()
+  await row.click()
+}

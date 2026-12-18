@@ -9,11 +9,12 @@ from __future__ import annotations
 import uuid as _uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from backend.agent.knowledge.base import KnowledgeProvider
+from backend.agent.knowledge.help_catalog import current_help_hashes, is_current_help_revision
 from backend.agent.knowledge.ingestion import chunk_markdown
 from backend.agent.knowledge.models import KnowledgeChunk, KnowledgeDocumentRevision
 from backend.agent.knowledge.retrieval import current_chunks, document_directory
@@ -70,6 +71,24 @@ class PostgresKnowledgeProvider(KnowledgeProvider):
 
     # -- ingestion ------------------------------------------------------------
 
+    def _reuse_revision(
+        self, db: Session, existing: KnowledgeDocumentRevision, metadata: DocumentMetadata,
+    ) -> IngestionResult:
+        # Only the exact installed version may restore a retired bundled revision.
+        # Search matches its hash directly, so the original timestamps can be kept.
+        if (metadata.status == "validated" and existing.status != metadata.status
+                and existing.protocol_version == metadata.protocol_version
+                and current_help_hashes().get(metadata.source_id) == existing.content_hash):
+            existing.status = metadata.status
+            db.execute(update(KnowledgeChunk).where(
+                KnowledgeChunk.document_revision_id == existing.id,
+            ).values(status=metadata.status))
+            db.commit()
+        return IngestionResult(
+            source_id=existing.source_id, content_hash=existing.content_hash,
+            revision_id=str(existing.id), chunk_count=0, is_new=False,
+        )
+
     async def ingest(self, content: str, metadata: DocumentMetadata) -> IngestionResult:
         """Ingest a Markdown document.  Idempotent for same source_id + content_hash.
 
@@ -88,13 +107,7 @@ class PostgresKnowledgeProvider(KnowledgeProvider):
                 )
             )
             if existing is not None:
-                return IngestionResult(
-                    source_id=metadata.source_id,
-                    content_hash=content_hash,
-                    revision_id=str(existing.id),
-                    chunk_count=0,
-                    is_new=False,
-                )
+                return self._reuse_revision(db, existing, metadata)
 
             # Generate stable revision_id
             revision_id = _uuid.uuid5(_uuid.NAMESPACE_URL, f"knowledge:{metadata.source_id}:{content_hash}")
@@ -130,10 +143,7 @@ class PostgresKnowledgeProvider(KnowledgeProvider):
                 ))
                 if existing is None:
                     raise
-                return IngestionResult(
-                    source_id=metadata.source_id, content_hash=content_hash,
-                    revision_id=str(existing.id), chunk_count=0, is_new=False,
-                )
+                return self._reuse_revision(db, existing, metadata)
 
             # Create chunk records
             for i, chunk in enumerate(raw_chunks):
@@ -173,10 +183,13 @@ class PostgresKnowledgeProvider(KnowledgeProvider):
 
     async def has_protocol_version(self, protocol_version: str, *, status: str = "validated") -> bool:
         with self._session_factory() as db:
-            return db.scalar(select(KnowledgeDocumentRevision.id).where(
+            revisions = db.execute(select(
+                KnowledgeDocumentRevision.source_id, KnowledgeDocumentRevision.content_hash,
+            ).where(
                 KnowledgeDocumentRevision.protocol_version == protocol_version,
                 KnowledgeDocumentRevision.status == status,
-            ).limit(1)) is not None
+            ))
+            return any(is_current_help_revision(source, digest) for source, digest in revisions)
 
     async def resolve_evidence(self, ref: str) -> EvidenceRef | None:
         source_id, separator, chunk_id = ref.rpartition("#")

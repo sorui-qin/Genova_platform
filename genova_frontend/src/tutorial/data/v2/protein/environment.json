@@ -1,0 +1,200 @@
+{
+  "source_sha256": {
+    "2VT4_ligand.sdf": "9e51b5bc6eb2e99d2c870436ac2137ac88fb1feebcca1cc27d6e445d6b566644",
+    "2VT4_protein.pdb": "6bf4d47e38fd3272a17bfef93ee1ba18d23bcb306938b55fb9620fef6c4923fb"
+  },
+  "preparation": {
+    "strategy": "generation_auto_v1",
+    "water_policy": "remove_all",
+    "scope_policy": "supported_protein_v1",
+    "receptor_policy": "protein_metals_v1",
+    "mode": "standard",
+    "repair_missing_atoms": true,
+    "missing_residue_policy": "report_only",
+    "nonstandard_policy": "standardize_supported",
+    "protonation_policy": "recompute",
+    "ph": 7.4,
+    "minimization_policy": "none"
+  },
+  "preparation_job_status": "succeeded",
+  "prepared_receptor_status": "ready",
+  "preparation_status": "complete",
+  "structure_validation": "passed",
+  "prepared_atom_count": 4471,
+  "operations": {
+    "repair": {
+      "scope": "standard_protein",
+      "status": "completed",
+      "requested": true
+    },
+    "protonation": {
+      "scope": "standard_protein",
+      "status": "completed",
+      "requested": true
+    },
+    "minimization": {
+      "scope": "retained_joint_system",
+      "status": "not_requested",
+      "requested": false
+    },
+    "standardization": {
+      "scope": "retained_modifications",
+      "failed": [],
+      "status": "not_applicable",
+      "converted": [],
+      "preserved": [],
+      "requested": true,
+      "residue_ids": []
+    }
+  },
+  "excluded_component_count": 0,
+  "archived_artifact_sha256": {
+    "prepared_complex": "0a9c697bb80fe46089d83889e077d65b342314aff1330cd562e0396e1ddf8c06",
+    "report": "af427f079ccd778962719c6e96ce7f09b725a4448908dc69aa2471abd94a6455",
+    "context_receptor": "0a9c697bb80fe46089d83889e077d65b342314aff1330cd562e0396e1ddf8c06",
+    "context_receptor_map": "86062b3225adac1a73497ba8bc8624a659c682896bb23aaf7f17b0cb97e1f3bf"
+  },
+  "protein_context_status": "ready",
+  "ph": 7.4,
+  "site": {
+    "box": {
+      "size": [
+        20.0,
+        20.0,
+        20.0
+      ],
+      "center": [
+        26.63700008392334,
+        4.861999869346619,
+        0.8464999198913574
+      ]
+    },
+    "anchor": {
+      "kind": "coordinates",
+      "coordinates": [
+        [
+          24.763999938964844,
+          2.359999895095825,
+          -0.9409999847412109
+        ],
+        [
+          25.56599998474121,
+          3.056999921798706,
+          -0.024000000208616257
+        ],
+        [
+          29.989999771118164,
+          7.363999843597412,
+          5.296000003814697
+        ],
+        [
+          26.26300048828125,
+          4.251999855041504,
+          -0.6909999847412109
+        ],
+        [
+          26.910999298095703,
+          3.8510000705718994,
+          -1.940999984741211
+        ],
+        [
+          27.78700065612793,
+          4.940000057220459,
+          -2.4079999923706055
+        ],
+        [
+          29.04400062561035,
+          4.96999979019165,
+          -1.5049999952316284
+        ],
+        [
+          27.062000274658203,
+          6.320000171661377,
+          -2.3239998817443848
+        ],
+        [
+          24.666000366210938,
+          3.615999937057495,
+          1.0779999494552612
+        ],
+        [
+          25.533000946044922,
+          3.934999942779541,
+          2.1589999198913574
+        ],
+        [
+          25.077999114990234,
+          4.65500020980835,
+          3.203000068664551
+        ],
+        [
+          23.73699951171875,
+          4.591000080108643,
+          3.5450000762939453
+        ],
+        [
+          23.284000396728516,
+          5.298999786376953,
+          4.6529998779296875
+        ],
+        [
+          24.163999557495117,
+          6.061999797821045,
+          5.416999816894531
+        ],
+        [
+          25.51300048828125,
+          6.119999885559082,
+          5.064000129699707
+        ],
+        [
+          25.961999893188477,
+          5.416999816894531,
+          3.946000099182129
+        ],
+        [
+          26.575000762939453,
+          6.750999927520752,
+          5.573999881744385
+        ],
+        [
+          27.618000030517578,
+          6.445000171661377,
+          4.803999900817871
+        ],
+        [
+          27.26300048828125,
+          5.620999813079834,
+          3.805000066757202
+        ],
+        [
+          28.966999053955078,
+          6.908999919891357,
+          5.046000003814697
+        ],
+        [
+          28.155000686645508,
+          4.629000186920166,
+          -3.88100004196167
+        ]
+      ],
+      "coordinate_frame_id": "6bf4d47e38fd3272a17bfef93ee1ba18d23bcb306938b55fb9620fef6c4923fb:1:source"
+    },
+    "center_policy": "manual",
+    "exclude_from_receptor": []
+  },
+  "effective_receptor_sha256": "0a9c697bb80fe46089d83889e077d65b342314aff1330cd562e0396e1ddf8c06",
+  "model_compatibility": {
+    "epso": "full",
+    "delete": "full",
+    "surfgen": "full",
+    "tarpass": "unchecked",
+    "ecloudgen": "full"
+  },
+  "surfgen_inputs_sha256": {
+    "protein_pdb": "f04d9fc7a162cc2609361043ddf56eb5ddc8ee304c311597dbf2e502d2644e1d",
+    "reference_ligand": "03280e6ff53248b8d957d789d1f3b03c5b3955b27f689c944e40683d2fe40dcd",
+    "surface_ply": "26d1e81244727314798f75ad97c019d8a853129355e6770c423323080848c26a",
+    "model_receptor_map.json": "ffb40a59e0e29b83d10b14107ba328d0d3ce0755d175b92b6bbf7b1b4f91962a"
+  }
+}

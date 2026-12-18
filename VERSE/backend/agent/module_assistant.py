@@ -10,9 +10,11 @@ from uuid import UUID
 from pydantic_ai import Agent, ModelRetry, PromptedOutput, RunContext, UnexpectedModelBehavior
 from sqlalchemy import select
 
+from backend.agent.context import build_turn_messages, skill_instructions
+from backend.agent.diagnostics import redact
 from backend.agent.deps import AgentDeps
 from backend.agent.errors import log_failure, validation_issues
-from backend.agent.facts import model_parameter_specs
+from backend.agent.facts import epso_objective_facts, model_parameter_specs, parameter_facts, scientific_facts
 from backend.agent.module_contracts import ModulePageContext, ModuleReply, ModuleSuggestions, ModuleView
 from backend.agent.runner import run_agent, diagnostic, presentation_available
 from backend.agent.tools import guarded_tool, prepare_tool
@@ -128,12 +130,14 @@ def validate_changes(engine, target, changes, page, *, db=None, user_id=None):
                            UUID(page['protein_context_id']) if page.get('protein_context_id') else None)
             validate_interactions(changes['key_interactions'], spec['residues'])
     elif engine == 'delete':
-        count = merged.get('num_molecules')
-        if type(count) is not int or not 1 <= count <= 10000:
-            raise ValueError('num_molecules must be between 1 and 10000')
         from genova_runtime.generation_settings import generation_settings
-        generation_settings('delete', merged)
-        if merged.get('beam_size', 500) > 5000 or merged.get('max_steps', 50) > 500:
+        parameters = parameter_facts(engine)
+        count = merged.get('num_molecules')
+        limit = parameters['num_molecules']
+        if type(count) is not int or not limit['minimum'] <= count <= limit['maximum']:
+            raise ValueError(f"num_molecules must be between {limit['minimum']} and {limit['maximum']}")
+        sampling = generation_settings(engine, merged)
+        if any(sampling[key] > parameters[key]['maximum'] for key in ('beam_size', 'max_steps')):
             raise ValueError('DELETE sampling parameters exceed their limits')
     else:
         if engine == 'epso' and 'optimizer' in changes:
@@ -150,18 +154,41 @@ def validate_changes(engine, target, changes, page, *, db=None, user_id=None):
             for key, value in changes.items() if baseline.get(key) != value]
 
 
+def _redact_output(value):
+    if isinstance(value, dict):
+        return {key: _redact_output(item) for key, item in value.items()
+                if key.lower() not in {'authorization', 'password', 'secret', 'token', 'access_token',
+                                       'refresh_token', 'api_key', 'api-key', 'apikey'}}
+    if isinstance(value, list):
+        return [_redact_output(item) for item in value]
+    return redact(value) if isinstance(value, str) else value
+
+
+def _task_output(payload):
+    fields = {'engine', 'result_count', 'counts', 'warnings', 'target_num_molecules',
+              'shortfall', 'sampling', 'timings', 'requested_count', 'reached_target',
+              'unique_evaluated_count', 'decode_failures', 'no_new_molecules', 'no_fitness_improvement',
+              'error', 'errors', 'error_code', 'error_message'}
+    output = {key: value for key, value in payload.items() if key in fields}
+    if isinstance(payload.get('error_info'), dict):
+        output['error_info'] = {key: value for key, value in payload['error_info'].items()
+                                if key in {'stage', 'error_code', 'error_category', 'message', 'recovery_action'}}
+    metadata = payload.get('metadata')
+    if isinstance(metadata, dict):
+        output['metadata'] = {key: value for key, value in metadata.items()
+                              if key in fields | {'version', 'status', 'summary', 'seed'}
+                              and isinstance(value, (str, int, float, bool))}
+    return _redact_output(output)
+
+
 def job_facts(db, job):
     if job is None:
         return None
     return {'job_id': str(job.id), 'job_type': job.job_type, 'status': job.status,
             'name': job.params.get('job_name'),
             'tasks': [{'task': task.task_code, 'status': task.status,
-                       'error': task.error_message,
-                       'output': {key: value for key, value in (task.output_payload or {}).items()
-                                  if key in {'engine', 'result_count', 'counts', 'warnings', 'target_num_molecules',
-                                             'shortfall', 'sampling', 'timings', 'metadata', 'requested_count',
-                                             'reached_target', 'unique_evaluated_count', 'decode_failures',
-                                             'no_new_molecules', 'no_fitness_improvement'}}}
+                       'error': redact(task.error_message) if task.error_message else None,
+                       'output': _task_output(task.output_payload or {})}
                       for task in db.scalars(select(JobTask).where(JobTask.job_id == job.id))]}
 
 
@@ -239,7 +266,8 @@ async def query_module_results(ctx: RunContext[AgentDeps], upstream: bool = Fals
                       ('source_index', 'has_original_pose', 'prefilter_reasons', 'errors')}}
             for pose in ('original', 'docked'):
                 if (row.get('metrics', {}).get(pose) or {}).get('errors'):
-                    result['metrics'].setdefault(pose, {})['errors'] = row['metrics'][pose]['errors']
+                    result['metrics'].setdefault(pose, {})['errors'] = _redact_output(row['metrics'][pose]['errors'])
+            result['errors'] = _redact_output(result['errors'])
             return result
         picked, page_rows = [result_record(row) for row in chosen], [result_record(row) for row in selected[start:start + size]]
         if include_contacts:
@@ -319,9 +347,7 @@ Return a suggestion only for concrete values the reply itself recommends for edi
 Use target "draft". changes holds only the fields whose recommended value differs from current_form, keyed by editable field identifiers and shaped like the current form
 (an object field such as optimizer is an object holding the changed keys). reason is one concise sentence in the language of the reply.
 Return an empty list when the reply only explains, restates current or default values, reports results, or recommends nothing concrete.
-Never add a value the reply does not state. Keep locked parameters unchanged (num_swarms is locked).
-EPSO counts evaluations as num_particles * (num_steps + 1), at most 20000. EPSO supports qed, sa, mw, logp, lipinski, hba, hbd, heavy_atom_count, similarity and gnina_affinity;
-sa is normalized 0..1; use gnina_affinity with seed_relative mode and an optional positive weight.
+Never add a value the reply does not state. Keep locked parameters unchanged. Respect the supplied objective_spec for objective scales, required modes and evaluation limits.
 '''
 
 
@@ -353,15 +379,14 @@ def new_values_stated(message, page):
 
 
 def suggestion_pass_available(deps):
-    """Room for the pass after the final reply check: a few requests, some output budget and time to spare."""
+    """Leave room for the mandatory final reply check."""
     return (deps.usage is not None and deps.usage.requests + 3 <= deps.budget.requests
             and deps.budget.turn_output - deps.usage.output_tokens - getattr(deps, 'unknown_output_reserved', 0) > 5000
             and deps.deadline is not None and deps.deadline - time.monotonic() > 30)
 
 
 async def complete_suggestions(service, deps, question, reply):
-    """After the final reply check: when the reply states recommended values for editable fields but carries no suggestion,
-    one extra call returns them as suggestion cards (validated like any other). None when nothing is added; it never fails the turn."""
+    """Extract missing cards before the reply and suggestions are checked together."""
     state = deps.session_context or {}
     binding, page = (state.get('assets') or {}).get('module_assistant'), state.get('module_context')
     if (not binding or not page or reply.get('module_suggestions') or reply.get('error_code')
@@ -372,7 +397,7 @@ async def complete_suggestions(service, deps, question, reply):
     if tarpass and not _RECOMMENDS.search(question + ' ' + reply['message']):
         return None
     try:
-        agent = Agent(service._model, deps_type=AgentDeps, output_type=PromptedOutput(ModuleSuggestions), retries=2,
+        agent = Agent(service._auxiliary_model, deps_type=AgentDeps, output_type=PromptedOutput(ModuleSuggestions), retries=2,
                       system_prompt=SUGGESTION_PASS_RULES + (TARPASS_SUGGESTION_RULES if tarpass else ''))
 
         @agent.output_validator
@@ -390,6 +415,8 @@ async def complete_suggestions(service, deps, question, reply):
                   'editable_fields': sorted(EDITABLE[page['engine']]), 'current_form': page['form']}
         if tarpass:
             prompt['parameter_spec'] = model_parameter_specs('tarpass')
+        elif page['engine'] == 'epso':
+            prompt['objective_spec'] = epso_objective_facts()
         deps.db.rollback()
         result = await asyncio.wait_for(run_agent(agent, json.dumps(prompt, ensure_ascii=False), deps, stage='output_evidence_suggestions'),
                                         timeout=min(45, deps.deadline - time.monotonic() - 10))
@@ -401,32 +428,38 @@ async def complete_suggestions(service, deps, question, reply):
 
 async def answer_module(service, deps, message, state):
     from backend.agent.session_chat import get_parameter_spec, get_metric_spec
-    from backend.agent.tools import list_project_knowledge, read_project_knowledge
+    from backend.agent.tools import list_project_knowledge, read_project_knowledge, read_skill
     from backend.agent.prompts import REPLY_STYLE, RESEARCH_RULES
-    from backend.agent.service import run_streamed
     binding = state['assets']['module_assistant']
     page = page_context(deps.db, deps.user_id, binding, state['module_context'])
     state['module_context'] = page
     job = module_job(deps.db, deps.user_id, binding)
-    facts = {'current_task': job_facts(deps.db, job), 'page': page,
+    facts = {**scientific_facts(message, state, results=job_facts(deps.db, job)), 'page': page,
              'editable_fields': sorted(EDITABLE[page['engine']])}
     tarpass = page['engine'] == 'tarpass'
     if tarpass:
         facts['parameter_spec'] = model_parameter_specs('tarpass')
+
     if page.get('source_job_id'):
         facts['source_task'] = job_facts(deps.db, get_owned_job(deps.db, deps.user_id, UUID(page['source_job_id'])))
     deps.response_facts.append({'tool': 'module_context', 'result': facts})
-    tools = [list_project_knowledge, read_project_knowledge, get_parameter_spec, get_metric_spec, query_module_results]
+    tools = [list_project_knowledge, read_project_knowledge, get_parameter_spec, get_metric_spec, read_skill]
+    allowed_skills = {"platform-help"}
     blocked = (deps.safety_assessment or {}).get('task_state') == 'blocked'
-    if blocked:
-        tools = [list_project_knowledge, read_project_knowledge, get_parameter_spec, get_metric_spec]
+    if not blocked:
+        tools.append(query_module_results)
+        allowed_skills.add("metric-selection")
+        if tarpass:
+            allowed_skills.add("tarpass-analysis")
     deps.allowed_tools = frozenset(tool.__name__ for tool in tools)
     deps.allow_plan_mutation = False
     instructions = RESEARCH_RULES + REPLY_STYLE + '''
 You assist the CURRENT module using read-only tools. Platform documentation and saved task data are
 authoritative; use general model knowledge only as clearly identified supplementary explanation.
 There is no Internet retrieval. Never invent computed properties, statistics, evidence, or citations.
-For result interpretation call query_module_results; distinguish whole-run counts, filtered-view statistics,
+Load relevant guidance from available_skills with read_skill. The module context provides the current page
+state and available parameters. Do not call get_capabilities or query_results on this page.
+When available, use query_module_results for result statistics and records. Distinguish whole-run counts, filtered-view statistics,
 selected records and paginated examples. Cite job_id, molecule_id and metric names/values when relevant.
 When a tool returns a correctable error with allowed values (INVALID_SUMMARY_METRIC with allowed_metrics; INVALID_FILTER with
 filter_shape, allowed_metrics and allowed_sort_by), call it again once with corrected arguments before answering; never answer
@@ -437,23 +470,22 @@ For key interacting residues or contacts of evaluation records, call query_modul
 and list the returned contacts, naming the record and pose; an interaction rule missing from the evaluation settings
 does not mean the contacts are absent. Say the contacts are unavailable only when the returned record has none.
 Explain missing metrics as missing, never as zero. 2D ECloudGen/EPSO outputs have no original 3D poses.
-page.form.editor_state, when present, is the DELETE structure editor's unsent state: selected_node_count, selected_node_elements (element to count), deleted_node_count and has_unsaved_edit. The editor shows no node numbers, so describe a selection only by its count and element types (for example 3 selected nodes: 2 C, 1 N); never invent or quote node numbers or positions.
+page.form.editor_state, when present, is the DELETE structure editor's unsent state: selected_node_count, selected_node_elements (element to count), deleted_node_count and has_unsaved_edit. The editor shows no node numbers, so describe a selection only by its count and element types; never invent or quote node numbers or positions.
 Ask about the user's scientific priority when ranking criteria are unspecified; do not invent a universal score.
 Only propose changes to editable_fields of the current engine, or TarPass view filters and sorting.
 A view suggestion changes existing results only. A draft suggestion fills a subsequent task's form only.
 Neither action runs computation. Never suggest changing engine, input datasets, source job or DELETE structure.
 Return suggestions only when useful for the user's current request; pure questions can have no suggestions.
-EPSO supports qed, sa, mw, logp, lipinski, hba, hbd, heavy_atom_count, similarity, and gnina_affinity.
-EPSO sa is normalized 0..1; TarPass sa_score is raw SA and its thresholds cannot be copied to EPSO.
-Use gnina_affinity with seed_relative mode and an optional positive weight. This goal requires a validated shared receptor and docking box. Lower energy is better. EPSO uses seed-relative scores and penalizes regressions more strongly.
+Use algorithm_facts for capabilities and active_config for enabled objectives. Use actual_run_result for observations. Keep optimization objectives distinct from evaluation metrics, especially when their scales differ.
 Read reviewed documentation for model or metric explanations. Read runtime parameter and metric specs for current defaults, ranges and identifiers before giving parameter recommendations.
 Keep locked parameters unchanged. Each suggestion has a concise reason and a dict of changed field values.
 When the answer recommends concrete values for editable fields, including a requested preset such as higher precision,
 also return them as a draft suggestion; never leave recommended values only in the message.
-EPSO counts evaluations as num_particles * (num_steps + 1), at most 20000; use that formula when quoting the budget.
 ''' + (TARPASS_SUGGESTION_RULES if tarpass else '')
+    skills = skill_instructions(deps, service._skill_registry, allowed_names=allowed_skills,
+                                startup_warnings=service._startup_warnings)
     agent = Agent(service._model, deps_type=AgentDeps, output_type=PromptedOutput(ModuleReply), retries=2,
-                  system_prompt=instructions)
+                  instructions=[instructions, skills])
     for tool in tools:
         agent.tool(tool, prepare=prepare_tool)
 
@@ -471,11 +503,11 @@ EPSO counts evaluations as num_particles * (num_steps + 1), at most 20000; use t
             raise ModelRetry(str(exc)) from exc
         return output
 
-    prompt = {'question': message, 'session': {'id': state['id'], 'turns': state.get('turns', [])}, 'module': facts}
+    prompt, history = build_turn_messages(state, message, budget=deps.budget, extra_state={'module': facts})
     deps.db.rollback()
-    run_decision = run_streamed if deps.progress else run_agent
     try:
-        result = await run_decision(agent, json.dumps(prompt, ensure_ascii=False), deps, stage='decision')
+        result = await run_agent(agent, json.dumps(prompt, ensure_ascii=False), deps, stage='decision',
+                                 message_history=history)
     except UnexpectedModelBehavior as exc:
         if (not tarpass or blocked or not any(issue['type'] == 'json_invalid' for issue in validation_issues(exc))
                 or not presentation_available(deps)):
@@ -483,11 +515,16 @@ EPSO counts evaluations as num_particles * (num_steps + 1), at most 20000; use t
         # A provider can return prose with invalid JSON escaping after its normal retries.
         # Read the same evidence once using a structured output tool and the original validator.
         from backend.agent.sources import bounded_facts
-        retry = Agent(service._model, deps_type=AgentDeps, output_type=ModuleReply, retries=0, system_prompt=instructions)
+        retry = Agent(service._model, deps_type=AgentDeps, output_type=ModuleReply, retries=0, instructions=[instructions, skills])
         retry.output_validator(validate)
-        prompt['previous_tool_evidence'] = bounded_facts(deps.response_facts)
-        result = await run_agent(retry, json.dumps(prompt, ensure_ascii=False), deps, stage='decision_format_retry')
+        prompt = {'session': prompt['session'], 'module': facts,
+                  'previous_tool_evidence': bounded_facts(deps.response_facts), 'question': message}
+        result = await run_agent(retry, json.dumps(prompt, ensure_ascii=False), deps, stage='decision_format_retry',
+                                 message_history=history)
     output = result.output
     suggestions = shape_suggestions(deps, page, binding, output.suggestions)
+    audit = {'diagnostic': diagnostic(deps), 'skills': [
+        {'name': s.metadata.name, 'version': s.metadata.version, 'content_hash': s.content_hash}
+        for s in deps.active_skills]}
     return {'message': output.message, 'module_suggestions': suggestions,
-            'evidence_details': [ref.model_dump(mode='json') for ref in deps.retrieved_evidence_details]}, {'diagnostic': diagnostic(deps)}
+            'evidence_details': [ref.model_dump(mode='json') for ref in deps.retrieved_evidence_details]}, audit

@@ -14,7 +14,7 @@ def merge_result_queries(queries):
     for row in queries:
         key = json.dumps({field: row.get(field) for field in (
             'workflow_id', 'filters', 'sort', 'returned_count', 'summary_scope')}, sort_keys=True)
-        previous = grouped.get(key)
+        previous = grouped.pop(key, None)
         if previous and row.get('summary_scope') == 'matched':
             row = {**row, 'summary': {**row['summary'], 'metric_summaries': {
                 **previous['summary']['metric_summaries'], **row['summary']['metric_summaries']}}}
@@ -32,10 +32,10 @@ def verify_response(output: AgentResponse, deps: AgentDeps, context: TurnContext
     skill_warnings = context.skill_warnings
     knowledge_error = deps.knowledge_warning
     evidence_refs = deps.retrieved_evidence
-    if deps.results_result and "error" not in deps.results_result:
-        if deps.result_queries:
-            deps.results_result = merge_result_queries(deps.result_queries)[-1]
-        output = output.model_copy(update={"result_queries": merge_result_queries(deps.result_queries) if deps.result_queries else []})
+    queries = merge_result_queries(deps.result_queries) if deps.results_result and "error" not in deps.results_result else []
+    if queries:
+        deps.results_result = queries[-1]
+    output = output.model_copy(update={"result_queries": queries})
     preview = deps.preview_result
     # In explain mode, if the LLM called preview_workflow but mutation
     # was forbidden, treat it as if the tool wasn't called.  This

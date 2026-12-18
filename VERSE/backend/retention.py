@@ -298,6 +298,7 @@ def purge_files(db, client, stack, held, *, manual_only=False, request_id=None):
             for item in row.queue_job_ids:
                 # A content-free marker prevents late duplicate queue messages from rerunning deleted work.
                 save_receipt(settings.data_root / ".runtime_receipts" / f"{item}.json", {"expired": True})
+                (settings.data_root / '.runtime_receipts' / f'{item}.cancel').unlink(missing_ok=True)
             _purge_redis(client, row.queue_job_ids)
             for relative in row.paths:
                 path = settings.data_root / relative

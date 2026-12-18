@@ -5,6 +5,7 @@ export interface AgentDraft {
   files: Record<string, DraftAttachment>
   context: string
   request: Record<string, any> | null
+  discard?: { scope: string; requestId: string }
   clientId: string
   saved_at: number
 }
@@ -21,7 +22,7 @@ function db() {
   })
 }
 export function saveAgentDraft(key: string, draft: AgentDraft) {
-  const exists = Boolean(draft.text.trim() || Object.keys(draft.files).length || draft.context || draft.request)
+  const exists = Boolean(draft.text.trim() || Object.keys(draft.files).length || draft.context || draft.request || draft.discard)
   if (exists) memory.set(key, draft)
   else memory.delete(key)
   if (exists) localStorage.setItem(key, JSON.stringify(draft))

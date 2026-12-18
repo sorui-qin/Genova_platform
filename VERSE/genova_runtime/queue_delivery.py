@@ -13,8 +13,10 @@ def queue_consumer(client, queue_name):
     # One consumer per queue on the shared host makes crash recovery safe without expiring leases.
     with (directory / key).open('a') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        while client.lmove(queue_name + ':processing', queue_name, 'LEFT', 'RIGHT') is not None:
-            pass
+        from genova_runtime.monitoring import work
+        with work():
+            while client.lmove(queue_name + ':processing', queue_name, 'LEFT', 'RIGHT') is not None:
+                pass
         yield
 
 
@@ -24,3 +26,5 @@ def reserve_message(client, queue_name, timeout):
 
 def acknowledge_message(client, queue_name, raw):
     client.lrem(queue_name + ':processing', 1, raw)
+    from genova_runtime.monitoring import note_progress
+    note_progress()

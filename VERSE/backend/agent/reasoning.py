@@ -167,6 +167,47 @@ def validate_selection(config, capability, base_url, model):
     return config.model_copy(update={"capability": capability})
 
 
+def model_reasoning(reasoning, base_url, model, provider_name="openai-compatible"):
+    """Resolve stored profiles, omitting controls that are no longer supported."""
+    chatgpt = provider_name == "chatgpt"
+    try:
+        config = ReasoningConfig.model_validate(reasoning or {})
+        protocol = "responses" if chatgpt else config.api_protocol
+        capability = config.capability or builtin_capability(base_url, model, protocol)
+    except ValueError:
+        config = ReasoningConfig()
+        capability = builtin_capability(base_url, model, "responses" if chatgpt else "auto")
+    try:
+        return validate_selection(config, capability, base_url, model)
+    except ValueError:
+        # Some Chat Completions endpoints require an explicit "none" with tools.
+        selection = ReasoningSelection(effort="none" if "none" in capability.effort_levels else None)
+        return config.model_copy(update={"capability": capability, "selection": selection})
+
+
+def auxiliary_reasoning(reasoning, base_url, model, provider_name="openai-compatible"):
+    """Use the lowest supported setting without changing the user's selection."""
+    if provider_name == "deepseek":
+        base_url = base_url or "https://api.deepseek.com"
+    base_url = base_url or "https://api.openai.com/v1"
+    config = model_reasoning(reasoning, base_url, model, provider_name)
+    capability = config.capability
+    if capability.thinking_parameter and capability.can_disable:
+        selection = ReasoningSelection(thinking=False)
+    elif levels := capability.effort_levels:
+        effort = next((level for level in ("none", "minimal", "low", "medium") if level in levels), levels[0])
+        selection = ReasoningSelection(effort=effort)
+    elif reasoning is None:
+        return None
+    else:
+        selection = ReasoningSelection()
+    config = config.model_copy(update={"selection": selection})
+    try:
+        return validate_selection(config, capability, base_url, model).model_dump(mode="json")
+    except ValueError:
+        return ReasoningConfig().model_dump(mode="json")
+
+
 def request_settings(reasoning):
     if not reasoning:
         return {}
@@ -197,11 +238,12 @@ def request_settings(reasoning):
 def create_model(model, api_key, base_url=None, http_client=None, reasoning=None, provider_name="openai-compatible"):
     if provider_name == "deepseek":
         base_url = base_url or "https://api.deepseek.com"
-    host = urlsplit(base_url or "https://api.openai.com/v1").hostname
-    config = ReasoningConfig.model_validate(reasoning) if reasoning else ReasoningConfig()
-    capability = config.capability or builtin_capability(base_url or "https://api.openai.com/v1", model, config.api_protocol)
+    endpoint = base_url or "https://api.openai.com/v1"
+    host = urlsplit(endpoint).hostname
+    config = model_reasoning(reasoning, endpoint, model, provider_name)
+    capability = config.capability
     options = {}
-    params = request_settings(reasoning)
+    params = request_settings(config)
     if params:
         options["settings"] = params
     if capability.protocol == "chat_completions" and (provider_name == "deepseek" or host in {"api.deepseek.com", "open.bigmodel.cn", "api.z.ai", "dashscope.aliyuncs.com"}
@@ -213,5 +255,5 @@ def create_model(model, api_key, base_url=None, http_client=None, reasoning=None
             openai_chat_send_back_thinking_parts="field")
     model_class = OpenAIResponsesModel if capability.protocol == "responses" else OpenAIChatModel
     provider = OpenAIProvider(openai_client=AsyncOpenAI(api_key=api_key, base_url=base_url,
-        http_client=http_client, max_retries=0)) if http_client is not None else OpenAIProvider(api_key=api_key, base_url=base_url)
+        http_client=http_client, max_retries=2))
     return model_class(model, provider=provider, **options)

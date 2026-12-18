@@ -1,4 +1,9 @@
 /// <reference types="vite/client" />
+import type { InjectionKey } from 'vue'
+
+type Previews = Readonly<Record<string, string>>
+export const moleculePreviews: InjectionKey<Previews> = Symbol('moleculePreviews')
+
 type Drawing = {
   input: string; smarts: string; width: number; height: number
   atoms: number[]; colors: Record<number, [number, number, number]>
@@ -42,8 +47,11 @@ function pump() {
   worker.postMessage({ ...running!.drawing, id: running!.id, scriptUrl: new URL('vendor/rdkit/RDKit_minimal.js', base).href })
 }
 
-export function renderMolecule(drawing: Drawing) {
+export function renderMolecule(drawing: Drawing, previews?: Previews) {
   const key = JSON.stringify(drawing)
+  // Only the example route supplies bundled SVGs. Match all drawing options, including highlights.
+  const preview = previews?.[key]
+  if (preview) return { promise: Promise.resolve(preview), cancel() {} }
   const cached = cache.get(key)
   if (cached !== undefined) {
     cache.delete(key); cache.set(key, cached)

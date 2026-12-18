@@ -31,7 +31,7 @@ function schedule() {
 }
 
 function fetchJobs(): Promise<void> {
-  if (!owner) return Promise.resolve()
+  if (!owner || document.visibilityState === 'hidden') return Promise.resolve()
   running ||= (async () => {
     clearTimeout(timer)
     const current = revision

@@ -8,7 +8,7 @@
     </div>
     <p class="text-xs text-slate-500">
       {{ capability ? t(`settings.reasoning_source_${capability.source}`) : t('settings.reasoning_source_unknown') }}
-      <span v-if="capability"> · {{ capability.protocol === 'responses' ? 'Responses' : 'Chat Completions' }}</span>
+      <span v-if="capability"> / {{ capability.protocol === 'responses' ? 'Responses' : 'Chat Completions' }}</span>
     </p>
     <p v-if="capability?.warning" role="status" class="text-sm text-amber-700">{{ t('settings.reasoning_lookup_warning') }} {{ t(`settings.${capability.warning}`) }}</p>
     <p v-if="error" role="alert" class="text-sm text-red-700">{{ error }}</p>
@@ -152,7 +152,7 @@ watch(declaration, value => {
 
 function effortLabel(level: string) {
   const key = `settings.reasoning_level_${level}`
-  return t(key) === key ? level : `${t(key)} · ${level}`
+  return t(key) === key ? level : `${t(key)} / ${level}`
 }
 function setSelection(key: keyof AgentReasoningSelection, value: string | number | boolean | null) {
   const next = { ...selection.value, [key]: value }

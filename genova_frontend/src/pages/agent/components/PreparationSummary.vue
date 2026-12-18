@@ -46,10 +46,15 @@ const source = computed(() => preparedSpec.value.source || {})
 const preparation = computed(() => preparedSpec.value.preparation || {})
 const excludedCount = computed(() => Array.isArray(preparedSpec.value.edits?.excluded_component_ids) ? preparedSpec.value.edits.excluded_component_ids.length : 0)
 const manifest = ref<ComponentManifest | null>(null)
-watch(source, async value => {
+watch(source, async (value, _, onCleanup) => {
   manifest.value = null
   if (!value.dataset_id || !value.file_id || !value.sha256 || !value.model_id) return
-  try { manifest.value = (await getComponentManifest(value)).data } catch { /* The editable structure view remains available. */ }
+  let current = true
+  onCleanup(() => { current = false })
+  try {
+    const inventory = await getComponentManifest(value)
+    if (current) manifest.value = inventory
+  } catch { /* The editable structure view remains available. */ }
 }, { immediate: true })
 const chainSelection = computed(() => {
   const proteins = manifest.value?.components.filter(component => component.selection_kind === 'chain_records') || []
@@ -64,7 +69,7 @@ const chainSelection = computed(() => {
   if (!selected.length) return L('未选择蛋白链', 'No protein chain selected')
   const target = proteins.find(component => component.component_id === props.payload.target_chain_component_id)
   const scope = `${props.pending ? L('建议保留：', 'Suggested: ') : L('保留：', 'Selected: ')}${selected.map(chainLabel).join('、')}`
-  return target ? `${L('目标链：', 'Target chain: ')}${chainLabel(target)} · ${scope}` : scope
+  return target ? `${L('目标链：', 'Target chain: ')}${chainLabel(target)} / ${scope}` : scope
 })
 function chainLabel(component: ComponentManifest['components'][number]) {
   const atom = component.atoms[0]
@@ -78,9 +83,9 @@ const preparationSummary = computed(() => [
   preparation.value.water_policy === 'remove_all' ? L('移除水','Remove water') : '',
   preparation.value.repair_missing_atoms ? L('修复缺失原子','Repair missing atoms') : '',
   preparation.value.nonstandard_policy === 'standardize_supported' ? L('标准化支持的残基','Standardize supported residues') : '',
-].filter(Boolean).join(' · ') || t('agent.ui.unavailable'))
+].filter(Boolean).join(' / ') || t('agent.ui.unavailable'))
 const protonationSummary = computed(() => {
   const policy = preparation.value.protonation_policy === 'recompute' ? L('重新计算质子化','Recompute protonation') : preparation.value.protonation_policy === 'preserve' ? L('保留质子化状态','Preserve protonation') : t('agent.ui.unavailable')
-  return preparation.value.ph == null ? policy : `${policy} · pH ${preparation.value.ph}`
+  return preparation.value.ph == null ? policy : `${policy} / pH ${preparation.value.ph}`
 })
 </script>

@@ -1,4 +1,5 @@
 import request from '@/utils/request'
+import { datacenterIdentity, queryClient } from '@/plugins/tanstack-vue-query'
 import { translate } from '@/i18n'
 import { MAX_UPLOAD_BYTES } from '@/utils/uploadFileCheck'
 import { getBackendDataset, uploadBackendDataset } from './genovaBackend'
@@ -13,8 +14,8 @@ export function listProteinContexts(params?: { limit?: number; offset?: number; 
   return request.get<ProteinContextListItem[]>('/api/v1/protein-contexts', { params: query, signal })
 }
 
-export function getProteinContext(contextId: string) {
-  return request.get<ProteinContext>(`/api/v1/protein-contexts/${contextId}`)
+export function getProteinContext(contextId: string, signal?: AbortSignal) {
+  return request.get<ProteinContext>(`/api/v1/protein-contexts/${contextId}`, { signal })
 }
 
 export function proteinSourceFiles<T extends { id: string; original_filename: string }>(dataset: { files: T[]; meta?: Record<string, any> }) {
@@ -35,7 +36,18 @@ export async function ensureProteinFile(datasetId: string, fileId?: string) {
   return { dataset, fileId: source.id }
 }
 
-export const getComponentManifest = (source: PreparedSpec['source']) => request.get<ComponentManifest>(`/api/v1/datasets/${source.dataset_id}/component-manifest`, { params: { file_id: source.file_id, sha256: source.sha256, model_id: source.model_id } })
+export function getComponentManifest({ dataset_id, file_id, sha256, model_id }: PreparedSpec['source']) {
+  // The plan summary and the preview use the same inventory, often while it is still downloading.
+  return queryClient.fetchQuery({
+    queryKey: ['datacenter', ...datacenterIdentity.value, 'component-manifest', dataset_id, file_id, sha256, model_id],
+    staleTime: 60_000,
+    gcTime: 60_000,
+    retry: false,
+    queryFn: async ({ signal }) => (await request.get<ComponentManifest>(`/api/v1/datasets/${dataset_id}/component-manifest`, {
+      params: { file_id, sha256, model_id }, signal,
+    })).data,
+  })
+}
 export const createPreparedReceptor = (payload: PreparedSpec & { name: string }) => request.post<PreparedReceptor>('/api/v1/prepared-receptors', payload)
 export const listPreparedReceptors = () => request.get<(Pick<PreparedReceptor, 'id' | 'name' | 'status'> & { job_id?: string | null })[]>('/api/v1/prepared-receptors')
 export const getPreparedReceptor = (id: string, timeout?: number) => request.get<PreparedReceptor>(`/api/v1/prepared-receptors/${id}`, { timeout })

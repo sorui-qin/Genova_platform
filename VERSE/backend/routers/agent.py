@@ -70,15 +70,18 @@ _active_planning_requests: set[tuple[uuid.UUID, uuid.UUID]] = set()
 
 
 def _get_skill_registry() -> SkillRegistry | None:
-    """Return the singleton SkillRegistry, exposing initialization failure as a warning."""
+    """Keep validated skills available and report partial or complete load failures."""
     global _skill_registry, _skill_registry_warning
     if _skill_registry is None:
         from pathlib import Path
         skills_root = Path(__file__).resolve().parent.parent / "agent" / "skills"
         try:
             _skill_registry = SkillRegistry.from_directory(skills_root)
+            warning_count = len(_skill_registry.load_warnings)
             if not _skill_registry.all_skills:
                 _skill_registry_warning = "SKILL_REGISTRY_UNAVAILABLE"
+            elif warning_count:
+                _skill_registry_warning = f"SKILL_REGISTRY_PARTIAL: {warning_count} load warning(s)"
             else:
                 _skill_registry_warning = None
             logger.info("Skill registry loaded: %d skill(s)", len(_skill_registry.all_skills))

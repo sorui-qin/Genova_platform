@@ -1,6 +1,6 @@
 import { useI18n } from 'vue-i18n'
 
-export type MetricInfo = Record<string, { type?: string; label?: string; unit?: string; descriptions?: Record<string, string> }>
+export type MetricInfo = Record<string, { type?: string; label?: string; unit?: string; direction?: 'higher_is_better' | 'lower_is_better' | 'neutral' | 'true_is_better' | 'false_is_better'; descriptions?: Record<string, string> }>
 export type MetricFilter = { metric: string; op: 'gt' | 'lt' | 'gte' | 'lte' | 'eq'; value: number }
 export type MetricFilterDraft = { metric: string; op: MetricFilter['op'] | 'between'; value: number; upper?: number }
 
@@ -61,7 +61,13 @@ export function useTarPassMetrics(info: () => MetricInfo) {
   }
   const isBoolean = (key: string) => info()[key]?.type === 'boolean'
   const metricDescription = (key: string) => info()[key]?.descriptions?.[locale.value.startsWith('zh') ? 'zh-CN' : 'en-US'] || ''
-  const preferredDescending = (key: string) => ['qed', 'complete', 'all_common', 'reference_similarity', 'scaffold_similarity', 'cnn_score', 'cnn_affinity', 'no_clashes', 'sucos', 'shape_similarity', 'electrostatic_similarity', 'matched_rate', 'fully_matched'].includes(key.split('.').pop() || '')
+  const preferredDescending = (key: string) => {
+    const direction = info()[key]?.direction
+    if (direction) return direction === 'higher_is_better' || direction === 'true_is_better'
+    return ['qed', 'complete', 'all_common', 'reference_similarity', 'scaffold_similarity', 'cnn_score',
+      'cnn_affinity', 'no_clashes', 'sucos', 'shape_similarity', 'electrostatic_similarity', 'matched_rate',
+      'fully_matched', 'le_heavyatom', 'le_mw'].includes(key.split('.').pop() || '')
+  }
   const interactionLabel = (kind: string) => {
     const names: Record<string, string> = {
       'H-Bond': '氢键或盐桥', 'H-Bond donor': '氢键（配体为供体）', 'H-Bond acceptor': '氢键（配体为受体）',

@@ -4,7 +4,7 @@
       <PageHeader :title="$t('platform.leadOptimization')" :help="{path: '/help', query: {article: 'lead-optimization'}}" :help-label="$t('platform.operationGuide')"><Button v-if="!panelOpen" variant="outline" @click="panelOpen = true">{{ $t('platform.openPanel') }}</Button></PageHeader>
       <p v-if="route.query.restore_job_id" role="status" class="shrink-0 border-b bg-accent px-6 py-2 text-xs text-primary">{{ $t(restoring ? 'platform.loading' : restoreFailed ? 'platform.restoreTaskUnavailable' : 'platform.restoredTaskHint') }}</p>
 
-      <WorkspaceLayout v-model:open="panelOpen" :title="$t('platform.parameters')" resizable>
+      <WorkspaceLayout v-model:open="panelOpen" :title="$t('platform.parameters')" :initial-left="tutorialDocument ? 64 : undefined" resizable>
         <template #panel-header><WorkspacePanelTabs v-model="auxiliaryTab" :label="L('操作面板', 'Controls')" :tabs="[{ value: 'parameters', label: $t('platform.parameters') }, ...(!linkedEditor ? [{ value: 'assistant', label: L('助手', 'Assistant') }] : [])]" @update:model-value="value => { if (value === 'assistant') assistantOpened = true }" /></template>
         <template #auxiliary>
         <ModuleAssistantPanel v-if="assistantOpened && !linkedEditor" v-show="auxiliaryTab === 'assistant'" ref="assistantPanel" module="property_optimization" :context="assistantContext" :apply="applyAssistant" />
@@ -23,7 +23,7 @@
             </ProteinContextSelector>
 
             <label class="block text-sm">{{ $t('platform.epsoEngine') }}
-              <select v-model="engine" class="mt-2 h-9 w-full rounded-md border border-input bg-background px-3 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" :disabled="restoring || linkedEditor">
+              <select v-model="engine" class="mt-2 h-9 w-full rounded-md border border-input bg-card px-3 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" :disabled="restoring || linkedEditor">
                 <option value="delete">DELETE</option><option value="epso">ECloud EPSO</option>
               </select>
             </label>
@@ -33,6 +33,7 @@
                 <div class="text-sm font-semibold text-slate-900">{{ $t('platform.referenceLigand') }}</div>
                 <p class="mt-1 text-xs text-slate-500">{{ ligandLabel }}</p>
               </div>
+              <p v-if="engine === 'delete' && ligandDatasetId" class="text-xs text-amber-800">{{ L('DELETE 使用环境内的三维参考配体。另选的种子仅用于 EPSO。', 'DELETE uses the 3D reference in this Context. The separate seed applies only to EPSO.') }}</p>
               <p v-if="!hasReferenceLigand" class="text-sm text-amber-700">
                 {{ $t('platform.missingContextLigand') }}
               </p>
@@ -44,12 +45,13 @@
                 @choose="selectorOpen = true"
               />
               <Button variant="outline" @click="editContext">{{ $t('platform.editSiteReference') }}</Button>
-              <Button v-if="engine === 'epso' && ligandDatasetId && hasContextLigand" variant="outline" @click="ligandDatasetId = ''; ligandOverrideLabel = ''; refreshReferencePreview()">{{ $t('platform.epsoUseContextSeed') }}</Button>
+              <Button v-if="engine === 'epso' && ligandDatasetId && hasContextLigand" variant="outline" @click="rememberSeed(''); ligandDatasetId = ''; ligandOverrideLabel = ''; refreshReferencePreview()">{{ $t('platform.epsoUseContextSeed') }}</Button>
             </div>
 
-            <div class="space-y-2">
+            <div class="space-y-2" :data-tour="tutorial ? 'delete-count' : undefined">
               <Label>{{ $t('platform.maximumValidMoleculesToReturn') }}</Label>
-              <Input v-model.number="numMolecules" type="number" min="1" :max="moleculeLimit" step="1" />
+              <MoleculeCountPresets :count="Number(numMolecules)" :limit="moleculeLimit" :affinity="engine === 'epso' && objectives.some(item => item.metric === 'gnina_affinity')" @choose="numMolecules = $event" />
+              <Input :aria-label="L('分子数量', 'Molecule count')" v-model.number="numMolecules" type="number" min="1" :max="moleculeLimit" step="1" />
               <p class="text-xs text-slate-500">{{ $t('platform.numberInput.range', { range: $t('platform.numberInput.between', { min: 1, max: moleculeLimit }) }) }}</p>
               <p v-if="moleculeLimit === 500 && Number(numMolecules) > moleculeLimit" role="alert" class="text-xs text-rose-700">{{ $t('platform.epsoAffinityCountLimit') }}</p>
               <p v-if="engine === 'epso'" class="text-xs leading-relaxed text-slate-500">{{ $t('platform.epsoCountHint') }}</p>
@@ -102,7 +104,7 @@
               </details>
               <Button variant="outline" class="mt-3 h-9 w-full gap-2 border-dashed" :disabled="objectives.length === epsoMetrics.length" @click="addObjective"><Plus class="h-4 w-4" aria-hidden="true" />{{ $t('platform.epsoAddObjective') }}</Button>
             </section>
-            <details v-if="engine === 'epso'" :open="epsoAdvancedOpen" @toggle="epsoAdvancedOpen = ($event.target as HTMLDetailsElement).open" class="rounded-lg border border-slate-200 p-3">
+            <details v-if="engine === 'epso'" :open="epsoAdvancedOpen" @toggle="epsoAdvancedOpen = ($event.target as HTMLDetailsElement).open" class="workbench-fold">
               <summary class="cursor-pointer text-sm font-semibold text-slate-700">{{ $t('platform.epsoAdvanced') }}</summary>
               <div class="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <label class="objective-field">{{ $t('platform.epsoParticles') }}<Input v-model.number="optimizer.num_particles" type="number" min="1" max="1000" step="1" /><span class="text-xs font-normal leading-relaxed text-slate-500">{{ $t('platform.epsoParticlesHint') }}</span></label>
@@ -114,9 +116,11 @@
             <Button v-if="editSession" variant="outline" @click="cancelEdit">{{ L('取消并返回', 'Cancel and return') }}</Button>
             <p v-if="pendingSubmission && !submitting" role="status" class="text-sm text-amber-700">{{ L('暂未确认任务是否创建，请重试原提交；当前参数改动仍保留。', 'Task creation is not confirmed. Retry the original submission; your edits are preserved.') }}</p>
             <p v-else-if="confirmedJob && !submitting" role="status" class="text-sm text-green-700">{{ L('原任务已确认，可明确发起新任务。', 'Original task confirmed. You may submit a new task.') }} <RouterLink :to="{path:'/dashboard',query:{job_id:confirmedJob}}" class="underline">{{ L('查看任务', 'View task') }}</RouterLink></p>
-            <Button class="w-full" :disabled="submitting || (!pendingSubmission && !canSubmit)" @click="submit">
+            <Button class="w-full" :data-tour="tutorial ? 'delete-submit' : undefined" :disabled="submitting || (!pendingSubmission && !canSubmit)" @click="submit">
               {{ linkedEditor ? L('确认编辑并返回', 'Confirm edit and return') : submitting ? $t('platform.submitting') : pendingSubmission ? L('重试原提交', 'Retry original submission') : $t('platform.submitTask') }}
             </Button>
+            <p v-if="!store.context && !pendingSubmission" class="text-xs text-slate-500">{{ L('还需要：选择蛋白环境。', 'Still needed: select a Protein Context.') }}</p>
+            <p v-if="store.context && !pendingSubmission && !restoring && !restoreFailed && !canSubmit && inputHint" role="status" class="text-xs text-amber-800">{{ inputHint }}</p>
             <p v-if="error" class="text-sm text-rose-700">{{ error }}</p>
           </div>
         </div>
@@ -158,10 +162,12 @@
                 class="h-full min-h-0"
               />
             </div>
+          <p v-if="engine === 'delete' && activeView === 'ligand' && store.context && !deleteReady" role="status" class="m-auto max-w-sm p-6 text-sm text-muted-foreground">{{ inputHint }}</p>
           <DeleteEditorWorkspace
-            v-if="deleteEditorOpened"
+            v-if="deleteEditorOpened && deleteReady"
             v-show="engine === 'delete' && activeView === 'ligand'"
             ref="deleteEditor"
+            :tutorial="tutorial"
             :context-id="store.contextId"
             :edit-session="editSession"
             :initial-edit="initialDeleteEdit?.contextId === store.contextId ? initialDeleteEdit?.edit : null"
@@ -198,7 +204,11 @@ import { cancelWorkflowEditor, getWorkflowEditor, type EditSession } from "@/api
 import i18n, { translate } from '@/i18n'
 import { NAME_MAX_LENGTH, nameLengthHint, nameTooLong } from '@/utils/nameLength'
 
-import { computed, defineComponent, h, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, defineComponent, h, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { tutorialDocument } from '@/tutorial/document'
+import { guide, ids } from '@/tutorial/v2/runtime'
+import { checkCandidate, loadEditor } from '@/tutorial/v2/delete'
+import { exampleManifest, exampleRuns } from '@/api/examples'
 import { useRoute, useRouter } from 'vue-router'
 import { Plus, Trash2 } from 'lucide-vue-next'
 import { isProteinContextReady, contextReceptorFile, matchesSavedReference, savedEpsoSeed, sourceReferenceId } from '@/types/proteinContext'
@@ -226,7 +236,7 @@ import { Label } from '@/components/ui/label'
 import GenerationAdvanced from '@/components/common/GenerationAdvanced.vue'
 import { useProteinContextStore } from '@/stores/proteinContext'
 import { displayErrorMessage } from '@/utils/requestError'
-import { generationCountLimit } from '@/utils/generationForm'
+import { generationCountLimit, savedSampling } from '@/utils/generationForm'
 
 const FileDatasetInput = defineComponent({
   props: { accept: String, label: String },
@@ -255,12 +265,14 @@ const FileDatasetInput = defineComponent({
   },
 })
 
+import MoleculeCountPresets from '@/components/molecule/MoleculeCountPresets.vue'
 import { useJobSubmission } from '@/composables/useJobSubmission'
 const route = useRoute()
 const { pendingSubmission, confirmedJob, sendJob } = useJobSubmission(route.query.edit_session_id ? 'molopt-editor:' + String(route.query.edit_session_id) : 'molopt')
 const { panelOpen, epsoAdvancedOpen } = useWorkspaceState('molopt-workspace', () => String(route.query.restore_job_id || route.query.edit_session_id || 'draft'), { panelOpen: true, epsoAdvancedOpen: false })
 const router = useRouter()
 const store = useProteinContextStore()
+const stopContextPolling = store.startPolling()
 store.clear()
 const viewer = ref<InstanceType<typeof protein3d_molstar> | null>(null)
 const ligandDatasetId = ref('')
@@ -273,7 +285,8 @@ const auxiliaryTab = ref('parameters'), assistantOpened = ref(false)
 const assistantPanel = ref<InstanceType<typeof ModuleAssistantPanel>>()
 const moduleSuggestion = useModuleSuggestion('property_optimization')
 const advanced = ref<InstanceType<typeof GenerationAdvanced> | null>(null)
-const sampling = ref<Record<string, number | string>>({ beam_size: 500, max_steps: 50, element_threshold: 0.3, bond_threshold: 0.4, seed: 2023 })
+const deleteDefaults = { beam_size: 500, max_steps: 50, element_threshold: 0.3, bond_threshold: 0.4, seed: 2023 }
+const sampling = ref<Record<string, number | string>>({ ...deleteDefaults })
 type Objective = { metric: string; mode: string; weight: number; lower?: number; upper?: number; target?: number; softness?: number }
 const epsoMetrics = ['qed', 'sa', 'mw', 'logp', 'lipinski', 'hba', 'hbd', 'heavy_atom_count', 'similarity', 'gnina_affinity']
 const epsoModes = ['lower_bound', 'upper_bound', 'range', 'target', 'maximize', 'minimize']
@@ -359,18 +372,52 @@ let active = true
 const activeView = ref<'ligand' | 'protein'>(engine.value === 'epso' ? 'protein' : 'ligand')
 const deleteEditor = ref<InstanceType<typeof DeleteEditorWorkspace> | null>(null)
 const initialDeleteEdit = ref<{ contextId: string; edit: DeleteEditChanges } | null>(null)
-const defaultTaskName = `LEADOPT_${new Date().toISOString().slice(0, 19).replace('T', '_').replace(/:/g, '')}`
+const tutorial = shallowRef<Awaited<ReturnType<typeof loadEditor>>>()
+if (tutorialDocument) {
+  watch(guide.step, step => {
+    if (step === 'delete-count' || step === 'delete-submit') {
+      panelOpen.value = true
+      auxiliaryTab.value = 'parameters'
+    } else if ((step === 'delete-site' || step === 'delete-fragment') && window.innerWidth < 1100) {
+      panelOpen.value = false
+    }
+  }, { immediate: true })
+  watch([guide.step, numMolecules, guide.paused], ([step, count]) => {
+    if (!tutorial.value || guide.paused.value || guide.restoring.value || engine.value !== 'delete') return
+    if (step === 'delete-count' && count === tutorial.value.count) guide.advance(step)
+    else if (step === 'delete-submit' && count !== tutorial.value.count) guide.returnTo('delete-count')
+  }, { flush: 'post' })
+}
+const defaultTaskName = tutorialDocument ? '2VT4 DELETE' : `LEADOPT_${new Date().toISOString().slice(0, 19).replace('T', '_').replace(/:/g, '')}`
 const hasContextLigand = computed(() => Boolean(store.context?.generation_reference))
 const hasReferenceLigand = computed(() => Boolean(hasContextLigand.value || (engine.value === 'epso' && ligandDatasetId.value)))
 const ligandLabel = computed(() => {
   if (engine.value === 'epso' && ligandOverrideLabel.value) return ligandOverrideLabel.value
   return hasContextLigand.value ? translate('platform.usingReferenceLigandFromProteinContext') : translate('platform.referenceLigandIsRequired')
 })
+const deleteReady = computed(() => linkedEditor.value || isProteinContextReady(store.context, 'delete'))
+const inputHint = computed(() => {
+  if ((!linkedEditor.value && store.guestValidationPending))
+    return L('访客的计算名额正用于模型检查。可以继续编辑，检查结束后即可提交。', 'Model checks are using your guest job slot. Keep editing while they finish. Submission will unlock automatically.')
+  if (!hasReferenceLigand.value) return L('请先选择参考配体。', 'Select a reference ligand.')
+  if (engine.value === 'epso' && ligandDatasetId.value && !referenceMolfile.value)
+    return previewLoading.value ? translate('platform.loading') : L('请重新选择可用的种子 SDF。', 'Reselect a valid seed SDF.')
+  if (!isProteinContextReady(store.context, engine.value === 'epso' && ligandDatasetId.value ? undefined : engine.value))
+    return store.context?.compatibility?.models[engine.value]?.status === 'pending'
+      ? L('正在检查模型输入，通过后即可继续。', 'Checking model inputs. Wait for validation to finish.')
+      : L('请在蛋白环境中查看模型检查结果，或选择其他环境。', 'Check model compatibility in the Protein Context or select another Context.')
+  if (engine.value === 'delete' && !deleteEditor.value?.getState().canSubmit)
+    return L('请在配体编辑器中完成本轮编辑并检查所选原子。', 'Complete this edit in the ligand editor and check the selected atoms.')
+  if (engine.value === 'epso' && objectives.value.some(o => objectiveProblem(o)))
+    return L('请检查优化目标的范围、权重和软化参数。', 'Check the objective bounds, weights and softness.')
+  return ''
+})
 const canSubmit = computed(() =>
   Boolean(
-    !restoring.value && !restoreFailed.value && !nameTooLong(taskName.value) && store.context
+    (linkedEditor.value || !store.guestValidationPending) && !restoring.value && !restoreFailed.value && !nameTooLong(taskName.value) && store.context
     && isProteinContextReady(store.context, engine.value === 'epso' && ligandDatasetId.value ? undefined : engine.value)
     && hasReferenceLigand.value
+    && (engine.value !== 'epso' || !ligandDatasetId.value || (!previewLoading.value && !!referenceMolfile.value))
     && (engine.value !== 'epso' || objectives.value.every(objective => !objectiveProblem(objective)))
     && (engine.value === 'epso' || deleteEditor.value?.getState().canSubmit)
     && Number.isInteger(Number(numMolecules.value))
@@ -380,47 +427,65 @@ const canSubmit = computed(() =>
 )
 
 function syncDeleteState(next: DeleteEditState) {
+  if (tutorial.value && next.ready && engine.value === 'delete' && guide.step.value.startsWith('delete-')) {
+    checkCandidate(Boolean(next.tutorialMatch), next.dirty, next.mode)
+    if (next.dirty && !next.tutorialMatch && guide.step.value === 'delete-site') {
+      guide.recovery.value = { label: ['恢复第 5 个方案', 'Restore option 5'], run: () => { void deleteEditor.value?.restoreExample() } }
+    }
+  }
   editorState.value = { strategy: next.mode, selected_node_count: Object.values<number>(next.selectedNodes).reduce((sum, count) => sum + count, 0), selected_node_elements: next.selectedNodes, deleted_node_count: next.deletedNodeCount, has_unsaved_edit: next.dirty }
 }
 
+let contextRequest = 0
 async function loadContext(contextId = String(route.query.protein_context_id || ''), ligandId = '') {
   if (!contextId) return
-  if (linkedEditor.value && contextId !== editSession.value?.state.assets.protein_context_id) { error.value = L('请返回会话更换 Context。', 'Return to the conversation to change the Context.'); return false }
+  const request = ++contextRequest
+  referencePreviewRequest++
+  if (linkedEditor.value && contextId !== editSession.value?.state.assets.protein_context_id) { error.value = L('请返回会话更换蛋白环境。', 'Return to the conversation to change the Context.'); return false }
   try {
     const context = (await getProteinContext(contextId)).data
-    if (!active) return false
+    if (!active || request !== contextRequest) return false
+    ligandDatasetId.value = ligandId
+    ligandOverrideLabel.value = ligandId ? L('正在读取种子…', 'Loading seed…') : ''
+    referenceMolfile.value = ''
     store.setContext(context)
     if (!isProteinContextReady(context) || !contextReceptorFile(context)) {
       error.value = translate('platform.structureNotReady')
       return false
     }
-    ligandDatasetId.value = ligandId
-    ligandOverrideLabel.value = ''
     await nextTick()
     if (!active) return false
-    await viewer.value?.loadContext(context)
-    if (!active) return false
-    if (engine.value === 'epso' && hasReferenceLigand.value && !await refreshReferencePreview()) return false
+    const override = engine.value === 'epso' && !!ligandId
+    const [preview] = await Promise.all([
+      engine.value === 'epso' && hasReferenceLigand.value ? refreshReferencePreview() : true,
+      viewer.value?.loadContext(override ? { ...context, generation_reference: null } : context),
+    ])
+    if (!active || !preview || contextId !== store.contextId) return false
     return true
   } catch (exception: any) {
-    if (!active) return false
-    store.clear()
+    if (!active || request !== contextRequest) return false
+    // A missing 3D renderer does not invalidate the archived 2D editor input.
+    if (!tutorialDocument || store.contextId !== contextId) store.clear()
     error.value = displayErrorMessage(exception, translate('platform.failedToLoadProteinContext'))
   }
 }
 
 async function selectContext(contextId: string) {
   if (contextId === store.contextId) return
+  if (tutorialDocument && contextId !== ids.b) {
+    guide.hint('本例使用 B 的对接姿态，已保留对应的 2VT4 环境。', 'This case uses the docked pose of B. Its 2VT4 context is still selected.')
+    return
+  }
   error.value = ''
-  if (!contextId) store.clear()
-  else await loadContext(contextId, ligandDatasetId.value)
+  if (!contextId) { contextRequest++; referencePreviewRequest++; store.clear() }
+  else if (!await loadContext(contextId, ligandDatasetId.value) && contextId !== store.contextId) return
   await router.replace({ path: '/molopt', query: { ...route.query, protein_context_id: contextId || undefined, engine: engine.value } })
 }
 watch(() => route.query.protein_context_id, value => {
   const id = String(value || '')
   if (id === store.contextId) return
-  if (!id) store.clear()
-  else void loadContext(id)
+  if (!id) { contextRequest++; referencePreviewRequest++; store.clear() }
+  else void loadContext(id, engine.value === 'epso' ? String(route.query.ligand_dataset_id || '') : '')
 })
 async function handleStaleContext(exception: any) {
   const detail = exception?.response?.data?.detail
@@ -430,12 +495,16 @@ async function handleStaleContext(exception: any) {
     contextRefresh.value++
     await router.replace({ query: { ...route.query, protein_context_id: undefined } })
   }
-  error.value = L('所选 Protein Context 已失效，请重新选择。其他参数已保留。', 'The selected Protein Context is no longer available. Select another one; other parameters have been kept.')
+  error.value = L('所选蛋白环境已失效，请重新选择。其他参数已保留。', 'The selected Protein Context is no longer available. Select another one; other parameters have been kept.')
   return true
 }
 
 function createContext() {
   router.push({ path: '/protein-preparation', query: { next: '/molopt', module: engine.value } })
+}
+
+function rememberSeed(id: string) {
+  if (route.query.ligand_dataset_id) void router.replace({ query: { ...route.query, ligand_dataset_id: id || undefined } })
 }
 
 async function uploadLigand(file: File) {
@@ -446,6 +515,7 @@ async function uploadLigand(file: File) {
       file,
       fileRole: 'ligand_input',
     })
+    rememberSeed(response.data.id)
     ligandDatasetId.value = response.data.id
     ligandOverrideLabel.value = response.data.name
     if (engine.value === 'epso') await refreshReferencePreview()
@@ -455,6 +525,7 @@ async function uploadLigand(file: File) {
 }
 
 async function selectDataset(payload: { id: string | number; name: string }) {
+  rememberSeed(String(payload.id))
   ligandDatasetId.value = String(payload.id)
   ligandOverrideLabel.value = payload.name
   selectorOpen.value = false
@@ -476,6 +547,7 @@ async function refreshReferencePreview() {
   if (!store.contextId || !hasReferenceLigand.value) return false
   const request = ++referencePreviewRequest
   const ligandId = ligandDatasetId.value
+  referenceMolfile.value = ''
   previewLoading.value = true
   error.value = ''
   try {
@@ -484,6 +556,8 @@ async function refreshReferencePreview() {
       const dataset = (await getBackendDataset(ligandId)).data
       const file = dataset.files.length === 1 ? dataset.files[0] : undefined
       if (!file || !file.original_filename.toLowerCase().endsWith('.sdf')) throw new Error(translate('platform.bindingReferenceUnavailable'))
+      if (!active || request !== referencePreviewRequest) return false
+      ligandOverrideLabel.value = dataset.name
       datasetId = ligandId
       fileId = file.id
     } else {
@@ -496,11 +570,13 @@ async function refreshReferencePreview() {
     }
     const text = await (await downloadBackendDataset(datasetId, fileId)).data.text()
     if (!active || request !== referencePreviewRequest) return false
+    if (!text.trim()) throw new Error(translate('platform.bindingReferenceUnavailable'))
     referenceMolfile.value = text
     return true
   } catch (exception: any) {
     if (!active || request !== referencePreviewRequest) return false
     referenceMolfile.value = ''
+    if (ligandId) ligandOverrideLabel.value = translate('platform.bindingReferenceUnavailable')
     error.value = displayErrorMessage(exception, translate('platform.failedToPrepareReferenceLigand'))
     return false
   } finally {
@@ -543,8 +619,19 @@ async function submit() {
     })
     deleteEditor.value?.markSubmitted()
     await assistantPanel.value?.bindToJob(response.data.id)
-    await router.push({ path: '/dashboard', query: { job_id: response.data.id } })
+    await router.push({ path: tutorialDocument ? '/molopt/results' : '/dashboard', query: { job_id: response.data.id } })
   } catch (exception: any) {
+    if (tutorialDocument && guide.message.value && guide.step.value === 'delete-submit') {
+      guide.recovery.value = {
+        label: ['恢复示例参数', 'Restore example settings'],
+        run: () => {
+          sampling.value = { ...deleteDefaults }
+          guide.message.value = undefined
+          guide.recovery.value = undefined
+        },
+      }
+      return
+    }
     if (!await handleStaleContext(exception)) error.value = displayErrorMessage(exception, translate('platform.submitFailed'))
   } finally {
     submitting.value = false
@@ -553,7 +640,40 @@ async function submit() {
 
 async function initialize() {
   const id = String(route.query.restore_job_id || '')
-  if (!id) { engine.value = route.query.engine === 'epso' ? 'epso' : 'delete'; await loadContext(); return }
+  if (!id) {
+    if (tutorialDocument) {
+      try { tutorial.value = await loadEditor() }
+      catch (exc) { error.value = displayErrorMessage(exc); return }
+      if (!active) return
+      if (['delete-fragment', 'delete-count', 'delete-submit'].includes(guide.step.value)) {
+        initialDeleteEdit.value = { contextId: ids.b, edit: { mode: 'r_group', candidate_id: tutorial.value.candidate.id } }
+        if (guide.step.value === 'delete-submit') numMolecules.value = tutorial.value.count
+      }
+    }
+    engine.value = route.query.engine === 'epso' ? 'epso' : 'delete'
+    const seed = engine.value === 'epso' ? String(route.query.ligand_dataset_id || '') : ''
+    if (seed) activeView.value = 'ligand'
+    const key = exampleRuns.find(item => item === route.query.example)
+    if (key && route.query.protein_context_id) {
+      try {
+        const { runs, epso } = await exampleManifest()
+        if (!active) return
+        if (engine.value === 'epso') {
+          numMolecules.value = epso.parameters.num_molecules
+          optimizer.value = epso.parameters.optimizer
+          objectives.value = epso.parameters.objectives
+        } else {
+          const { edit, num_molecules, engine: _, ...settings } = runs[key === 'ecloudgen' ? 'delete-1' : key].generation
+          numMolecules.value = num_molecules
+          sampling.value = settings
+          if (!route.query.candidate && key !== 'ecloudgen')
+            initialDeleteEdit.value = { contextId: String(route.query.protein_context_id), edit }
+        }
+      } catch (exc) { error.value = displayErrorMessage(exc); return }
+    }
+    await loadContext(String(route.query.protein_context_id || ''), seed)
+    return
+  }
   store.clear()
   try {
     const job = (await getBackendJob(id)).data
@@ -562,6 +682,10 @@ async function initialize() {
     const contextId = job.params.protein_context_id
     const edit = params?.edit
     if (job.job_type === 'property_optimization' && params?.engine === 'epso' && contextId) {
+      if (!Array.isArray(params.objectives) || !params.objectives.length || !Number.isInteger(params.num_molecules)
+        || params.num_molecules < 1 || !Number.isInteger(params.optimizer?.seed)) {
+        throw new Error(translate('platform.restoreTaskUnavailable'))
+      }
       engine.value = 'epso'
       objectives.value = params.objectives
       optimizer.value = params.optimizer
@@ -608,14 +732,16 @@ async function initialize() {
     if (!active) return
     engine.value = 'delete'
     initialDeleteEdit.value = { contextId, edit }
-    for (const key of Object.keys(sampling.value)) {
-      if (!key.endsWith('_threshold') && params[key] != null) sampling.value[key] = params[key]
-    }
+    const inputs = job.tasks.find(task => task.task_code === 'property_optimization')?.input_payload
+    const saved = savedSampling(sampling.value, params, inputs)
+    if (!saved) throw new Error(L('原采样参数缺失或不一致，请新建任务并核对参数。', 'Original sampling settings are missing or inconsistent. Start a new task and review the settings.'))
+    sampling.value = saved
     taskName.value = job.params.job_name || job.params.name || ''
     numMolecules.value = params.num_molecules
     if (!await loadContext(contextId, ligandId)) throw new Error(error.value)
     if (!active) return
-    if (job.params.structure_context?.protein_file_id !== contextReceptorFile(store.context)) {
+    if (job.params.structure_context?.protein_file_id !== contextReceptorFile(store.context)
+      || !matchesSavedReference(store.context, job.params.structure_context)) {
       throw new Error(translate('platform.restoreTaskUnavailable'))
     }
     ligandOverrideLabel.value = ligand?.name || ''
@@ -643,6 +769,10 @@ watch(engine, value => {
   error.value = ''
   activeView.value = value === 'epso' ? 'protein' : 'ligand'
   if (value === 'delete') deleteEditorOpened.value = true
+  if (tutorialDocument && value !== 'delete') {
+    guide.hint('本例仅归档了 DELETE 优化结果，请切回 DELETE。', 'Only DELETE results were archived. Switch back to DELETE.')
+    return
+  }
   if (!restoring.value && !linkedEditor.value) void router.replace({ query: { ...route.query, engine: value } })
   if (value === 'epso' && store.context) void refreshReferencePreview()
 })
@@ -659,16 +789,16 @@ onMounted(async () => {
     await loadContext(editSession.value.state.assets.protein_context_id)
   } catch (exception: any) { error.value = displayErrorMessage(exception, translate('platform.editorMessages.loadFailed')); restoreFailed.value = true }
 })
-onBeforeUnmount(() => { active = false })
+onBeforeUnmount(() => { active = false; stopContextPolling() })
 </script>
 
 <style scoped>
 .objective-section {
-  @apply rounded-lg border border-slate-200 bg-white p-3;
+  @apply border-t pt-4;
 }
 
 .objective-card {
-  @apply overflow-hidden rounded-lg border border-slate-200 bg-white focus-within:border-blue-300;
+  @apply overflow-hidden rounded-md border bg-card focus-within:border-blue-300;
 }
 
 .objective-field {

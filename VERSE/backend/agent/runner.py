@@ -1,5 +1,6 @@
 """One bounded ledger for streamed and ordinary Agent calls."""
 import copy
+import hashlib
 import math
 import asyncio
 import json
@@ -10,7 +11,10 @@ from contextlib import asynccontextmanager
 from dataclasses import asdict, dataclass, field, replace
 from importlib.metadata import version
 
-from pydantic_ai.messages import ModelMessagesTypeAdapter, RetryPromptPart, ToolCallPart
+from pydantic_ai.messages import (
+    ModelMessagesTypeAdapter, ModelRequest, ModelResponse, RetryPromptPart, TextPart,
+    ToolCallPart, ToolReturnPart, UserPromptPart,
+)
 from pydantic_ai.models.wrapper import WrapperModel
 from pydantic_ai.usage import RunUsage, UsageLimits
 
@@ -42,6 +46,12 @@ class Budget:
         return replace(budget, model_window=window or 0, context_max_input_tokens=cap,
                        context_target_tokens=min(budget.context_target_tokens, cap))
 
+    @property
+    def input_target(self):
+        if self.model_window:
+            return min(self.context_target_tokens, self.model_window - self.request_output - 1024)
+        return self.context_target_tokens
+
     def __post_init__(self):
         for name, ceiling in {"request_output": 8192, "turn_output": 32768, "requests": 16,
                               "tools": 24, "seconds": 3600, "lease_seconds": 3660,
@@ -60,37 +70,88 @@ def estimate_tokens(value):
     return math.ceil(sum(1 if ord(c) < 128 else 3 for c in text) / 3)
 
 
-def compact_messages(messages, target, session_id=None, investigation=None, byte_target=None):
+_PROTECTED_TOOLS = {"read_skill", "get_capabilities", "inspect_session_protein", "read_project_knowledge"}
+
+
+def _compact_reference(tool, data):
+    """Keep identifiers, constraints and cursors intact when a large result needs a summary."""
+    if tool == "read_skill" or not isinstance(data, dict):
+        return data
+    if tool == "get_capabilities":
+        summary = {k: data[k] for k in ("protocol_version", "tarpass") if k in data}
+        for key in ("generators", "workflow_templates"):
+            summary[key] = {name: {k: v for k, v in spec.items() if k != "description"}
+                            for name, spec in data.get(key, {}).items()}
+    elif tool == "inspect_session_protein":
+        summary = {k: v for k, v in data.items() if k in {
+            "protein_context_id", "prepared_receptor_id", "source_file_id", "source_sha256",
+            "status", "next_step", "editor_available", "site", "capabilities", "compatibility",
+            "chain_count", "residue_count", "waters", "inventory_error", "chemistry_status"}}
+        for key in ("chains", "chain_metadata", "residues", "ligands", "preparation_components"):
+            if key in data:
+                summary[key] = data[key][:2]
+                summary[key + "_returned"] = len(data[key])
+    else:
+        summary = {k: data[k] for k in ("protocol_version", "source_ids", "next_offset") if k in data}
+        summary["evidence"] = [{k: v for k, v in item.items() if k != "content"}
+                               for item in data.get("evidence", [])]
+    summary.update({k: data[k] for k in ("error", "error_code") if k in data})
+    return {**summary, "compacted": True, "note": "Re-read the original tool result for omitted details."}
+
+
+def _message_bytes(messages, instructions_counted):
+    # PydanticAI also copies the request instructions into ModelRequest.instructions.
+    exclude = {"__all__": {"instructions"}} if instructions_counted else None
+    return ModelMessagesTypeAdapter.dump_json(messages, exclude=exclude)
+
+
+def compact_messages(messages, target, session_id=None, investigation=None, byte_target=None, *, instructions_counted=False):
     messages = copy.deepcopy(messages)
     def oversized():
-        serialized = ModelMessagesTypeAdapter.dump_json(messages)
+        serialized = _message_bytes(messages, instructions_counted)
         return estimate_tokens(serialized.decode()) > target or (byte_target is not None and len(serialized) > byte_target)
-    from pydantic_ai.messages import ToolReturnPart, TextPart, UserPromptPart, ModelRequest, ModelResponse
-    if session_id and messages:
-        for part in messages[0].parts:
-            if not isinstance(part, UserPromptPart) or not isinstance(part.content, str):
-                continue
+
+    # The current prompt can be followed by several tool exchanges or validation retries.
+    current = next(((index, part) for index in reversed(range(len(messages)))
+                    for part in messages[index].parts if isinstance(part, UserPromptPart)), None)
+    if current:
+        index, part = current
+        if session_id and isinstance(part.content, str):
             try:
                 prompt = json.loads(part.content)
             except ValueError:
-                continue
-            if not isinstance(prompt, dict) or not {'question', 'session'} <= prompt.keys() or prompt.keys() - {'question', 'session', 'available_skills', 'available_protein_files'}:
-                continue
-            state = prompt['session']
-            if not isinstance(state, dict) or state.get('id') != session_id:
-                continue
-            if investigation:
-                state['diagnostic_investigation'] = copy.deepcopy(investigation)
-                part.content = json.dumps(prompt, ensure_ascii=False)
-            # Only backend-packaged historical turns are removable; the current
-            # question and authoritative scientific snapshot remain intact.
-            while state.get('turns') and oversized():
-                state['turns'].pop(0)
-                part.content = json.dumps(prompt, ensure_ascii=False)
-    for message in messages[1:-1]:
+                prompt = None
+            allowed = {"question", "session", "available_skills", "available_protein_files",
+                       "module", "previous_tool_evidence", "planning_context"}
+            packaged = isinstance(prompt, dict) and "question" in prompt and prompt.keys() <= allowed
+            state = prompt.get("session") if packaged else None
+            if isinstance(state, dict) and state.get("id") == session_id:
+                if investigation:
+                    state["diagnostic_investigation"] = copy.deepcopy(investigation)
+                    part.content = json.dumps(prompt, ensure_ascii=False)
+                turns = state.get("turns")
+                while isinstance(turns, list) and turns and oversized():
+                    turns.pop(0)
+                    part.content = json.dumps(prompt, ensure_ascii=False)
+        while index >= 2 and oversized():
+            request, response = messages[:2]
+            if not (isinstance(request, ModelRequest) and len(request.parts) == 1
+                    and isinstance(request.parts[0], UserPromptPart)
+                    and isinstance(response, ModelResponse) and len(response.parts) == 1
+                    and isinstance(response.parts[0], TextPart)):
+                break
+            del messages[:2]
+            index -= 2
+    for message in messages[1:]:
         for part in message.parts:
             if not oversized():
                 return messages
+            if isinstance(part, ToolReturnPart) and part.tool_name in _PROTECTED_TOOLS:
+                if estimate_tokens(part.content) > 512:
+                    part.content = _compact_reference(part.tool_name, part.content)
+                continue
+            if message is messages[-1]:
+                continue
             if isinstance(part, ToolReturnPart) and estimate_tokens(part.content) > 512:
                 if part.tool_name == "query_results" and isinstance(part.content, dict) and "summary" in part.content:
                     part.content = {**part.content, "rows": part.content["rows"][:1],
@@ -102,7 +163,7 @@ def compact_messages(messages, target, session_id=None, investigation=None, byte
                         if key not in {"lines", "tasks"}}
                     if isinstance(tasks, list):
                         # A failed task's reason stays: its code and the last line of its error.
-                        part.content["tasks"] = [{key: task.get(key) for key in ("task_code", "status", "error_code", "error_last_line", "ref")}
+                        part.content["tasks"] = [{key: task.get(key) for key in ("task_code", "engine", "result_count", "status", "error_code", "error_last_line", "ref")}
                                                  for task in tasks if isinstance(task, dict)]
                     part.content.update(compacted=True, note="Re-read the source and line range for original evidence.")
                 else:
@@ -117,7 +178,8 @@ def compact_messages(messages, target, session_id=None, investigation=None, byte
         if isinstance(response, ModelResponse) and isinstance(request, ModelRequest):
             calls = [p.tool_call_id for p in response.parts if isinstance(p, ToolCallPart)]
             returns = [p.tool_call_id for p in request.parts if isinstance(p, ToolReturnPart)]
-            if calls and sorted(calls) == sorted(returns) and len(returns) == len(request.parts):
+            protected = any(isinstance(p, ToolReturnPart) and p.tool_name in _PROTECTED_TOOLS for p in request.parts)
+            if not protected and calls and sorted(calls) == sorted(returns) and len(returns) == len(request.parts):
                 # Drop only a completed exchange, including its reasoning as a
                 # whole. Never edit signed reasoning or leave orphaned tools.
                 del messages[index:index + 2]
@@ -125,6 +187,11 @@ def compact_messages(messages, target, session_id=None, investigation=None, byte
         index += 1
     # Keep the original request and latest exchange. Oversize protected data fails closed.
     return messages
+
+
+def tool_arguments_hash(arguments):
+    # Preserve the audit format used for named PydanticAI tool arguments.
+    return hashlib.sha256(json.dumps([(), arguments], sort_keys=True, default=str).encode()).hexdigest()
 
 
 def usage_snapshot(usage):
@@ -153,6 +220,27 @@ def presentation_available(deps):
             and deps.deadline - time.monotonic() > seconds + 15)
 
 
+def _validation_summary(part):
+    from backend.agent.diagnostics import redact
+    if isinstance(part.content, str):
+        # Some ModelRetry prompts embed the original question alongside the error code.
+        message = part.content.strip()
+        if message.startswith("{"):
+            try:
+                message = json.loads(message).get("error")
+            except ValueError:
+                return "Invalid output"
+        if not isinstance(message, str) or not message.strip():
+            return "Invalid output"
+        return redact(message.splitlines()[0].split("[type=", 1)[0].strip())[:200]
+    # Validation errors may contain raw user input and provider context.
+    issues = []
+    for error in part.content[:4]:
+        path = ".".join(map(str, error.get("loc", ())))
+        issues.append(f"{path or 'output'} ({error['type']})")
+    return redact(", ".join(issues))[:200]
+
+
 def diagnostic(deps):
     requests = [r for s in deps.stages for r in s["requests"]]
     ledger = usage_snapshot(deps.usage)
@@ -174,7 +262,77 @@ def diagnostic(deps):
             "budget": asdict(deps.budget), "runtime_version": version("pydantic-ai-slim"),
             "tool_attempts": getattr(deps, "tool_attempts", 0),
             "tool_completed": sum(bool(t.get("completed")) for t in deps.tool_audit),
+            "tool_retries": sum(max((r.get("tool_retries", 0) for r in s["requests"]), default=0) for s in deps.stages),
+            "validation_retry_errors": [error for s in deps.stages for error in s.get("validation_retry_errors", [])][-8:],
             "output_validation_retries": sum(max((r["validation_retries"] for r in s["requests"]), default=0) for s in deps.stages)}
+
+
+def turn_metrics(audit):
+    """Sum sent requests across attempt snapshots, never cumulative budget ledgers."""
+    stages = {}
+    requests = {}
+    for attempt in [*audit.get("attempts", {}).values(), audit]:
+        for stage in attempt.get("diagnostic", {}).get("stages", []):
+            name = stage["stage"]
+            stage_key = stage.get("id") or id(stage)
+            if stage_key not in stages or "elapsed_ms" not in stages[stage_key]:
+                stages[stage_key] = stage
+            for row in stage.get("requests", []):
+                if not row.get("sent", "elapsed_ms" in row):
+                    continue
+                key = row.get("request_id") or id(row)
+                # A checkpoint may also appear as a completed request.
+                if key not in requests or "elapsed_ms" in row:
+                    requests[key] = (name, row)
+
+    def summarize(records, rows):
+        failures = [stage["failure"] for stage in records if stage.get("failure")]
+        result = {
+            "requests": len(rows),
+            "failed_requests": sum(bool(r.get("failed") or r.get("interrupted") or r.get("generation_rejected")) for r in rows),
+            "failed_stages": len(failures),
+            "validation_failures": sum(bool(f.get("validation_errors") or f.get("error_code") in
+                                             {"AGENT_MODEL_OUTPUT_INVALID", "AGENT_DECISION_INVALID"}) for f in failures),
+            "validation_retries": sum(max((r.get("validation_retries", 0) for r in s["requests"]), default=0)
+                                      for s in records),
+            "usage_missing": sum(r.get("input_tokens") is None or r.get("output_tokens") is None for r in rows),
+        }
+
+        def total(key, values):
+            known = [v for v in values if v is not None]
+            result[key] = sum(known) if len(known) == len(values) else None
+            if len(known) != len(values):
+                result[key + "_missing"] = len(values) - len(known)
+                if known:
+                    result[key + "_known"] = sum(known)
+
+        total("stage_elapsed_ms", [s.get("elapsed_ms") for s in records])
+        total("elapsed_ms", [r.get("elapsed_ms", r.get("failure_elapsed_ms")) for r in rows])
+        for key in ("input_tokens", "output_tokens"):
+            total(key, [r.get(key) for r in rows])
+        reads, misses = [], []
+        for row in rows:
+            read, miss = row.get("cache_read_tokens"), row.get("cache_miss_tokens")
+            # Older SDK snapshots stored zero even without a cache counter.
+            if read == 0 and row.get("usage_source") == "sdk_normalized_provider" and not row.get("cache_read_observed"):
+                read = None
+            tokens = row.get("input_tokens")
+            if miss is None and tokens is not None and read is not None and tokens >= read:
+                miss = tokens - read
+            reads.append(read)
+            misses.append(miss)
+        total("cache_read_tokens", reads)
+        total("cache_miss_tokens", misses)
+        return result
+
+    result = summarize(list(stages.values()), [row for _, row in requests.values()])
+    result["stages"] = {
+        name: summarize([s for s in stages.values() if s["stage"] == name],
+                        [row for stage, row in requests.values() if stage == name])
+        for name in sorted({s["stage"] for s in stages.values()})
+    }
+    result["outcome"] = (audit.get("actual_commit_outcome") or {}).get("outcome")
+    return result
 
 
 class StageLimits(UsageLimits):
@@ -226,17 +384,18 @@ class AuditedModel(WrapperModel):
             "instructions": parameters.instruction_parts}
         fixed = estimate_tokens(fixed_payload)
         fixed_bytes = sum(len(json.dumps(value, ensure_ascii=False, default=str).encode()) for value in fixed_payload.values())
-        cap = min(self.deps.budget.context_target_tokens, self.deps.budget.context_max_input_tokens)
-        if self.deps.budget.model_window:
-            cap = min(cap, self.deps.budget.model_window - self.deps.budget.request_output - 1024)
+        cap = self.deps.budget.input_target
         investigating = any(s.metadata.name == 'failure-triage' for s in self.deps.active_skills) or any(
             t['tool'] in {'get_job_diagnostics', 'read_job_diagnostic'} for t in self.deps.tool_audit)
-        packed = compact_messages(messages, max(0, cap - fixed), (getattr(self.deps, 'session_context', None) or {}).get('id'),
-                                self.deps.diagnostic_state if investigating else None,
-                                max(0, self.deps.budget.context_bytes - fixed_bytes))
+        counted = bool(parameters.instruction_parts)
+        packed = compact_messages(
+            messages, max(0, cap - fixed), (self.deps.session_context or {}).get('id'),
+            self.deps.diagnostic_state if investigating else None,
+            max(0, self.deps.budget.context_bytes - fixed_bytes), instructions_counted=counted,
+        )
 
-        self.stage['context_compaction'] = {'before_bytes': len(ModelMessagesTypeAdapter.dump_json(messages)),
-            'after_bytes': len(ModelMessagesTypeAdapter.dump_json(packed))}
+        self.stage['context_compaction'] = {'before_bytes': len(_message_bytes(messages, counted)),
+            'after_bytes': len(_message_bytes(packed, counted))}
         return packed
 
     async def checkpoint(self, row):
@@ -253,15 +412,21 @@ class AuditedModel(WrapperModel):
         self.limits.check_before_request(self.deps.usage)
         if getattr(self.deps, "tool_attempts", 0) > self.deps.budget.tools:
             raise RunFailure("AGENT_TOOL_LIMIT", allowed=self.deps.budget.tools, used=self.deps.tool_attempts)
-        sizes = {"messages": len(ModelMessagesTypeAdapter.dump_json(messages)),
+        serialized = _message_bytes(messages, bool(parameters.instruction_parts))
+        sizes = {"messages": len(serialized),
                  "tools": len(json.dumps([{"name": t.name, "description": t.description, "schema": t.parameters_json_schema} for t in parameters.function_tools], ensure_ascii=False).encode()),
                  "output": len(json.dumps({"object": parameters.output_object.json_schema if parameters.output_object else None,
                      "tools": [{"name": t.name, "description": t.description, "schema": t.parameters_json_schema} for t in parameters.output_tools]}, ensure_ascii=False).encode()),
                  "instructions": len(json.dumps(parameters.instruction_parts, default=str, ensure_ascii=False).encode())}
-        retries = sum(isinstance(p, RetryPromptPart) for m in messages for p in m.parts)
+        output_tools = [tool.name for tool in parameters.output_tools]
+        retries = [part for message in messages for part in message.parts if isinstance(part, RetryPromptPart)]
+        validation = [part for part in retries if not part.tool_name or part.tool_name in output_tools]
+        if validation:
+            self.stage["validation_retry_errors"] = [_validation_summary(part) for part in validation[-8:]]
         row = {"request_id": str(uuid.uuid4()), "sequence": len(self.stage["requests"]) + 1, "model": self.model_name, "provider": self.system,
                "prompt_bytes": sizes, "input_tokens": None, "output_tokens": None,
-               "validation_retries": retries, "finish_reason": None, "output_tool_names": [t.name for t in parameters.output_tools]}
+               "validation_retries": len(validation), "tool_retries": len(retries) - len(validation),
+               "finish_reason": None, "output_tool_names": output_tools}
         self.stage["requests"].append(row)
         if sum(sizes.values()) > self.deps.budget.context_bytes:
             raise RunFailure("AGENT_CONTEXT_TOO_LARGE", limit="context_bytes", allowed=self.deps.budget.context_bytes, used=sum(sizes.values()))
@@ -269,8 +434,7 @@ class AuditedModel(WrapperModel):
         if remaining <= 0:
             raise RunFailure("AGENT_OUTPUT_LIMIT", limit="output_tokens_limit", allowed=self.limits.output_tokens_limit, used=self.deps.usage.output_tokens + self.deps.unknown_output_reserved)
         row["output_allowance"] = min(self.deps.budget.request_output, remaining)
-        serialized = ModelMessagesTypeAdapter.dump_json(messages).decode()
-        estimated = estimate_tokens(serialized) + math.ceil(sum(v for k, v in sizes.items() if k != "messages") / 3)
+        estimated = estimate_tokens(serialized.decode()) + math.ceil(sum(v for k, v in sizes.items() if k != "messages") / 3)
         cap = self.deps.budget.context_max_input_tokens
         if self.deps.budget.model_window:
             cap = min(cap, self.deps.budget.model_window - row["output_allowance"] - 1024)
@@ -279,7 +443,17 @@ class AuditedModel(WrapperModel):
         if estimated > cap:
             raise RunFailure("AGENT_CONTEXT_TOO_LARGE", limit="input_tokens_estimated", allowed=cap, used=estimated)
         settings = settings or {}
-        extra = settings.get("extra_body", {})
+        # The provider's entire batch counts against the hard limit before tools run.
+        if any(tool.name == 'search_session_history' for tool in parameters.function_tools):
+            settings = {**settings, 'parallel_tool_calls': False}
+        extra = settings.get("extra_body") or {}
+        thinking = extra.get("thinking_budget")
+        allowance = row["output_allowance"]
+        if thinking is not None:
+            available = allowance - 1024 if allowance > 1024 else max(1, allowance // 2)
+            if thinking > available:
+                extra = {**extra, "thinking_budget": available}
+                settings = {**settings, "extra_body": extra}
         row["reasoning"] = {"effort": settings.get("openai_reasoning_effort"),
             "thinking": extra.get("thinking", extra.get("enable_thinking")),
             "budget_tokens": extra.get("thinking_budget")}
@@ -287,7 +461,16 @@ class AuditedModel(WrapperModel):
 
     def finish(self, row, response, started):
         if response is not None:
-            row.update(cache_read_tokens=response.usage.cache_read_tokens, cache_write_tokens=response.usage.cache_write_tokens)
+            usage = response.usage
+            # SDK defaults absent counters to zero. Only trust an explicit zero.
+            read = usage.cache_read_tokens or usage.details.get("cached_tokens")
+            if read is None:
+                read = usage.details.get("prompt_cache_hit_tokens")
+            row.update(cache_read_tokens=read, cache_write_tokens=usage.cache_write_tokens)
+            if read == 0:
+                row["cache_read_observed"] = True
+            if "prompt_cache_miss_tokens" in usage.details:
+                row["cache_miss_tokens"] = usage.details["prompt_cache_miss_tokens"]
         if "elapsed_ms" in row:
             if response is not None:
                 for key in ("input_tokens", "output_tokens"):
@@ -325,6 +508,14 @@ class AuditedModel(WrapperModel):
                 self.deps.budget_exceeded = True
             self.deps.tool_attempts = getattr(self.deps, "tool_attempts", 0) + row["tool_attempts"]
 
+    def _check_response(self, response):
+        stalled = self.deps.stalled_tool_calls
+        if stalled and any(isinstance(p, ToolCallPart) and
+                           (p.tool_name, tool_arguments_hash(p.args_as_dict())) in stalled for p in response.parts):
+            raise RunFailure("AGENT_TOOL_LOOP")
+        if response.finish_reason == "length":
+            raise RunFailure("AGENT_OUTPUT_TRUNCATED")
+
     async def request(self, messages, model_settings, model_request_parameters):
         messages = self.request_messages(messages, model_request_parameters)
         row, settings = self.begin(messages, model_settings, model_request_parameters)
@@ -332,12 +523,13 @@ class AuditedModel(WrapperModel):
         try:
             await self.checkpoint(row)
             response = await self.wrapped.request(messages, settings, model_request_parameters)
-            if any(isinstance(p, ToolCallPart) and p.tool_name in getattr(self.deps, "stalled_tools", set()) for p in response.parts):
-                raise RunFailure("AGENT_TOOL_LOOP")
-            if response.finish_reason == "length":
-                raise RunFailure("AGENT_OUTPUT_TRUNCATED")
+            self._check_response(response)
             return response
+        except asyncio.CancelledError:
+            row["interrupted"] = True
+            raise
         except Exception as exc:
+            row["failed"] = True
             if response is not None:
                 # The SDK cannot account for a response rejected before it returns.
                 self.deps.usage.requests += 1
@@ -363,18 +555,22 @@ class AuditedModel(WrapperModel):
                 row["generation_rejected"] = True
             raise
         finally:
-            response = stream.get() if stream else None
-            self.finish(row, response, started)
-            if response and any(isinstance(p, ToolCallPart) and p.tool_name in getattr(self.deps, "stalled_tools", set()) for p in response.parts):
-                raise RunFailure("AGENT_TOOL_LOOP")
-            if response and response.finish_reason == "length":
-                raise RunFailure("AGENT_OUTPUT_TRUNCATED")
+            try:
+                response = stream.get() if stream else None
+                self.finish(row, response, started)
+                if response:
+                    self._check_response(response)
+            except BaseException:
+                row["failed"] = True
+                if "elapsed_ms" not in row:
+                    row["failure_elapsed_ms"] = round((time.monotonic() - started) * 1000)
+                raise
 
 
-async def run_agent(agent, prompt, deps, *, stage, event_handler=None):
+async def run_agent(agent, prompt, deps, *, stage, event_handler=None, message_history=None, instructions=None):
     initialize(deps)
     before = usage_snapshot(deps.usage)
-    final_check = stage.startswith('output_evidence')
+    final_check = stage in {'output_evidence', 'output_evidence_retry', 'post_commit_reply'}
     reserve_requests, reserve_tokens, reserve_seconds = (0, 0, 0) if final_check else evidence_reserve(deps)
     limits = StageLimits(request_limit=deps.budget.requests - reserve_requests,
         tool_calls_limit=deps.budget.tools, output_tokens_limit=deps.budget.turn_output - reserve_tokens)
@@ -389,6 +585,7 @@ async def run_agent(agent, prompt, deps, *, stage, event_handler=None):
     started = time.monotonic()
     try:
         result = await asyncio.wait_for(agent.run(prompt, deps=deps, usage=deps.usage,
+            message_history=message_history, instructions=instructions,
             model=AuditedModel(agent.model, deps, record, limits), usage_limits=limits,
             event_stream_handler=event_handler), timeout=max(0, deps.deadline - time.monotonic() - reserve_seconds))
         if getattr(deps, "budget_exceeded", False):
@@ -413,7 +610,6 @@ async def run_agent(agent, prompt, deps, *, stage, event_handler=None):
 
 
 if __name__ == "__main__":
-    import hashlib
     from pathlib import Path
     print(json.dumps({"budget": asdict(Budget()), "runtime_version": version("pydantic-ai-slim"),
         "runner_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest()}, indent=2))

@@ -1,9 +1,30 @@
 """Execution integrity uses persisted resources, never the conversation."""
+import hashlib
+import json
 import uuid
 from pathlib import Path
 from backend.services.jobs import get_owned_dataset, get_dataset_files
 from backend.services.workflows import WorkflowError
 from genova_runtime.pdb2pqr_compat import file_sha256
+
+
+def _context_sha256(meta):
+    encoded = json.dumps(meta, sort_keys=True, ensure_ascii=False, separators=(",", ":"), default=str)
+    return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
+
+
+def compact_fingerprint(bound):
+    """Compare legacy bindings without changing the stored, signed proposal."""
+    if not bound or not any("context" in row for row in bound["resources"]):
+        return bound
+    resources = []
+    for row in bound["resources"]:
+        resource = dict(row)
+        meta = resource.pop("context", None)
+        if meta is not None:
+            resource["context_sha256"] = _context_sha256(meta)
+        resources.append(resource)
+    return {**bound, "resources": resources}
 
 
 def validate_resources(db, owner_id, resources):
@@ -13,7 +34,8 @@ def validate_resources(db, owner_id, resources):
         dataset = get_owned_dataset(db, uuid.UUID(resource["id"]), owner_id)
         if dataset.status == "archived":
             raise WorkflowError("RESOURCE_ARCHIVED", "The bound dataset has been archived", 409)
-        if resource.get("context") is not None and dataset.meta != resource["context"]:
+        if ("context_sha256" in resource and _context_sha256(dataset.meta) != resource["context_sha256"]
+                or resource.get("context") is not None and dataset.meta != resource["context"]):
             raise WorkflowError("INPUT_CHANGED", "Prepared Context changed", 409)
         files = {str(f.id): f for f in get_dataset_files(db, dataset.id)}
         expected_ids = {f['id'] for f in resource['files']}
@@ -87,7 +109,10 @@ def snapshot_inputs(db, owner_user_id, assets, values, revision, payload=None):
             files.append({"id": str(row.id), "sha256": row.sha256})
         if resource_id in pinned and {row["id"] for row in files} != pinned[resource_id]:
             raise WorkflowError("INPUT_UNAVAILABLE", "A bound file is unavailable", 409)
-        resources.append({"id": str(dataset.id), "files": files,
-                          "context": dataset.meta if dataset.kind in {"protein_context", "prepared_receptor"} else None,
-                          **({"pinned_files": True} if resource_id in pinned else {})})
+        resource = {"id": str(dataset.id), "files": files}
+        if dataset.kind in {"protein_context", "prepared_receptor"}:
+            resource["context_sha256"] = _context_sha256(dataset.meta)
+        if resource_id in pinned:
+            resource["pinned_files"] = True
+        resources.append(resource)
     return {"revision": revision, "resources": resources, "values": values}

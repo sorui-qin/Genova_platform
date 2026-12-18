@@ -88,7 +88,7 @@ for relative in ('src/online', 'src/input', 'src/output',
                  'delete_input/src/temp', 'delete_input/src/outputs/ply'):
     (DEST / MODEL.relative_to('/') / relative).mkdir(parents=True, exist_ok=True)
 
-# A build fails if known company identifiers remain in selected text files.
+# A build fails if known sensitive identifiers remain in selected text files.
 manifest = []
 for path in sorted(DEST.rglob('*')):
     if path.is_symlink() or not path.is_file():

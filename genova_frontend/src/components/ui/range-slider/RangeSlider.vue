@@ -223,7 +223,7 @@ onUnmounted(() => {
 }
 
 .range-track-active {
-  @apply absolute top-0 h-full bg-violet-500 rounded-full;
+  @apply absolute top-0 h-full bg-primary rounded-full;
 }
 
 .range-thumb {
@@ -243,16 +243,13 @@ onUnmounted(() => {
 }
 
 .range-thumb-inner {
-  @apply w-full h-full bg-white border-2 border-violet-500 rounded-full shadow-sm;
-  transition: all 0.15s ease;
+  @apply w-full h-full bg-card border border-primary rounded-full;
+  transition: background-color 250ms ease-out;
 }
 
-.range-thumb:hover .range-thumb-inner {
-  @apply scale-110 shadow-md;
-}
-
+.range-thumb:hover .range-thumb-inner,
 .range-thumb:active .range-thumb-inner {
-  @apply scale-125 shadow-lg border-violet-600;
+  background: var(--selection-bg);
 }
 
 .range-labels {

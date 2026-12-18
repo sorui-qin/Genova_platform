@@ -1,5 +1,5 @@
 <template>
-  <div class="flex h-full min-h-0 flex-col gap-2">
+  <div class="flex h-full min-h-0 flex-col gap-2" :aria-busy="tutorialDocument ? loading || (!flatView && !sceneReady && !renderError && !error) : undefined">
     <p v-if="loading" role="status" class="p-4 text-sm">{{ $t('platform.loading3dStructure') }}</p>
     <p v-if="error" role="alert" class="p-4 text-sm text-red-700">{{ error }}</p>
     <template v-if="initialized">
@@ -8,13 +8,21 @@
           <select v-model.number="recordIndex" class="border p-1" :disabled="loading"><option v-for="(record, index) in records" :key="record.source_index" :value="index">{{ record.source_index + 1 }}</option></select>
         </label>
         <button v-if="records.length < conformerTotal" :disabled="loading" class="text-blue-700" @click="moreConformers">{{ $t('platform.next') }}</button>
-        <label v-if="!ligandOnly && context?.reference"><input v-model="showReference" :disabled="loading" type="checkbox"> {{ $t('platform.bindingReference') }}</label>
+        <label v-if="!ligandOnly && context?.reference" :data-tour="tutorialDocument ? 'repeat-reference' : undefined"><input v-model="showReference" :disabled="loading" type="checkbox"> {{ $t('platform.bindingReference') }}</label>
         <span v-if="protein || (pose && !ligandOnly)">{{ $t(pose ? 'platform.poseOverlayLegend' : 'platform.bindingLegend') }}</span>
       </div>
       <p v-if="warning" role="status" class="text-sm text-amber-800">{{ warning }}</p>
       <p v-if="renderError" role="alert" class="text-sm text-red-700">{{ renderError }}</p>
       <div v-show="!loading && !error" class="flex min-h-0 flex-1 flex-col gap-3 sm:flex-row">
-        <drugflow_molstar ref="viewer" class="min-w-0 flex-1" :if_sequence_panel="false" :init_show_tree="false" :ligand_only="ligandOnly" :interaction_2d="!ligandOnly && pose && moleculeId ? interaction2d : null" @request-2d="request2d" @residue-select="focusResidue" @init-complete="viewerReady = true; renderScene()" />
+        <drugflow_molstar v-if="!flatView" ref="viewer" class="min-w-0 flex-1" :if_sequence_panel="false" :init_show_tree="false" :ligand_only="ligandOnly" :interaction_2d="!ligandOnly && pose && moleculeId ? interaction2d : null" @request-2d="request2d" @residue-select="focusResidue" @init-complete="viewerInitialized">
+          <template v-if="tutorialDocument" #structure-drawings>
+            <PoseDrawings :structures="flatStructures" />
+          </template>
+        </drugflow_molstar>
+        <div v-else class="min-w-0 flex-1 overflow-auto" data-tour-flat-view>
+          <p role="status" class="text-sm text-amber-800">{{ locale.startsWith('zh') ? '当前无法显示三维结构。下方按归档构象显示二维结构，不能查看空间叠合。' : 'The 3D viewer is unavailable. These are 2D drawings of the archived poses, without a spatial overlay.' }}</p>
+          <PoseDrawings :structures="flatStructures" />
+        </div>
         <aside v-if="pose && !ligandOnly" class="max-h-40 shrink-0 overflow-y-auto border-t pt-2 text-sm sm:max-h-none sm:w-56 sm:border-l sm:border-t-0 sm:pl-3 sm:pt-0">
           <h3 class="mb-2 font-medium">{{ $t('platform.bindingPlip') }}</h3>
           <p v-if="!hasInteractions">{{ $t('platform.notCalculatedUnavailable') }}<span v-if="interactionError">: {{ interactionError }}</span></p>
@@ -30,25 +38,54 @@
 </template>
 
 <script setup lang="ts">
+import { resultPath, type ExampleRun } from '@/api/examples'
+import { createPagePoller } from '@/utils/pagePolling'
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { translate } from '@/i18n'
+import { useI18n } from 'vue-i18n'
+import { tutorialDocument } from '@/tutorial/document'
+import PoseDrawings from '@/tutorial/v2/PoseDrawings.vue'
 import request from '@/utils/request'
 import drugflow_molstar from '@/components/molecule/drugflow_molstar.vue'
 import { displayErrorMessage } from '@/utils/requestError'
 
 const props = withDefaults(defineProps<{
-  jobId: string; resultId?: string; smiles?: string; moleculeId?: string
+  jobId: string; example?: ExampleRun; resultId?: string; smiles?: string; moleculeId?: string
   pose?: 'original' | 'docked'; visible?: boolean; compare?: boolean; ligandOnly?: boolean
+  restoreReference?: boolean
   interactions?: Record<string, string[]>; interactionError?: string
 }>(), { visible: true })
-const emit = defineEmits<{ availability: [value: { original?: boolean; docked?: boolean }] }>()
+const emit = defineEmits<{
+  referenceVisible: [visible: boolean]
+  selection: [value?: { pose: 'original' | 'docked'; source_index: number; version: string }]
+  availability: [value: { original?: boolean; docked?: boolean }] }>()
 type ContextFile = { format: string } & ({ dataset_id: string; file_id: string } | { job_id: string; task_code: string; key: string })
+const { locale } = useI18n()
 const viewer = ref<any>(null)
 const initialized = ref(false), viewerReady = ref(false)
 const loading = ref(true), sceneReady = ref(false), showReference = ref(false)
 const error = ref(''), warning = ref(''), renderError = ref('')
 const protein = ref(''), block = ref('')
 const otherBlock = ref('')
+const flatView = ref(tutorialDocument && !webglSupported())
+const flatReference = ref('')
+const flatStructures = computed(() => {
+  const files = [{ label: translate(props.pose === 'docked' ? 'platform.docked' : 'platform.original'), sdf: block.value }]
+  if (props.compare && otherBlock.value) files.push({ label: translate(props.pose === 'docked' ? 'platform.original' : 'platform.docked'), sdf: otherBlock.value })
+  if (showReference.value && flatReference.value) files.push({ label: translate('platform.referenceLigandLabel'), sdf: flatReference.value })
+  return files
+})
+function webglSupported() {
+  const canvas = document.createElement('canvas')
+  const context = canvas.getContext('webgl2') || canvas.getContext('webgl')
+  context?.getExtension('WEBGL_lose_context')?.loseContext()
+  return !!context
+}
+function viewerInitialized(ready: boolean) {
+  if (tutorialDocument && ready === false) flatView.value = true
+  viewerReady.value = true
+  void renderScene()
+}
 let otherVersion = '', otherIndex = -1, loadedMolecule = ''
 const loadedPoses = new Map<string, string>()
 let availabilityIdentity = ''
@@ -59,7 +96,7 @@ const recordIndex = ref(0), conformerTotal = ref(0)
 const selected = computed(() => records.value[recordIndex.value])
 const revision = ref(0)
 const interaction2d = ref<{ status: string; diagram?: any; error?: string }>({ status: 'not_requested' })
-let pollTimer: ReturnType<typeof setTimeout> | undefined
+let poller: ReturnType<typeof createPagePoller> | undefined
 let controller: AbortController | undefined
 let active = true, contextJob = '', selectionIdentity = '', artifactVersion = '', loadedProtein = '', loadedCandidate = '', loadedReference = ''
 let sceneWork = Promise.resolve()
@@ -87,7 +124,7 @@ async function textFor(url: string, params: Record<string, unknown>, version = '
   return text
 }
 const datasetText = (file: ContextFile) => 'job_id' in file
-  ? textFor(`/api/v1/jobs/${file.job_id}/artifact`, { task_code: file.task_code, key: file.key })
+  ? textFor(`${resultPath(file.job_id, props.example)}/artifact`, { task_code: file.task_code, key: file.key })
   : textFor(`/api/v1/datasets/${file.dataset_id}/download`, { file_id: file.file_id })
 const hasInteractions = computed(() => !!interaction2d.value.diagram || !!props.interactions)
 const interactionGroups = computed(() => {
@@ -100,25 +137,27 @@ const interactionGroups = computed(() => {
   return Object.entries(groups)
 })
 async function request2d(retry = false) {
+  if (tutorialDocument) return
   if (props.ligandOnly || !props.visible || !props.pose || !props.moleculeId || (!retry && !['not_requested', 'failed'].includes(interaction2d.value.status))) return
   const current = revision.value
-  const url = `/api/v1/jobs/${props.jobId}/postprocessing/interactions-2d`
+  const url = `${resultPath(props.jobId, props.example)}/postprocessing/interactions-2d`
   const params = { molecule_id: props.moleculeId, pose: props.pose }
   const stale = () => !active || !props.visible || current !== revision.value
-  clearTimeout(pollTimer)
+  poller?.dispose()
   interaction2d.value = { status: 'pending' }
   const fetchStatus = async (create: boolean) => {
     try {
       const response = create ? await request.post(url, params) : await request.get(url, { params })
       if (stale()) return
       interaction2d.value = response.data
-      if (['pending', 'queued', 'running'].includes(response.data.status)) pollTimer = setTimeout(() => { void fetchStatus(false) }, 1500)
+      if (['pending', 'queued', 'running', 'cancel_requested'].includes(response.data.status)) poller?.schedule()
       else if (!['succeeded', 'failed'].includes(response.data.status)) interaction2d.value = { status: 'failed', error: translate('platform.binding2dInputChanged') }
     } catch (exc: any) {
       if (!stale()) interaction2d.value = { status: 'failed', error: displayErrorMessage(exc, translate('platform.binding2dFailed')) }
     }
   }
-  await fetchStatus(true)
+  poller = createPagePoller(() => fetchStatus(false), () => !stale() && ['pending', 'queued', 'running', 'cancel_requested'].includes(interaction2d.value.status), 1500)
+  await fetchStatus(!props.example)
 }
 const residueLabel = (key: string) => { const [chain, name, number, insertion] = key.split('|'); return `${chain || '∅'}:${name}${number}${insertion || ''}` }
 function focusResidue(key: string) {
@@ -130,16 +169,23 @@ async function moreConformers() {
   const current = revision.value
   loading.value = true
   try {
-    const response = await request.get(`/api/v1/jobs/${props.jobId}/structures`, { params: { ...manifestParams(), offset: records.value.length }, signal: controller?.signal })
+    const response = await request.get(`${resultPath(props.jobId, props.example)}/structures`, { params: { ...manifestParams(), offset: records.value.length }, signal: controller?.signal })
     if (current === revision.value) records.value.push(...response.data.records)
   } catch (exc: any) { if (current === revision.value) error.value = displayErrorMessage(exc) }
   finally { if (current === revision.value) loading.value = false }
 }
 watch(() => [props.jobId, props.resultId, props.moleculeId, props.pose, props.visible, props.compare, props.ligandOnly], async () => {
+  emit('selection')
   const current = ++revision.value
   controller?.abort(); controller = new AbortController()
-  clearTimeout(pollTimer)
-  if (!props.visible) return
+  poller?.dispose()
+  if (!props.visible) {
+    if (tutorialDocument) {
+      showReference.value = false
+      emit('referenceVisible', false)
+    }
+    return
+  }
   loading.value = true; sceneReady.value = false; error.value = ''; renderError.value = ''; warning.value = ''
   interaction2d.value = { status: 'not_requested' }
   const stale = () => !active || current !== revision.value
@@ -151,7 +197,7 @@ watch(() => [props.jobId, props.resultId, props.moleculeId, props.pose, props.vi
     otherBlock.value = ''
     if (props.pose) {
       const poses = ['original', 'docked'] as const
-      const manifests = await Promise.allSettled(poses.map(pose => request.get(`/api/v1/jobs/${props.jobId}/structures`, { params: { ...manifestParams(), pose }, signal: controller?.signal })))
+      const manifests = await Promise.allSettled(poses.map(pose => request.get(`${resultPath(props.jobId, props.example)}/structures`, { params: { ...manifestParams(), pose }, signal: controller?.signal })))
       if (stale()) return
       const available: { original?: boolean; docked?: boolean } = {}
       for (const [i, result] of manifests.entries()) available[poses[i]] = result.status === 'fulfilled' && result.value.data.records.length > 0 && !invalidPoses.has(poses[i])
@@ -168,7 +214,7 @@ watch(() => [props.jobId, props.resultId, props.moleculeId, props.pose, props.vi
         const sourceIndex = other.value.data.records[0].source_index
         const sourceVersion = JSON.stringify(other.value.data.version)
         try {
-          const text = await textFor(`/api/v1/jobs/${props.jobId}/structures/${sourceIndex}`, { pose: otherPose }, sourceVersion)
+          const text = await textFor(`${resultPath(props.jobId, props.example)}/structures/${sourceIndex}`, { pose: otherPose }, sourceVersion)
           if (stale()) return
           otherBlock.value = text; otherIndex = sourceIndex; otherVersion = sourceVersion
         } catch (exc: any) {
@@ -177,7 +223,7 @@ watch(() => [props.jobId, props.resultId, props.moleculeId, props.pose, props.vi
         }
       }
     } else {
-      manifest = await request.get(`/api/v1/jobs/${props.jobId}/structures`, { params: manifestParams(), signal: controller.signal })
+      manifest = await request.get(`${resultPath(props.jobId, props.example)}/structures`, { params: manifestParams(), signal: controller.signal })
       if (stale()) return
     }
     const version = JSON.stringify(manifest.data.version)
@@ -187,10 +233,11 @@ watch(() => [props.jobId, props.resultId, props.moleculeId, props.pose, props.vi
     selectionIdentity = identity; conformerTotal.value = manifest.data.total; artifactVersion = version
     if (!records.value.length) throw new Error(translate('platform.noAvailablePoseForThisRecord'))
     if (!props.ligandOnly && contextJob !== props.jobId) {
-      const response = await request.get(`/api/v1/jobs/${props.jobId}/structures/context`, { signal: controller.signal })
+      const response = await request.get(`${resultPath(props.jobId, props.example)}/structures/context`, { signal: controller.signal })
       if (stale()) return
       context.value = response.data; contextJob = props.jobId
-      showReference.value = false
+      if (tutorialDocument) flatReference.value = ''
+      showReference.value = tutorialDocument && !!props.restoreReference
     }
     try {
       const text = !props.ligandOnly && context.value?.protein ? await datasetText(context.value.protein) : ''
@@ -208,9 +255,10 @@ watch(() => [props.jobId, props.resultId, props.moleculeId, props.pose, props.vi
 async function loadConformer(current = revision.value) {
   if (!selected.value || !props.visible) return
   loading.value = true; sceneReady.value = false; error.value = ''
+  emit('selection')
   const index = selected.value.source_index
   try {
-    const value = await textFor(`/api/v1/jobs/${props.jobId}/structures/${index}`, { pose: props.pose || 'generated' }, artifactVersion)
+    const value = await textFor(`${resultPath(props.jobId, props.example)}/structures/${index}`, { pose: props.pose || 'generated' }, artifactVersion)
     if (!active || current !== revision.value || index !== selected.value?.source_index) return
     block.value = value; initialized.value = true; loading.value = false
     await nextTick()
@@ -227,14 +275,30 @@ function renderScene() {
   const stale = () => !active || !props.visible || current !== revision.value || index !== selected.value?.source_index
   sceneWork = sceneWork.then(async () => {
     const target = viewer.value
-    if (stale() || !target || !viewerReady.value || !block.value) return
+    if (stale() || !block.value) return
+    if (flatView.value) {
+      const reference = !props.ligandOnly && showReference.value && context.value?.reference
+      if (reference && !flatReference.value) {
+        try {
+          const text = await datasetText(reference)
+          if (stale()) return
+          flatReference.value = text
+        } catch { if (!stale()) warning.value = translate('platform.bindingReferenceUnavailable') }
+      }
+      if (stale()) return
+      emit('referenceVisible', !!reference && showReference.value && !!flatReference.value)
+      if (props.pose && !props.compare && index != null)
+        emit('selection', { pose: props.pose, source_index: index, version: JSON.parse(artifactVersion) })
+      return
+    }
+    if (!target || !viewerReady.value) return
     sceneReady.value = false; renderError.value = ''
     try {
       const proteinKey = protein.value ? JSON.stringify(context.value?.protein) : ''
       const moleculeKey = JSON.stringify([props.jobId, props.resultId, props.moleculeId, props.ligandOnly])
       const newMolecule = loadedMolecule !== moleculeKey
       if (loadedProtein !== proteinKey) {
-        if (protein.value) await target.load_structure({ render_type: 'default', render_id: '0', format: ['cif', 'mmcif'].includes(context.value?.protein?.format || '') ? 'mmcif' : 'pdb', input: protein.value, if_clean: true, only_display: true })
+        if (protein.value) await target.load_structure({ render_type: 'default', backboneAlpha: tutorialDocument ? 0.14 : 1, render_id: '0', format: ['cif', 'mmcif'].includes(context.value?.protein?.format || '') ? 'mmcif' : 'pdb', input: protein.value, if_clean: true, only_display: true })
         else await target.clear_structure()
         loadedProtein = proteinKey; loadedCandidate = ''; loadedReference = ''; loadedPoses.clear()
       }
@@ -251,7 +315,7 @@ function renderScene() {
           if (stale()) return
           const key = JSON.stringify([moleculeKey, input.index, input.version])
           if (loadedPoses.get(input.pose) !== key) {
-            await target.load_overlay(input.text, 'sdf', input.pose, input.pose === 'original' ? 0x06b6d4 : 0xa855f7, !props.ligandOnly, newMolecule && input.pose === props.pose)
+            await target.load_overlay(input.text, 'sdf', input.pose, input.pose === 'original' ? 0x06b6d4 : 0xa855f7, !props.ligandOnly, (newMolecule || tutorialDocument) && input.pose === props.pose)
             loadedPoses.set(input.pose, key)
           }
         }
@@ -267,7 +331,11 @@ function renderScene() {
       loadedMolecule = moleculeKey
       if (stale()) return
       await renderReference()
-      if (!stale()) sceneReady.value = true
+      if (!stale()) {
+        sceneReady.value = true
+        if (props.pose && !props.compare && index != null)
+          emit('selection', { pose: props.pose, source_index: index, version: JSON.parse(artifactVersion) })
+      }
     } catch (exc: any) { if (!stale()) renderError.value = displayErrorMessage(exc, translate('platform.failedToRenderThe3dStructure')) }
   })
   return sceneWork
@@ -281,14 +349,17 @@ async function renderReference() {
       try {
         const value = await datasetText(file)
         if (!active || current !== revision.value) return
+        if (tutorialDocument) flatReference.value = value
         await target.load_overlay(value, file.format, 'reference', 0xf59e0b)
         loadedReference = key
       } catch { warning.value = translate('platform.bindingReferenceUnavailable'); return }
     }
   }
   await target.set_overlay_visible('reference', !props.ligandOnly && showReference.value && !!file)
+  if (tutorialDocument && active && current === revision.value)
+    emit('referenceVisible', !props.ligandOnly && showReference.value && !!file && !!loadedReference)
 }
 watch(recordIndex, () => { if (!loading.value) { revision.value++; void loadConformer() } })
 watch(showReference, () => { void renderScene() })
-onBeforeUnmount(() => { active = false; revision.value++; controller?.abort(); clearTimeout(pollTimer); clearTexts(); window.removeEventListener('genova:auth-cleared', clearTexts) })
+onBeforeUnmount(() => { active = false; revision.value++; controller?.abort(); poller?.dispose(); clearTexts(); window.removeEventListener('genova:auth-cleared', clearTexts) })
 </script>

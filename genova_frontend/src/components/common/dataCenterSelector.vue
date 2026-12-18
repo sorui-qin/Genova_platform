@@ -2,7 +2,7 @@
   <Tabs v-model="source">
     <TabsList class="mb-3 grid w-full grid-cols-2">
       <TabsTrigger value="mydata">{{ t('data.我的数据') }}</TabsTrigger>
-      <TabsTrigger value="builtin">{{ t('platform.builtinExamples') }}</TabsTrigger>
+      <TabsTrigger value="builtin" :data-tour="proteinLesson ? 'protein-examples' : undefined">{{ t('platform.builtinExamples') }}</TabsTrigger>
     </TabsList>
     <TabsContent :value="source">
       <ScrollArea class="max-h-[70vh]">
@@ -49,6 +49,7 @@
             >
               <button
                 type="button"
+                :data-tour="proteinLesson && item.id === exampleId ? fileStep : undefined"
                 class="flex h-full min-w-0 flex-1 items-center justify-between px-3 text-sm"
                 :disabled="loadingItemId !== null || (requiresFileSelection && selectionFiles(item).length > 1 && !selectedFiles[item.id])"
                 @click="selectItem(item)"
@@ -89,6 +90,8 @@
 <script setup lang="ts">
 import { proteinSourceFiles } from '@/api/proteinContext'
 import { translate } from '@/i18n'
+import { tutorialDocument } from '@/tutorial/document'
+import { guide, ids } from '@/tutorial/v2/runtime'
 
 import { onBeforeUnmount, computed, ref, watch } from 'vue'
 import { isCancelledError } from '@tanstack/vue-query'
@@ -136,7 +139,12 @@ const { t } = useI18n()
 const { toast } = useToast()
 
 type DataSource = 'mydata' | 'builtin'
-const source = ref<DataSource>('mydata')
+const proteinLesson = tutorialDocument && guide.chapter.value === 'protein'
+const pickingProtein = props.filetypes?.includes('pdb')
+const exampleId = pickingProtein ? ids.protein : ids.reference
+const tabStep = pickingProtein ? 'protein-builtin' : 'protein-ligand-builtin'
+const fileStep = pickingProtein ? 'protein-source' : 'protein-ligand'
+const source = ref<DataSource>(proteinLesson && guide.step.value === fileStep ? 'builtin' : 'mydata')
 const sources = ref({
   mydata: { items: [] as DatasetItem[], loaded: false, fetching: false, error: '' },
   builtin: { items: [] as DatasetItem[], loaded: false, fetching: false, error: '' },
@@ -303,6 +311,11 @@ function retryLoad() {
 async function selectItem(item: DatasetItem) {
   const id = item.id
   const name = item.name
+  if (proteinLesson && (guide.paused.value || id !== exampleId)) {
+    const expected = pickingProtein ? '2VT4_protein.pdb' : '2VT4_ligand.sdf'
+    if (!guide.paused.value) guide.hint(name + ' 与本例不符，请选择 ' + expected + '。', name + ' is outside this case. Choose ' + expected + '.')
+    return
+  }
   
   if (!id || !name) return
   
@@ -341,6 +354,14 @@ async function selectItem(item: DatasetItem) {
 }
 
 watch(source, clearPreview)
+
+if (proteinLesson) {
+  watch([source, () => listing.value.loaded], () => {
+    if (!active || guide.paused.value) return
+    if (source.value === 'mydata' && guide.step.value === fileStep) guide.returnTo(tabStep)
+    if (source.value === 'builtin' && filteredList.value.some(item => item.id === exampleId)) guide.advance(tabStep)
+  }, { flush: 'post' })
+}
 
 watch([datacenterIdentity, source], ([identity], previous) => {
   if (previous && identity !== previous[0]) {

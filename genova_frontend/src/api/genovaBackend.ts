@@ -501,6 +501,7 @@ export async function listBackendDatasets(params?: {
   offset?: number
   summary?: boolean
   selectable?: boolean
+  include_builtin?: boolean
   search?: string
   attachment?: boolean
   signal?: AbortSignal
@@ -511,6 +512,7 @@ export async function listBackendDatasets(params?: {
       offset: params?.offset ?? 0,
       summary: params?.summary,
       selectable: params?.selectable,
+      include_builtin: params?.include_builtin,
       search: params?.search,
       attachment: params?.attachment,
     },
@@ -520,7 +522,7 @@ export async function listBackendDatasets(params?: {
   return response
 }
 
-export async function listAllBackendDatasets(options?: { summary?: boolean; selectable?: boolean; attachment?: boolean; signal?: AbortSignal }): Promise<BackendDataset[]> {
+export async function listAllBackendDatasets(options?: { summary?: boolean; selectable?: boolean; include_builtin?: boolean; attachment?: boolean; signal?: AbortSignal }): Promise<BackendDataset[]> {
   const datasets: BackendDataset[] = []
   for (let offset = 0; ; offset += 200) {
     const { data } = await listBackendDatasets({ ...options, limit: 200, offset })
@@ -640,9 +642,48 @@ export interface AgentSessionTurn {
   message: string
   status: string
   attempt: number
-  response: Record<string, any>
+  response: Record<string, any> & {
+    attachment_mode?: 'preview' | 'bound'
+    commit_outcome?: {
+      outcome: string
+      operation: string
+      version: number
+      changed_fields?: string[]
+      card_changed?: boolean
+      card_summary?: { stage?: string | null }
+      pending_settings?: Record<string, unknown>
+      missing_requirements?: string[]
+      error_code?: string
+    }
+    diff?: Array<{ field: string; before: unknown; after: unknown }>
+    explanation?: string
+    explanation_status?: 'pending' | 'failed'
+    reply_body?: string
+  }
 }
+export type ClarificationAnswer = string | number | boolean
+export interface ClarificationSubmission {
+  review_before_save?: boolean
+  staged_proposal_id?: string
+  request_id: string
+  source_turn_id: string
+  answers: Record<string, ClarificationAnswer>
+  input_revision: number
+  task_plan_version: number
+}
+
+export interface AgentEngineOption {
+  status: 'full' | 'limited' | 'incompatible' | 'unknown'
+  enabled: boolean
+  reason_code?: 'unavailable' | 'limited' | 'reference_required' | 'independent_seed' | 'unknown'
+  min: number
+  max: number
+}
+
 export interface AgentClarificationField {
+  min?: number
+  max?: number
+  engines?: Record<string, AgentEngineOption>
   requirement: string
   id: string
   type: 'structure' | 'engine' | 'confirmation' | 'delete' | 'count' | 'text'
@@ -680,8 +721,10 @@ export interface AgentSessionState {
   presentation?: Record<string, any>
   prepared_receptor?: Record<string, any>
   drafts?: Array<Record<string, any>>
-  input_selection?: { candidates: Array<{ id: string; name: string; kind: string; files: Array<{ id: string; name: string; role: string }> }> }
+  input_selection?: { candidates: Array<{ id: string; name: string; kind: string; builtin: boolean; files: Array<{ id: string; name: string; role: string }> }> }
   research_task_id?: string | null
+  approval_requires_review?: boolean
+  clarification_mode?: 'blocked' | 'busy' | 'save' | 'review' | 'answer'
   research_task_state?: 'unassessed' | 'allowed' | 'blocked' | null
   delete_edit?: { mode: string; id: string }
   id: string
@@ -691,7 +734,26 @@ export interface AgentSessionState {
   assets: Record<string, any>
   confirmed_fields: Record<string, { value: any; source: string; turn_id: string }>
   pending_requirements: string[]
+  engine_options?: Record<string, AgentEngineOption>
   pending_clarification_fields?: AgentClarificationField[]
+  pending_clarification_turn_id?: string | null
+  staged_edit?: {
+    engine_options?: Record<string, AgentEngineOption>
+    controls?: Record<string, ClarificationAnswer | null>
+    source_turn_id: string
+    input_revision: number
+    version: number
+    proposal_id: string | null
+    held: boolean
+    settings: Record<string, unknown>
+  } | null
+  pending_edit?: {
+    proposal_id: string
+    version: number
+    source_turn_id: string
+    settings: Record<string, unknown>
+  } | null
+  task_plan_version?: number
   context_spec?: Record<string, any>
   turns: AgentSessionTurn[]
   proposals: Array<{ research_task_id?: string | null; input_revision?: number | null; turn_id: string; created_at: string; execution: Record<string, any>; job_status?: string; workflow?: Record<string, any>; id: string; kind: string; payload: Record<string, any>; status: string; action_hash: string }>
@@ -704,7 +766,9 @@ export const createAgentSession = (data: { goal?: string; workflow_id?: string }
 export const startAgentSession = (data: { client_session_id: string; turn: Record<string, any> }) => request.post<AgentSessionState>('/api/v1/agent/sessions/start', data)
 export const listAgentSessions = () => request.get<Array<{ id: string; goal: string; phase: string }>>('/api/v1/agent/sessions')
 export const getAgentSession = (id: string) => request.get<AgentSessionState>(`/api/v1/agent/sessions/${id}`)
-export const sendAgentSessionTurn = (id: string, data: Record<string, any>) => request.post<AgentSessionTurn>(`/api/v1/agent/sessions/${id}/turns`, data)
+export const getAgentTurnReceipt = (id: string, requestId: string) =>
+  request.get<{ turn: AgentSessionTurn | null }>(`/api/v1/agent/sessions/${id}/turn-requests/${requestId}`)
+export const sendAgentSessionTurn = (id: string, data: Record<string, any> & { clarification_submission?: ClarificationSubmission }) => request.post<AgentSessionTurn>(`/api/v1/agent/sessions/${id}/turns`, data)
 export const approveAgentProposal = (id: string, proposalId: string, actionHash: string) => request.post(`/api/v1/agent/sessions/${id}/proposals/${proposalId}/approve`, { action_hash: actionHash })
 export const cancelAgentSession = (id: string) => request.post(`/api/v1/agent/sessions/${id}/cancel`)
 export const getAgentCandidateSet = (id: string, setId: string, params?: {offset?:number;limit?:number}) => request.get(`/api/v1/agent/sessions/${id}/candidate-sets/${setId}`, {params})

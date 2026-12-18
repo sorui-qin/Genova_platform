@@ -13,3 +13,19 @@ export function effectiveGenerationSampling(
   if (engine === 'ecloudgen' && values.num_clouds === '') delete values.num_clouds
   return values
 }
+
+// A saved automatic cloud count is null even though the executed payload has a concrete count.
+export function savedSampling(defaults: Record<string, number | string>, params: Record<string, any>, inputs?: Record<string, any>) {
+  const restored: Record<string, number | string> = {}
+  for (const key of Object.keys(defaults)) {
+    if (key === 'num_clouds' && params[key] === null) {
+      restored[key] = ''
+      continue
+    }
+    const value = params[key] ?? inputs?.[key]
+    if (!Number.isFinite(value) || (key.endsWith('_threshold') && value !== defaults[key])
+      || (inputs?.[key] != null && inputs[key] !== value)) return
+    restored[key] = value
+  }
+  return restored
+}

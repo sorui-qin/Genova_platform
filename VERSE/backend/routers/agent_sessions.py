@@ -1,11 +1,15 @@
 """Independent Agent sessions; the old workflow API remains available."""
+import re
 import uuid
-
+from contextlib import contextmanager
 from functools import wraps
+from typing import get_args
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.responses import JSONResponse
-from sqlalchemy import select
+from fastapi.exceptions import RequestValidationError
+from fastapi.routing import APIRoute
+from sqlalchemy import event, inspect, select
 from sqlalchemy.orm import Session
 
 from backend.agent.safety import normalize_and_check_prompt, PromptBlocked
@@ -13,16 +17,89 @@ from backend.agent.module_contracts import ModuleSessionRequest
 from backend.agent.session_schemas import OptimizationDraftRequest, OptimizationPoseApprovalRequest, SessionCreate, SessionTurnRequest, ProposalApproval, SessionStart
 from backend.agent.user_settings import personal_config
 from backend.db import get_db
-from backend.deps import get_current_user
+from backend.deps import get_current_user, get_current_user_read_only
 from backend.models import AgentSession, AgentTurn, ActionProposal, CandidateSet, SmallMoleculeResult, User, WorkflowCommand
 from backend.services import agent_sessions as service
 from backend.services.jobs import DomainValidationError, validate_protein_context_for_generation, resolve_job_artifact
 from backend.services.results import ResultServiceError, load_tarpass_results, project_row
-from backend.services.workflows import WorkflowError, owned_workflow, cancel_workflow
+from backend.services.workflows import WorkflowError, owned_workflow
 from genova_runtime.pdb2pqr_compat import file_sha256
 from backend.utils import utcnow
+from backend.workflows.contracts import Command, OpenEdit
 
-router = APIRouter(prefix="/agent/sessions", tags=["agent-sessions"])
+
+class SessionRoute(APIRoute):
+    def get_route_handler(self):
+        handle = super().get_route_handler()
+        if "GET" in self.methods:
+            return handle
+
+        async def observed(http):
+            fields = {"operation": self.name}
+            http.state.session_write = fields
+            try:
+                return await handle(http)
+            except RequestValidationError as exc:
+                fields["error_code"] = "REQUEST_VALIDATION_ERROR"
+                # FastAPI already decoded this body. Only recover typed identifiers
+                # and known literal operations, even when another field is invalid.
+                body = exc.body if isinstance(exc.body, dict) else {}
+                if self.name == "start":
+                    fields["session_id"] = body.get("client_session_id")
+                    body = body.get("turn") if isinstance(body.get("turn"), dict) else {}
+                if self.name in {"start", "submit_turn"}:
+                    fields["client_request_id"] = body.get("client_request_id")
+                    if isinstance(body.get("retry"), bool):
+                        fields["retry"] = body["retry"]
+                    if body.get("intent") in get_args(SessionTurnRequest.model_fields["intent"].annotation):
+                        fields["operation"] = body["intent"]
+                if self.name in {"command", "optimization_draft", "approve_optimization_pose"}:
+                    fields["command_id"] = body.get("command_id")
+                if self.name == "command" and body.get("operation") in get_args(Command.model_fields["operation"].annotation):
+                    fields.update(operation=body["operation"], proposal_id=body.get("proposal_id"))
+                raise
+            except (HTTPException, DomainValidationError) as exc:
+                detail = getattr(exc, "detail", None)
+                code = detail.get("error_code") if isinstance(detail, dict) else getattr(exc, "code", None)
+                if isinstance(code, str) and re.fullmatch("[A-Z][A-Z0-9_]{1,79}", code):
+                    fields["error_code"] = code
+                raise
+
+        return observed
+
+
+router = APIRouter(prefix="/agent/sessions", tags=["agent-sessions"], route_class=SessionRoute)
+
+
+@contextmanager
+def observe_claim(db, model):
+    # Observe the existing flush. A replay returns the stored result without
+    # inserting a command/turn, incrementing an attempt or approving a proposal.
+    changed = set()
+
+    def after_flush(session, context):
+        for row in session.new:
+            if isinstance(row, model):
+                changed.add(row.id)
+        if model in (AgentTurn, ActionProposal):
+            attribute = "attempt" if model is AgentTurn else "status"
+            for row in session.dirty:
+                if isinstance(row, model) and inspect(row).attrs[attribute].history.has_changes():
+                    changed.add(row.id)
+
+    event.listen(db, "after_flush", after_flush)
+    try:
+        yield changed
+    finally:
+        event.remove(db, "after_flush", after_flush)
+
+
+def submit_observed(db, session, request, http):
+    with observe_claim(db, AgentTurn) as changed:
+        turn = service.submit_request(db, session, request)
+    http.state.session_write.update(turn_id=turn.id, research_task_id=turn.research_task_id,
+                                    replay=turn.id not in changed)
+    return turn
 
 
 def http_error(exc):
@@ -49,10 +126,11 @@ def read_errors(fn):
 
 
 @router.post("", status_code=201)
-def create(request: SessionCreate, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+def create(request: SessionCreate, http: Request, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     row = AgentSession(owner_user_id=user.id, goal=request.goal)
     db.add(row)
     db.flush()
+    http.state.session_write["session_id"] = row.id
     if request.workflow_id:
         try:
             run = owned_workflow(db, request.workflow_id, user.id)
@@ -76,7 +154,7 @@ def list_sessions(limit: int = Query(30, ge=1, le=100), db: Session = Depends(ge
 
 @router.post('/module')
 @read_errors
-def module_session(request: ModuleSessionRequest, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+def module_session(request: ModuleSessionRequest, http: Request, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     from backend.agent.module_assistant import module_job
     binding = request.model_dump(mode='json')
     module_job(db, user.id, binding)
@@ -87,6 +165,7 @@ def module_session(request: ModuleSessionRequest, db: Session = Depends(get_db),
         row = AgentSession(owner_user_id=user.id, phase='module_assistant', assets={'module_assistant': binding})
         db.add(row)
         db.flush()
+    http.state.session_write["session_id"] = row.id
     service.reconcile_session(db, row)
     result = service.snapshot(db, row)
     db.commit()
@@ -121,6 +200,8 @@ def page_language(http: Request):
 @router.post("/start", status_code=202)
 def start(request: SessionStart, http: Request, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     from sqlalchemy.dialects.postgresql import insert
+    http.state.session_write.update(session_id=request.client_session_id, operation=request.turn.intent,
+                                    client_request_id=request.turn.client_request_id, retry=request.turn.retry)
     request.turn.interface_language = page_language(http) or request.turn.interface_language
     try:
         if request.turn.intent != "auto" or not (request.turn.message.strip() or request.turn.attachments):
@@ -133,7 +214,7 @@ def start(request: SessionStart, http: Request, db: Session = Depends(get_db), u
         first = db.scalar(select(AgentTurn).where(AgentTurn.session_id == session.id).order_by(AgentTurn.created_at).limit(1))
         if first and first.client_request_id != request.turn.client_request_id:
             raise WorkflowError("REQUEST_CONFLICT", "Session already has a first message", 409)
-        service.submit_request(db, session, request.turn)
+        submit_observed(db, session, request.turn, http)
         result = service.snapshot(db, session)
         db.commit()
         return result
@@ -149,13 +230,10 @@ def start(request: SessionStart, http: Request, db: Session = Depends(get_db), u
 
 
 @router.get("/{session_id}")
-def get_session(session_id: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+def get_session(session_id: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(get_current_user_read_only)):
     try:
-        row = service.owned_session(db, session_id, user.id, lock=True)
-        service.reconcile_session(db, row)
-        result = service.snapshot(db, row)
-        db.commit()
-        return result
+        row = service.owned_session(db, session_id, user.id)
+        return service.snapshot(db, row)
     except (WorkflowError, DomainValidationError, ResultServiceError) as exc:
         db.rollback()
         raise http_error(exc) from exc
@@ -164,6 +242,7 @@ def get_session(session_id: uuid.UUID, db: Session = Depends(get_db), user: User
 @router.post("/{session_id}/turns")
 def submit_turn(session_id: uuid.UUID, request: SessionTurnRequest, http: Request,
                 db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    http.state.session_write.update(operation=request.intent, client_request_id=request.client_request_id, retry=request.retry)
     request.interface_language = page_language(http) or request.interface_language
     try:
         if request.message:
@@ -172,7 +251,7 @@ def submit_turn(session_id: uuid.UUID, request: SessionTurnRequest, http: Reques
         service.reconcile_session(db, session)
         if request.intent in {"auto", "ask", "plan", "modify"}:
             personal_config(db, user.id)
-        turn = service.submit_request(db, session, request)
+        turn = submit_observed(db, session, request, http)
         result = service.turn_out(turn)
         db.commit()
         return JSONResponse(result, status_code=202 if turn.status in {"queued", "running"} else 200)
@@ -207,7 +286,9 @@ def resume(session_id: uuid.UUID, turn_id: uuid.UUID, http: Request, db: Session
     try:
         session = service.owned_session(db, session_id, user.id, lock=True)
         personal_config(db, user.id)
-        turn = service.resume_turn(db, session, turn_id, interface_language=page_language(http))
+        with observe_claim(db, AgentTurn) as changed:
+            turn = service.resume_turn(db, session, turn_id, interface_language=page_language(http))
+        http.state.session_write.update(replay=turn.id not in changed, client_request_id=turn.client_request_id)
         session.last_user_activity_at = utcnow()
         result = service.turn_out(turn)
         db.commit()
@@ -262,6 +343,17 @@ def inspect_protein(session_id: uuid.UUID, db: Session = Depends(get_db), user: 
     return inventory_summary(manifest.model_dump(mode='json'))
 
 
+@router.get("/{session_id}/turn-requests/{request_id}")
+@read_errors
+def turn_receipt(session_id: uuid.UUID, request_id: uuid.UUID, db: Session = Depends(get_db),
+                 user: User = Depends(get_current_user_read_only)):
+    # Serialize with submit_turn. Absence from a page of recent turns is not a negative receipt.
+    service.owned_session(db, session_id, user.id, lock=True)
+    row = db.scalar(select(AgentTurn).where(AgentTurn.session_id == session_id,
+                                           AgentTurn.client_request_id == request_id))
+    return {'turn': service.turn_out(row) if row else None}
+
+
 @router.get("/{session_id}/turns/{turn_id}")
 def get_turn(session_id: uuid.UUID, turn_id: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     service.owned_session(db, session_id, user.id)
@@ -272,7 +364,7 @@ def get_turn(session_id: uuid.UUID, turn_id: uuid.UUID, db: Session = Depends(ge
 
 
 @router.post("/{session_id}/proposals/{proposal_id}/approve")
-async def approve(session_id: uuid.UUID, proposal_id: uuid.UUID, request: ProposalApproval,
+async def approve(session_id: uuid.UUID, proposal_id: uuid.UUID, request: ProposalApproval, http: Request,
             db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     try:
         session = service.owned_session(db, session_id, user.id, lock=True)
@@ -281,14 +373,17 @@ async def approve(session_id: uuid.UUID, proposal_id: uuid.UUID, request: Propos
         original = db.get(ActionProposal, proposal_id)
         if original is None or original.session_id != session.id:
             raise WorkflowError("RESOURCE_NOT_FOUND", "Proposal not found", 404)
+        http.state.session_write["turn_id"] = original.turn_id
         origin = db.get(AgentTurn, original.turn_id)
         workflow = db.get(WorkflowRun, original.workflow_id) if original.workflow_id else None
         await assess_existing(db, user.id, workflow=workflow, session=session, origin=origin)
         session = service.owned_session(db, session_id, user.id, lock=True)
-        proposal = service.approve_proposal(db, session, proposal_id, request.action_hash)
-        session.last_user_activity_at = utcnow()
-        result = service.proposal_out(proposal)
-        db.commit()
+        with observe_claim(db, ActionProposal) as changed:
+            proposal = service.approve_proposal(db, session, proposal_id, request.action_hash)
+            session.last_user_activity_at = utcnow()
+            result = service.proposal_out(proposal)
+            db.commit()
+        http.state.session_write["replay"] = proposal_id not in changed
         return result
     except (WorkflowError, DomainValidationError, ResultServiceError) as exc:
         db.rollback()
@@ -299,11 +394,7 @@ async def approve(session_id: uuid.UUID, proposal_id: uuid.UUID, request: Propos
 def cancel(session_id: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     try:
         session = service.owned_session(db, session_id, user.id, lock=True)
-        if session.active_workflow_id:
-            run = owned_workflow(db, session.active_workflow_id, user.id)
-            if run.status in {"awaiting_approval", "approved", "running"}:
-                cancel_workflow(db, workflow_id=run.id, owner_user_id=user.id)
-        session.phase = "cancel_requested"
+        service.cancel_session(db, session)
         session.last_user_activity_at = utcnow()
         result = service.snapshot(db, session)
         db.commit()
@@ -326,18 +417,21 @@ def candidate_rows(db, session_id, set_id, user_id):
 
 @router.post("/{session_id}/optimization-drafts")
 @read_errors
-def optimization_draft(session_id: uuid.UUID, request: OptimizationDraftRequest,
+def optimization_draft(session_id: uuid.UUID, request: OptimizationDraftRequest, http: Request,
                        db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    http.state.session_write["command_id"] = request.command_id
     session = service.owned_session(db, session_id, user.id, lock=True)
     body_hash = service.digest(request.model_dump(mode="json"))
     previous = db.get(WorkflowCommand, request.command_id)
+    http.state.session_write["replay"] = previous is not None
     if previous is not None:
         if previous.owner_user_id != user.id or previous.target_id != session.id or previous.request_hash != body_hash or previous.source != "card":
             raise WorkflowError("IDEMPOTENCY_KEY_REUSED", "Command ID is already bound to different content", 409)
         return previous.response
     service.reconcile_session(db, session)
     from backend.agent.research_safety import require_task
-    require_task(db, session.research_task_id, user.id)
+    from backend.services.task_plans import require_no_pending_edit
+    require_no_pending_edit(require_task(db, session.research_task_id, user.id))
     if request.expected_version != session.input_revision:
         raise WorkflowError("INPUT_CHANGED", f"Draft version changed; current version is {session.input_revision}", 409)
     from backend.services.optimization_drafts import derive_optimization_draft
@@ -355,19 +449,23 @@ def optimization_draft(session_id: uuid.UUID, request: OptimizationDraftRequest,
 
 @router.post("/{session_id}/optimization-drafts/approve-pose")
 @read_errors
-def approve_optimization_pose(session_id: uuid.UUID, request: OptimizationPoseApprovalRequest,
+def approve_optimization_pose(session_id: uuid.UUID, request: OptimizationPoseApprovalRequest, http: Request,
                               db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    http.state.session_write["command_id"] = request.command_id
     session = service.owned_session(db, session_id, user.id, lock=True)
     from backend.agent.research_safety import require_task
-    require_task(db, session.research_task_id, user.id)
+    task = require_task(db, session.research_task_id, user.id)
     body_hash = service.digest(request.model_dump(mode="json"))
     previous = db.get(WorkflowCommand, request.command_id)
+    http.state.session_write["replay"] = previous is not None
     if previous is not None:
         if previous.owner_user_id != user.id or previous.target_id != session.id or previous.request_hash != body_hash or previous.source != "card":
             raise WorkflowError("IDEMPOTENCY_KEY_REUSED", "Command ID is already bound to different content", 409)
         return previous.response
     if request.expected_version != session.input_revision:
         raise WorkflowError("INPUT_CHANGED", f"Draft version changed; current version is {session.input_revision}", 409)
+    from backend.services.task_plans import require_no_pending_edit
+    require_no_pending_edit(task)
     if not session.assets.get("protein_context_id"):
         raise WorkflowError("PROTEIN_CONTEXT_REQUIRED", "Prepare a Protein Context before running TarPass", 409)
     from backend.services.optimization_drafts import resolve_pose_approval
@@ -461,13 +559,11 @@ def delete_session(session_id: uuid.UUID, db: Session = Depends(get_db), user: U
         raise http_error(exc) from exc
 
 
-from backend.workflows.contracts import Command, OpenEdit
-
-
 @router.post("/{session_id}/commands")
 @read_errors
 async def command(session_id: uuid.UUID, request: Command, http: Request, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     from backend.workflows.commands import execute
+    http.state.session_write.update(operation=request.operation, command_id=request.command_id, proposal_id=request.proposal_id)
     session = service.owned_session(db, session_id, user.id, lock=True)
     try:
         if request.operation not in {"cancel","stop_continuation","archive"}:
@@ -489,7 +585,9 @@ async def command(session_id: uuid.UUID, request: Command, http: Request, db: Se
             await assess_existing(db,user.id,workflow=workflow,session=session,origin=origin,
                 action=request.model_dump(mode='json'), force=purpose_changed)
             session = service.owned_session(db,session_id,user.id,lock=True)
-        result = execute(db, session, request, source="card", interface_language=page_language(http))
+        with observe_claim(db, WorkflowCommand) as changed:
+            result = execute(db, session, request, source="card", interface_language=page_language(http))
+        http.state.session_write["replay"] = request.command_id not in changed
         db.commit()
         return result
     except ValueError as exc:
@@ -513,9 +611,18 @@ def command_status(session_id: uuid.UUID, command_id: uuid.UUID, db: Session = D
 async def open_editor(session_id: uuid.UUID, request: OpenEdit, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     from backend.workflows.editing import open_edit, edit_out
     session = service.owned_session(db, session_id, user.id, lock=True)
-    from backend.agent.research_safety import assess_existing
+    from backend.agent.research_safety import assess_existing, require_task
+    from backend.models import ResearchTask
+    identity = session.research_task_id
+    if session.input_revision != request.expected_version:
+        raise WorkflowError('INPUT_CHANGED', 'Refresh the current draft.', 409)
+    if identity and service.clarification_mode(session, db.get(ResearchTask, identity)) in {'blocked', 'busy', 'answer'}:
+        raise WorkflowError('SESSION_BUSY', 'The current session cannot accept edits.', 409)
     await assess_existing(db,user.id,session=session,action={'operation':'open_editor','kind':request.kind})
     session = service.owned_session(db,session_id,user.id,lock=True)
+    task = require_task(db, session.research_task_id, user.id)
+    if (identity and identity != task.id) or service.clarification_mode(session, task) != 'save':
+        raise WorkflowError('EDIT_CHANGED', 'Refresh the current draft.', 409)
     row = open_edit(db, session, request.kind, request.expected_version)
     result = edit_out(row)
     db.commit()
@@ -529,7 +636,9 @@ def diagnostics(session_id: uuid.UUID, turn_id: uuid.UUID, db: Session = Depends
     turn = db.get(AgentTurn, turn_id)
     if turn is None or turn.session_id != session_id:
         raise HTTPException(404, "Turn not found")
-    return {"turn_id": str(turn.id), "attempt": turn.attempt, "diagnostic": turn.audit.get("diagnostic", {}), "attempts": turn.audit.get("attempts", {})}
+    from backend.agent.runner import turn_metrics
+    return {"turn_id": str(turn.id), "attempt": turn.attempt, "diagnostic": turn.audit.get("diagnostic", {}),
+            "attempts": turn.audit.get("attempts", {}), "metrics": turn_metrics(turn.audit)}
 
 
 @router.get("/{session_id}/events")

@@ -223,7 +223,7 @@ def _resolve_result(db: Session, user_id: uuid.UUID, request):
 
 def _write_seed_dataset(db: Session, user_id: uuid.UUID, job: Job, task: JobTask, row: SmallMoleculeResult,
                         molecule_id: str, pose: str, pose_mol, source_index: int | None, artifact_hash: str | None,
-                        candidate_set_id: uuid.UUID | None):
+                        candidate_set_id: uuid.UUID | None, *, standalone: bool = False):
     from backend.services.resources import check_admission
     check_admission(db, user_id, compute=False)
     seed_mol = pose_mol if pose_mol is not None else Chem.MolFromSmiles(row.smiles)
@@ -248,7 +248,8 @@ def _write_seed_dataset(db: Session, user_id: uuid.UUID, job: Job, task: JobTask
         from backend.utils import utcnow
         now = utcnow()
         dataset = Dataset(id=dataset_id, owner_user_id=user_id, name=f"Selected molecule {molecule_id}"[:255],
-                          kind="agent_ligand", status="ready", meta={"derived_from": source, "seed_source": "agent_result_v1"},
+                          kind="ligand_sdf" if standalone else "agent_ligand", status="ready",
+                          meta={"derived_from": source, "seed_source": "tarpass_result_v1" if standalone else "agent_result_v1"},
                           created_at=now, updated_at=now)
         file = DatasetFile(id=file_id, dataset_id=dataset_id, file_role="ligand_input",
                            storage_path=str(target), original_filename="selected_seed.sdf",
@@ -260,6 +261,97 @@ def _write_seed_dataset(db: Session, user_id: uuid.UUID, job: Job, task: JobTask
         shutil.rmtree(directory, ignore_errors=True)
         raise
     return dataset, file, source, _valid_3d(seed_mol)
+
+
+def _derive_reference_context(db, user_id, context, molecule_id, dataset, file):
+    from backend.services.binding_sites import create_site
+    meta = deepcopy(context.meta or {})
+    return create_site({
+        "version": 4,
+        "name": f"{context.name} - {molecule_id}"[:255],
+        "prepared_receptor_id": meta["prepared_receptor_id"],
+        "prepared_artifact_sha256": meta["prepared_artifact_sha256"],
+        "site": meta["site"],
+        "generation_reference": {"structure": {"dataset_id": str(dataset.id), "file_id": str(file.id), "sha256": file.sha256},
+                                  "coordinate_frame_id": meta["site"]["anchor"]["coordinate_frame_id"]},
+        "input_parameters": meta.get("input_parameters"),
+        "derived_from_context_id": context.id,
+    }, db, user_id)
+
+
+def _element_graph(mol):
+    # Docking can assign stereo and change protonation. Compare connectivity on a copy only.
+    from rdkit.Chem import rdMolHash
+    graph = Chem.RemoveAllHs(mol)
+    Chem.RemoveStereochemistry(graph)
+    return rdMolHash.MolHash(graph, rdMolHash.HashFunction.ElementGraph)
+
+
+def _selected_tarpass_pose(job, task, query, expected):
+    if query.engine == "epso":
+        if any(value is not None for value in (query.pose, query.source_index, query.version)):
+            raise WorkflowError("INVALID_SEED", "EPSO takes the result SMILES, not a pose", 422)
+        return None
+    if not query.pose or query.source_index is None or not query.version:
+        raise WorkflowError("POSE_REQUIRED", "Choose an available 3D conformer for DELETE", 422)
+    try:
+        path = resolve_job_artifact(job, task.output_payload[f"{query.pose}_sdf"])
+        index = structure_index(path)
+        if (query.version != ":".join(map(str, index["version"]))
+                or query.source_index not in index["names"].get(query.molecule_id, [])):
+            raise WorkflowError("RESULT_POSE_MISMATCH", "The selected pose changed. Reopen the result.", 409)
+        pose = molecule(read_record(path, query.source_index))
+        if not _valid_3d(pose) or _element_graph(pose) != _element_graph(expected):
+            raise WorkflowError("INVALID_POSE", "No matching 3D pose. Choose another pose or use EPSO.", 409)
+        return pose
+    except (DomainValidationError, KeyError, OSError, ValueError, RuntimeError, TypeError) as exc:
+        raise WorkflowError("POSE_UNAVAILABLE", "The selected pose is unavailable. Refresh the result.", 409) from exc
+
+
+def prepare_tarpass_input(db: Session, user_id: uuid.UUID, job_id: uuid.UUID, query):
+    job, task, rows = load_tarpass_results(db, user_id=user_id, job_id=job_id)
+    row = db.scalar(select(SmallMoleculeResult).where(
+        SmallMoleculeResult.id == query.result_id, SmallMoleculeResult.job_id == job.id,
+        SmallMoleculeResult.job_task_id == task.id,
+        SmallMoleculeResult.extra["molecule_id"].astext == query.molecule_id,
+    ))
+    records = [record for record in rows if record.get("molecule_id") == query.molecule_id]
+    if (row is None or len(records) != 1 or records[0].get("smiles", "").strip() != row.smiles
+            or (query.pose == "original" and records[0].get("has_original_pose") is False)):
+        raise WorkflowError("RESULT_NOT_FOUND", "The selected molecular result is unavailable", 404)
+    expected = Chem.MolFromSmiles(row.smiles)
+    if not expected or not expected.GetNumAtoms():
+        raise WorkflowError("INVALID_SEED", "Choose a molecule with valid SMILES", 422)
+    pose = _selected_tarpass_pose(job, task, query, expected)
+    snapshot = task.input_payload.get("structure_context") or {}
+    context_id = job.params.get("protein_context_id")
+    if not context_id or context_id != snapshot.get("id"):
+        raise WorkflowError("PROTEIN_CONTEXT_REQUIRED", "The evaluation Context is unavailable", 409)
+    context = get_owned_dataset(db, uuid.UUID(context_id), user_id)
+    meta = context.meta or {}
+    if (context.kind != "protein_context" or context.status != "ready" or meta.get("version") != 4
+            or meta.get("prepared_receptor_id") != snapshot.get("prepared_receptor_id")
+            or meta.get("site") != snapshot.get("site")):
+        raise WorkflowError("INPUT_CHANGED", "The evaluation Context changed. Run a new evaluation.", 409)
+    artifact_hash = file_sha256(resolve_job_artifact(job, task.output_payload["results_json"]))
+    dataset, file, _, _ = _write_seed_dataset(
+        db, user_id, job, task, row, query.molecule_id, query.pose or "smiles", pose, query.source_index,
+        artifact_hash, None, standalone=True,
+    )
+    directory = settings.data_root / "datasets" / str(dataset.id)
+    try:
+        result = {"engine": query.engine, "protein_context_id": context_id}
+        if query.engine == "delete":
+            derived = _derive_reference_context(db, user_id, context, query.molecule_id, dataset, file)
+            result["protein_context_id"] = str(derived["id"])
+        else:
+            result["ligand_dataset_id"] = str(dataset.id)
+        db.commit()
+        return result
+    except BaseException:
+        db.rollback()
+        shutil.rmtree(directory, ignore_errors=True)
+        raise
 
 
 def _reuse_pending_seed(db: Session, session, job: Job, row: SmallMoleculeResult, molecule_id: str,
@@ -365,20 +457,8 @@ def derive_optimization_draft(db: Session, session, request):
         if not context_id:
             raise WorkflowError("PROTEIN_CONTEXT_REQUIRED", "DELETE requires a prepared Protein Context", 409)
         context = get_owned_dataset(db, uuid.UUID(context_id), session.owner_user_id)
-        meta = deepcopy(context.meta or {})
-        from backend.services.binding_sites import create_site
         try:
-            derived = create_site({
-                "version": 4,
-                "name": f"{context.name} - {molecule_id}"[:255],
-                "prepared_receptor_id": meta["prepared_receptor_id"],
-                "prepared_artifact_sha256": meta["prepared_artifact_sha256"],
-                "site": meta["site"],
-                "generation_reference": {"structure": {"dataset_id": str(dataset.id), "file_id": str(file.id), "sha256": file.sha256},
-                                          "coordinate_frame_id": meta["site"]["anchor"]["coordinate_frame_id"]},
-                "input_parameters": meta.get("input_parameters"),
-                "derived_from_context_id": context.id,
-            }, db, session.owner_user_id)
+            derived = _derive_reference_context(db, session.owner_user_id, context, molecule_id, dataset, file)
         except BaseException:
             shutil.rmtree(settings.data_root / "datasets" / str(dataset.id), ignore_errors=True)
             raise

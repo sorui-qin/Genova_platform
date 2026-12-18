@@ -38,8 +38,10 @@ class AgentDeps:
     retrieved_evidence: list[str] = field(default_factory=list)
     retrieved_evidence_details: list[EvidenceRef] = field(default_factory=list)
     knowledge_warning: str | None = None
+    skill_warnings: list[str] = field(default_factory=list)
     active_skills: list[SkillRecord] = field(default_factory=list)
     skill_registry: SkillRegistry | None = None
+    allowed_skills: frozenset[str] | None = None
     interaction_mode: Literal["plan", "modify", "explain"] = "plan"
     allow_plan_mutation: bool = True
     protein_context_id: UUID | None = None
@@ -66,6 +68,7 @@ class AgentDeps:
     read_cache: dict[str, Any] = field(default_factory=dict)
     response_facts: list[dict[str, Any]] = field(default_factory=list)
     stalled_tools: set[str] = field(default_factory=set)
+    stalled_tool_calls: set[tuple[str, str]] = field(default_factory=set)
     tool_attempts: int = 0
     previous_tool_executions: int = 0
     diagnostic_state: dict[str, Any] = field(default_factory=dict)

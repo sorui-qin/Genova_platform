@@ -1,8 +1,7 @@
 <template>
-  <Card id="agent-proxy" class="mb-4 p-4 shadow-none sm:p-5">
-    <h2 class="mb-4 text-lg font-semibold text-slate-900">{{ t('settings.proxy_title') }}</h2>
+  <Card id="agent-proxy" class="p-4">
+    <h2 class="mb-4 text-base font-semibold text-foreground" :title="t('settings.proxy_hint')">{{ t('settings.proxy_title') }}</h2>
     <form class="space-y-4" @submit.prevent="save">
-      <p class="text-sm text-slate-500">{{ t('settings.proxy_hint') }}</p>
       <div class="flex items-center gap-2">
         <Switch id="agent-proxy-enabled" v-model:checked="enabled" :disabled="busy || !loaded || (!enabled && !allowed.length)" />
         <Label for="agent-proxy-enabled">{{ t('settings.proxy_enabled') }}</Label>

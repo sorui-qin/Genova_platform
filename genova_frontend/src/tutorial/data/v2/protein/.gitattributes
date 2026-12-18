@@ -1,0 +1,7 @@
+# These hashed structure files contain fixed-width columns and LF line endings.
+*.pdb binary
+*.sdf binary
+*.cif binary
+*.ply binary
+*.gz binary
+*.json text eol=lf

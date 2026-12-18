@@ -1,0 +1,32 @@
+[Unit]
+Description=Genova administrator website (%i)
+After=genova-monitor@%i.service tailscaled.service
+Wants=genova-monitor@%i.service
+
+[Service]
+Type=simple
+User=genova-monitor-web
+Group=genova-monitor-web
+EnvironmentFile=/etc/genova-monitor/%i.env
+LoadCredential=business-auth.json:/var/lib/genova-monitor/%i/ipc/admin/business-auth.json
+ExecStart=/usr/bin/python3 /usr/local/lib/genova-monitor/web.py --root /var/lib/genova-monitor/%i --static-dir /usr/local/share/genova-monitor/%i --tailnet-ip=${TAILNET_IP}
+Restart=on-failure
+RestartSec=5
+UMask=0077
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX AF_INET
+CPUAccounting=true
+MemoryAccounting=true
+MemoryMax=256M
+TasksMax=32
+
+[Install]
+WantedBy=multi-user.target

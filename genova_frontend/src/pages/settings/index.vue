@@ -1,80 +1,57 @@
 <template>
   <app_frame>
-    <div class="bg-gray-50/30">
-      <div class="max-w-5xl mx-auto px-6 py-6">
-        <div class="mb-3">
-          <h1 class="text-xl font-semibold text-gray-900">{{ t('settings.settings') }}</h1>
-        </div>
-
-        <Card class="shadow-none p-4 mb-4">
-          <!-- Profile Section -->
-          <div class="mb-4">
-            <h2 class="text-xl font-semibold text-gray-900 mb-6">{{ t('settings.my_profile') }}</h2>
-            
-            <!-- Profile Layout: Avatar on left, Info on right -->
-            <div class="flex items-center space-x-6 gap-4">
-              <!-- Avatar -->
-              <div class="w-24 h-24 bg-gradient-to-br from-violet-500 via-purple-500 to-indigo-600 text-white rounded-full flex items-center justify-center text-2xl font-semibold shadow-lg">
-                {{ getAvatarText(state.username || state.team_name.value) }}
-              </div>
-              
-              <!-- Profile Info -->
-              <div class="flex-1 space-y-6">
-                <!-- Username Section -->
-                <div>
-                  <Label class="text-sm font-medium text-gray-700 mb-2 block">{{ t('settings.username') }}</Label>
-                  <div class="text-sm text-gray-900 bg-gray-50 px-3 py-2 rounded-md border">{{ state.username }}</div>
-                </div>
-
-                <!-- Team Name (if exists) -->
-                <div v-if="state.team_name.value">
-                  <Label class="text-sm font-medium text-gray-700 mb-2 block flex items-center">
-                    <Users class="w-4 h-4 mr-2 text-gray-400" />
-                    {{ t('manage.团队名称') }}
-                    <Lock class="w-3 h-3 ml-2 text-gray-400" />
-                  </Label>
-                  <div class="text-sm font-medium text-gray-900 bg-gray-50 px-3 py-2 rounded-md border">
-                    {{ state.team_name.value }}
-                  </div>
-                </div>
-              </div>
-            </div>
+    <PageHeader :title="t('settings.settings')" />
+    <div class="workbench-page mx-auto max-w-5xl space-y-5">
+      <section class="workbench-panel p-4">
+        <h2 class="text-base font-semibold">{{ t('settings.my_profile') }}</h2>
+        <dl class="mt-2">
+          <div class="settings-row">
+            <dt>{{ t('settings.username') }}</dt>
+            <dd class="flex items-center justify-between gap-3">
+              <span class="min-w-0 break-words font-medium">{{ state.username || '—' }}</span>
+              <span class="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary text-base font-semibold text-primary-foreground" aria-hidden="true">{{ getAvatarText(state.username || state.team_name.value) }}</span>
+            </dd>
           </div>
-
-          <!-- Account Security Section -->
-          <div class="mb-8">
-            <h2 class="text-xl font-semibold text-gray-900 mb-6">{{ t('settings.account_security') }}</h2>
-            
-            <div class="space-y-6">
-              <!-- Email (Read-only) -->
-              <div>
-                <Label class="text-sm font-medium text-gray-700 mb-2 block">{{ t('settings.Email') }}</Label>
-                <div class="text-sm text-gray-900 bg-gray-50 px-3 py-2 rounded-md border">
-                  {{ state.email.value }}
-                </div>
-              </div>
-
-              <!-- Password -->
-              <div v-if="!isGuest">
-                <Label class="text-sm font-medium text-gray-700 mb-2 block">{{ t('settings.Password') }}</Label>
-                <div class="flex items-center space-x-3">
-                  <div class="flex-1 text-sm text-gray-900 bg-gray-50 px-3 py-2 rounded-md border">
-                    ••••••••••
-                  </div>
-                  <Button variant="outline" size="sm" @click="password_click">
-                    {{ t('settings.change_password') }}
-                  </Button>
-                </div>
-              </div>
-
-            </div>
+          <div v-if="state.team_name.value" class="settings-row">
+            <dt>{{ t('manage.团队名称') }}</dt>
+            <dd class="break-words">{{ state.team_name.value }}</dd>
           </div>
+        </dl>
+      </section>
 
-        </Card>
+      <section class="workbench-panel p-4">
+        <h2 class="mb-2 text-base font-semibold">{{ t('settings.account_security') }}</h2>
+        <dl>
+          <div class="settings-row">
+            <dt>{{ t('settings.Email') }}</dt>
+            <dd class="break-all">{{ state.email.value || '—' }}</dd>
+          </div>
+          <div v-if="!isGuest" class="settings-row">
+            <dt>{{ t('settings.Password') }}</dt>
+            <dd class="flex flex-wrap items-center justify-between gap-3">
+              <span class="text-muted-foreground">••••••••••</span>
+              <Button variant="outline" size="sm" @click="password_click">{{ t('settings.change_password') }}</Button>
+            </dd>
+          </div>
+          <div v-if="!isGuest" class="settings-row items-start">
+            <dt class="pt-1">{{ t('auth.recoveryCode') }}</dt>
+            <dd>
+              <div class="flex flex-wrap items-center justify-between gap-3">
+                <span class="status-badge" :class="hasRecoveryCode ? 'status-success' : 'status-pending'">{{ t(hasRecoveryCode ? 'settings.recovery_code_set' : 'settings.recovery_code_unset') }}</span>
+                <Button variant="outline" size="sm" @click="setRecoveryDialogOpen(true)">{{ t(hasRecoveryCode ? 'settings.recovery_code_replace' : 'settings.recovery_code_generate') }}</Button>
+              </div>
+              <p class="mt-2 text-xs leading-relaxed text-muted-foreground">{{ t('settings.recovery_code_description') }}</p>
+            </dd>
+          </div>
+        </dl>
+      </section>
+
+      <section class="space-y-3" aria-labelledby="agent-configuration-title">
+        <h2 id="agent-configuration-title" class="text-base font-semibold">{{ t('settings.agent_configuration') }}</h2>
         <AgentApiSettings />
         <AgentProxySettings />
         <AgentWorkPreferences />
-      </div>
+      </section>
     </div>
 
     <!-- Password Change Dialog -->
@@ -137,6 +114,32 @@
       </DialogContent>
     </Dialog>
 
+    <Dialog v-if="!isGuest" :open="recoveryDialogOpen" @update:open="setRecoveryDialogOpen">
+      <DialogContent class="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>{{ t('auth.recoveryCode') }}</DialogTitle>
+          <DialogDescription>{{ t(recoveryCode ? 'settings.recovery_code_description' : hasRecoveryCode ? 'settings.recovery_code_replace_confirm' : 'settings.recovery_code_confirm') }}</DialogDescription>
+        </DialogHeader>
+        <div v-if="recoveryCode" class="space-y-4">
+          <RecoveryCodeDisplay :code="recoveryCode" :email="recoveryEmail" />
+          <Button class="w-full" @click="setRecoveryDialogOpen(false)">{{ t('auth.recoveryCodeDone') }}</Button>
+        </div>
+        <form v-else class="space-y-4" @submit.prevent="handleRecoveryCode">
+          <div class="space-y-2">
+            <Label for="recovery-current-password">{{ t('settings.current_password') }}</Label>
+            <Input id="recovery-current-password" v-model="recoveryPassword" type="password" autocomplete="current-password" maxlength="128" required :disabled="recoverySaving" />
+          </div>
+          <p v-if="recoveryError" role="alert" class="text-sm text-red-700">{{ recoveryError }}</p>
+          <DialogFooter>
+            <Button type="button" variant="outline" :disabled="recoverySaving" @click="setRecoveryDialogOpen(false)">{{ t('result.取消') }}</Button>
+            <Button type="submit" :disabled="recoverySaving">
+              {{ recoverySaving ? t('settings.password_saving') : t(hasRecoveryCode ? 'settings.recovery_code_replace' : 'settings.recovery_code_generate') }}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+
   </app_frame>
 </template>
 
@@ -148,16 +151,13 @@ import AgentWorkPreferences from './components/AgentWorkPreferences.vue'
 
 import { ref, reactive, onMounted, onBeforeUnmount } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { 
-  Users,
-  Lock
-} from 'lucide-vue-next'
 
 import app_frame from '@/components/Layout/appFrame.vue'
-import { Card } from '@/components/ui/card'
+import PageHeader from '@/components/workbench/PageHeader.vue'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import RecoveryCodeDisplay from '@/components/auth/RecoveryCodeDisplay.vue'
 import {
   Dialog,
   DialogContent,
@@ -167,9 +167,10 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 
-import { getCurrentUserApi, changePasswordApi } from '@/api/user.ts'
+import { getCurrentUserApi, changePasswordApi, replaceRecoveryCodeApi } from '@/api/user.ts'
 import { isCancel } from 'axios'
-import { isGuestUser } from '@/utils/guestSession'
+import { isGuestUser, readStoredUserInfo, persistUserInfo } from '@/utils/guestSession'
+import { displayErrorMessage } from '@/utils/requestError'
 import { toast } from '@/components/ui/toast/use-toast'
 
 const { t } = useI18n()
@@ -208,8 +209,25 @@ const state = reactive<UserState>({
 })
 
 const isGuest = ref(isGuestUser())
+const hasRecoveryCode = ref(readStoredUserInfo()?.has_recovery_code === true)
+const recoveryOwnerId = ref(readStoredUserInfo()?.id || '')
+const recoveryDialogOpen = ref(false)
+const recoverySaving = ref(false)
+const recoveryPassword = ref('')
+const recoveryCode = ref('')
+const recoveryEmail = ref('')
+const recoveryError = ref('')
+
 const refreshGuestStatus = () => {
-  isGuest.value = isGuestUser()
+  const user = readStoredUserInfo()
+  isGuest.value = user?.is_guest === true
+  hasRecoveryCode.value = user?.has_recovery_code === true
+  const owner = user?.id || ''
+  if (owner !== recoveryOwnerId.value) {
+    recoveryOwnerId.value = owner
+    recoveryDialogOpen.value = false
+    recoveryPassword.value = recoveryCode.value = recoveryEmail.value = recoveryError.value = ''
+  }
   if (isGuest.value) dialogOptions1.value.visible = false
 }
 const authEvents = ['storage', 'genova:auth-updated', 'genova:auth-cleared']
@@ -282,11 +300,47 @@ const handlePasswordChange = async () => {
   }
 }
 
+function setRecoveryDialogOpen(open: boolean) {
+  if (recoverySaving.value || isGuestUser()) return
+  recoveryDialogOpen.value = open
+  recoveryPassword.value = recoveryCode.value = recoveryEmail.value = recoveryError.value = ''
+}
+
+async function handleRecoveryCode() {
+  if (recoverySaving.value || isGuestUser()) return
+  recoveryError.value = ''
+  if (!recoveryPassword.value) {
+    recoveryError.value = t('validation.passwordRequired')
+    return
+  }
+  recoverySaving.value = true
+  try {
+    const { data } = await replaceRecoveryCodeApi(recoveryPassword.value)
+    const { recovery_code, ...user } = data
+    recoveryPassword.value = ''
+    recoveryCode.value = recovery_code
+    recoveryEmail.value = user.email
+    persistUserInfo(user)
+  } catch (error: any) {
+    if (isCancel(error)) {
+      recoveryDialogOpen.value = false
+      recoveryPassword.value = recoveryCode.value = recoveryEmail.value = ''
+      return
+    }
+    recoveryError.value = error.response?.data?.detail === 'RECOVERY_INVALID_INPUT'
+      ? t('auth.invalidInput')
+      : displayErrorMessage(error, t('settings.recovery_code_failed'))
+  } finally {
+    recoverySaving.value = false
+  }
+}
+
 const get_role = () => {
   getCurrentUserApi()
     .then((res: any) => {
       if (res.data) {
         isGuest.value = isGuestUser()
+        hasRecoveryCode.value = res.data.has_recovery_code === true
         state.email.value = res.data.email || ''
         state.name.value = res.data.username || ''
         state.team_name.value = ''
@@ -327,8 +381,16 @@ onMounted(() => {
 </script>
 
 <style scoped>
-/* Custom toggle switch styles are handled by Tailwind classes in the template */
+.settings-row { display: grid; grid-template-columns: 176px minmax(0, 1fr); align-items: center; gap: 12px; padding-block: 10px; font-size: 14px; }
+.settings-row.items-start { align-items: start; }
+.settings-row + .settings-row { border-top: 0.5px solid var(--border-default); }
+.settings-row dt { color: var(--text-secondary); }
+.settings-row dd { min-width: 0; }
+@media (max-width: 767px) {
+  .settings-row { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+}
 </style>
+
 
 <route lang="yaml">
   meta:

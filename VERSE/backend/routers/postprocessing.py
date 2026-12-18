@@ -11,7 +11,7 @@ from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import func, select
+from sqlalchemy import ARRAY, Text, cast, func, select
 from sqlalchemy.orm import Session
 
 from backend.config import settings
@@ -55,6 +55,28 @@ def artifact_path(job, value):
     return path
 
 
+
+
+class OptimizationInput(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    engine: Literal['delete', 'epso']
+    result_id: uuid.UUID
+    molecule_id: str = Field(min_length=1, max_length=200)
+    pose: Literal['original', 'docked'] | None = None
+    source_index: int | None = Field(default=None, ge=0, strict=True)
+    version: str | None = Field(default=None, min_length=1, max_length=300)
+
+
+@router.post('/{job_id}/postprocessing/optimization-input')
+def optimization_input(job_id: uuid.UUID, query: OptimizationInput, db: Session = Depends(get_db),
+                       user: User = Depends(get_current_user)):
+    from backend.services.optimization_drafts import prepare_tarpass_input
+    from backend.services.results import ResultServiceError
+    from backend.services.workflows import WorkflowError
+    try:
+        return prepare_tarpass_input(db, user.id, job_id, query)
+    except (ResultServiceError, WorkflowError) as exc:
+        raise HTTPException(exc.http_status, exc.message) from exc
 
 
 class Interaction2DQuery(BaseModel):
@@ -142,7 +164,7 @@ def request_interaction_preview(job_id: uuid.UUID, query: Interaction2DQuery, db
     job, payload = interaction_preview_input(db, current_user, job_id, query)
     db.execute(select(Job.id).where(Job.id == job.id).with_for_update())
     state = interaction_preview_status(db, job, payload)
-    if state['status'] in ('succeeded', 'pending', 'queued', 'running'):
+    if state['status'] in ('succeeded', 'pending', 'queued', 'running', 'cancel_requested'):
         return state
     if payload['details']:
         from tarpass.interactions import write_diagram
@@ -311,6 +333,8 @@ def selected_statement(db, user, job_id, query):
     ensure_tarpass_rows(db, task)
     data = SmallMoleculeResult.extra
     statement = select(TABLE_ROW).where(SmallMoleculeResult.job_task_id == task.id)
+    molecule_id = data['molecule_id'].astext
+    saved_order = None
     if query.candidate_set_id is not None:
         candidate_set = db.scalar(select(CandidateSet).where(
             CandidateSet.id == query.candidate_set_id,
@@ -328,7 +352,12 @@ def selected_statement(db, user, job_id, query):
         except DomainValidationError as exc:
             raise HTTPException(exc.http_status, str(exc)) from exc
         molecule_ids = [str(value) for value in (candidate_set.molecule_ids or [])]
-        statement = statement.where(data['molecule_id'].astext.in_(molecule_ids))
+        # Preserve the saved rank (including ties) before applying pagination.
+        members = func.unnest(cast(molecule_ids, ARRAY(Text))).table_valued(
+            'molecule_id', with_ordinality='position').render_derived(name='candidate')
+        statement = statement.join(members, molecule_id == members.c.molecule_id)
+        if 'sort_by' not in query.model_fields_set:
+            saved_order = members.c.position
     if not query.include_prefiltered:
         statement = statement.where(data['status'].astext != 'prefiltered')
     if not query.include_failed:
@@ -336,11 +365,13 @@ def selected_statement(db, user, job_id, query):
     for rule in query.filters:
         value = numeric(data[('metrics', *rule['metric'].split('.'))].astext)
         statement = statement.where({'gt': value > rule['value'], 'lt': value < rule['value'], 'gte': value >= rule['value'], 'lte': value <= rule['value'], 'eq': value == rule['value']}[rule['op']])
+    if saved_order is not None:
+        return job, task, statement.order_by(saved_order)
     if query.sort_by == 'molecule_id':
-        order = data['molecule_id'].astext
+        order = molecule_id
     else:
         order = numeric(data[('metrics', *query.sort_by.split('.'))].astext)
-    statement = statement.order_by((order.desc() if query.descending else order.asc()).nulls_last(), data['molecule_id'].astext)
+    statement = statement.order_by((order.desc() if query.descending else order.asc()).nulls_last(), molecule_id)
     return job, task, statement
 
 
@@ -406,6 +437,19 @@ def results(job_id: uuid.UUID, query: ResultQuery, db: Session = Depends(get_db)
         except (OSError, ValueError, RuntimeError, HTTPException):
             result['edit_context'] = {'status': 'unavailable'}
     return result
+
+
+@router.post('/{job_id}/postprocessing/export-counts')
+def export_counts(job_id: uuid.UUID, query: ResultQuery, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    from backend.services.result_exports import sdf_records
+    job, task, rows, _ = selected_rows(db, user, job_id, query)
+    counts = {'csv': len(rows)}
+    for pose in ('original', 'docked'):
+        try:
+            counts[pose] = len(sdf_records(job, task, rows, pose)[1])
+        except (HTTPException, OSError, ValueError):
+            counts[pose] = None
+    return counts
 
 
 @router.post('/{job_id}/postprocessing/export')

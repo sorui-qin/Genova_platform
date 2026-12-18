@@ -44,8 +44,19 @@ class GuestSessionOut(TokenPair):
     username: str
 
 
-class ForgotPasswordRequest(BaseModel):
+class ReplaceRecoveryCodeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    current_password: SecretStr = Field(min_length=1, max_length=128)
+
+
+class RecoverPasswordRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     email: EmailStr
+    recovery_code: SecretStr = Field(min_length=1, max_length=128)
+    password: SecretStr = Field(max_length=128)
+    confirm_password: SecretStr = Field(max_length=128)
 
 
 class ResetPasswordRequest(BaseModel):
@@ -69,7 +80,17 @@ class UserOut(BaseModel):
     is_active: bool
     is_admin: bool
     is_guest: bool
+    has_recovery_code: bool
     created_at: datetime
+
+
+class UserWithRecoveryCode(UserOut):
+    recovery_code: str
+
+
+class RecoveryCodeOut(BaseModel):
+    recovery_code: str
+    ok: bool = True
 
 
 class AdminMonitorStatsOut(BaseModel):
@@ -80,14 +101,15 @@ class AdminMonitorStatsOut(BaseModel):
 
 class AdminMonitorJobOut(BaseModel):
     id: UUID
+    workflow_id: UUID | None = None
     owner_user_id: UUID
-    owner_email: EmailStr
+    owner_email: str
     owner_username: str
     job_type: str
     status: str
     priority: int
-    params: dict[str, Any]
-    summary: dict[str, Any]
+    job_name: str | None = None
+    task_counts: dict[str, int] = Field(default_factory=dict)
     is_deleted: bool
     deleted_at: datetime | None = None
     created_at: datetime
@@ -100,6 +122,23 @@ class AdminMonitorResponseOut(BaseModel):
     stats: AdminMonitorStatsOut
     total_matched: int
     items: list[AdminMonitorJobOut]
+
+
+class AdminMonitorTaskFailureOut(BaseModel):
+    task_id: UUID
+    task_code: str
+    runtime_task: str | None = None
+    failed_at: datetime
+    error_message: str | None = None
+    error_recorded: bool
+    error_kind: str | None = None
+    exit_code: int | None = None
+
+
+class AdminMonitorFailureLogOut(BaseModel):
+    source: str
+    error_lines: list[str]
+    tail_truncated: bool
 
 
 class DatasetFileOut(BaseModel):

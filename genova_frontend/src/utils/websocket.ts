@@ -1,5 +1,7 @@
 import { buildWebSocketUrl } from '@/utils/appBase'
+import { tutorialDocument } from '@/tutorial/document'
 import { AUTH_EPOCH_KEY, getStoredGuestCode } from '@/utils/guestSession'
+import { refreshAccessToken } from '@/utils/request'
 
 export type WebSocketHandler = (e: MessageEvent) => void
 type WebSocketChannel = 'task_state' | 'taskCenter'
@@ -16,6 +18,7 @@ export interface WebSocketManager {
 let retryTimer: ReturnType<typeof setTimeout> | undefined
 let retryDelay = 1000
 let socketIdentity = ''
+let refreshAfter = 0
 
 const websocket: WebSocketManager = {
   ws: null,
@@ -25,6 +28,7 @@ const websocket: WebSocketManager = {
   },
 
   setWs: function() {
+    if (tutorialDocument) return
     clearTimeout(retryTimer)
     const bearerToken = localStorage.getItem('cs_bearer_token')
     // A guest restored from a recovery link has only its code.
@@ -53,15 +57,30 @@ const websocket: WebSocketManager = {
       ? new WebSocket(webSocketUrl.toString(), ['genova.bearer', bearerToken])
       : new WebSocket(webSocketUrl.toString(), ['genova.guest', guestCode])
     
+    let opened = false
     ws.onopen = () => {
       if (this.ws !== ws) return
+      opened = true
+      refreshAfter = 0
       retryDelay = 1000
       window.dispatchEvent(new Event('genova:connection-restored'))
     }
     
-    ws.onclose = () => {
+    ws.onclose = async () => {
       if (this.ws !== ws) return
       this.ws = null
+      // Browsers hide handshake errors. Limit refresh attempts during network outages.
+      if (!opened && bearerToken && bearerToken === localStorage.getItem('cs_bearer_token')
+        && localStorage.getItem('cs_refresh_token') && Date.now() >= refreshAfter) {
+        refreshAfter = Date.now() + 60000
+        try {
+          const token = await refreshAccessToken()
+          if (!this.ws && token === localStorage.getItem('cs_bearer_token')) this.setWs()
+          return
+        } catch {
+          if (this.ws) return
+        }
+      }
       retry()
     }
     

@@ -7,7 +7,7 @@ from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from tarpass.filters import DEFAULT_PREFILTERS
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import AfterValidator, BaseModel, Field, field_validator, model_validator
 from genova_runtime.generation_settings import COUNT_LIMITS, DEFAULT_GENERATION_COUNT, ROUND_TARGET
 from genova_runtime.epso_objectives import DEFAULT_OBJECTIVES, DEFAULT_OPTIMIZER, validate_parameters, validate_requested_count
 
@@ -146,13 +146,28 @@ SourceConfig = Annotated[
 # TarPass postprocessing config
 # ---------------------------------------------------------------------------
 
+def _metric_name(value: str) -> str:
+    # The catalog itself uses EPSOConfig when registering generators.
+    from backend.agent.catalog import normalize_metric
+    return normalize_metric(value)
+
+
+MetricName = Annotated[str, AfterValidator(_metric_name)]
+
+
 class MetricFilter(BaseModel):
     """Single metric filter condition."""
     model_config = {"extra": "forbid"}
 
-    metric: str
+    metric: MetricName
     op: Literal["gt", "lt", "gte", "lte", "eq"]
     value: float = Field(allow_inf_nan=False)
+
+    @field_validator('op', mode='before')
+    @classmethod
+    def canonical_operator(cls, value):
+        from backend.agent.catalog import normalize_filter_op
+        return normalize_filter_op(value) if isinstance(value, str) else value
 
 
 class TarPassConfig(BaseModel):
@@ -171,7 +186,7 @@ class ResultSelection(BaseModel):
     """How to select and sort results after postprocessing."""
     model_config = {"extra": "forbid"}
 
-    sort_by: str | None = None
+    sort_by: MetricName | None = None
     descending: bool = False
     top_k: int | None = Field(default=None, ge=1, le=10000)
 

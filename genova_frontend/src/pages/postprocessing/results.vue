@@ -3,7 +3,7 @@
     <PageHeader :title="$t('platform.postprocessingResults')" :help="{ path: '/help', query: { article: 'exports' } }" :help-label="$t('platform.operationGuide')" />
     <div ref="navigation" class="workbench-toolbar text-sm text-primary"><router-link to="/results">{{ $t('platform.allResults') }}</router-link><router-link v-if="sourceId" :to="{ path: '/postprocessing', query: { source_job_id: sourceId, protein_context_id: proteinContextId || undefined } }">{{ $t('platform.newEvaluation') }}</router-link><router-link v-if="sourceId && sourcePath" :to="{ path: sourcePath, query: { job_id: sourceId } }">{{ $t('platform.sourceGeneration') }}</router-link></div>
     <p v-if="error" role="alert" class="text-red-700">{{ error }}</p>
-    <TarPassPanel v-if="sourceId" class="tarpass-page-workspace" :key="jobId" :source-job-id="sourceId" :initial-job-id="jobId" :source-job="sourceJob" mode="results" />
+    <TarPassPanel v-if="sourceId" class="tarpass-page-workspace" :key="jobId" :source-job-id="sourceId" :initial-job-id="jobId" :source-job="sourceJob" mode="results" standalone />
   </div></AppFrame>
 </template>
 <script setup lang="ts">
@@ -53,7 +53,7 @@ watch(jobId, async (id, _previous, onCleanup) => {
 .tarpass-page-workspace :deep(.workspace-auxiliary) { position: sticky; top: 0; height: var(--tarpass-results-panel-height); align-self: start; }
 .tarpass-page-workspace :deep(.tarpass-results) { height: auto; overflow: visible; }
 .tarpass-page-workspace :deep(.tarpass-result-content) { flex: none; }
-.tarpass-page-workspace :deep(.tarpass-result-content > .workbench-table-scroll) { flex: none; min-height: 0; overflow-x: auto; }
+.tarpass-page-workspace :deep(.tarpass-result-content > .workbench-table-scroll) { flex: none; min-height: 0; max-height: 72dvh; overflow: auto; }
 .tarpass-page-workspace :deep(.tarpass-options) { max-height: none; overflow: visible; }
 .tarpass-page-workspace.panel-drawer :deep(.workspace-auxiliary) { position: fixed; top: calc(100dvh - var(--tarpass-results-viewport)); height: var(--tarpass-results-viewport); }
 .tarpass-page-workspace.panel-drawer :deep(.workspace-scrim) { position: fixed; top: calc(100dvh - var(--tarpass-results-viewport)); }

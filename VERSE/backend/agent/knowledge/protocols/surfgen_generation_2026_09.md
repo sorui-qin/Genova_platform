@@ -4,6 +4,8 @@ Source basis: `SurfGen/README.md`, the platform's SurfGen inference documentatio
 
 ## Purpose
 
+SurfGen builds 3D conformers directly in the pocket and delivers SDF and SMILES CSV for inspecting fit. Generation is slower but predicted affinity can be better in some settings. TarPass can score the original poses or redock them. ECloudGen is faster for large-scale exploration and outputs 2D SMILES CSV. It balances predicted affinity and drug-likeness, often with better synthetic accessibility, though this varies by batch. TarPass can produce 3D conformers and docking poses during postprocessing. Lower SA scores generally suggest easier synthesis. These reviewed platform trends (generation capacity report, 2026-11-15) do not establish a particular run's results or a universal ranking.
+
 SurfGen learns from protein surface topology and geometry to generate 3D molecules in a binding pocket. The Genova platform uses the inference code in the SurfGen directory.
 
 ## Platform inference flow

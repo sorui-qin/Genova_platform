@@ -1,0 +1,94 @@
+# Optional overlay shared by development and release Compose.
+# Install the host service before enabling this overlay. Socket directories are mounted,
+# not socket files, so service restarts do not leave stale mounts.
+x-monitor-worker: &monitor-worker
+  type: bind
+  source: ${GENOVA_MONITOR_ROOT:?Set GENOVA_MONITOR_ROOT}/ipc/ingest
+  target: /run/genova-monitor/ingest
+  read_only: true
+  bind:
+    create_host_path: false
+x-gate: &gate
+  type: bind
+  target: /run/genova-monitor/gate
+  read_only: true
+  bind:
+    create_host_path: false
+services:
+  backend-api:
+    # The separate host Web service needs the business API even when frontend is down.
+    ports:
+      - "127.0.0.1:18000:18000"
+    environment:
+      GENOVA_MONITOR_SERVICE: backend-api
+    volumes:
+      - *monitor-worker
+      - type: bind
+        source: ${GENOVA_MONITOR_ROOT:?Set GENOVA_MONITOR_ROOT}/ipc/admin
+        target: /run/genova-monitor/admin
+        read_only: true
+        bind:
+          create_host_path: false
+  backend-worker:
+    environment:
+      GENOVA_MONITOR_SERVICE: backend-worker
+    volumes:
+      - *monitor-worker
+      - <<: *gate
+        source: ${GENOVA_MONITOR_ROOT:?Set GENOVA_MONITOR_ROOT}/ipc/gates/backend-worker
+  workflow-worker:
+    environment:
+      GENOVA_MONITOR_SERVICE: workflow-worker
+    volumes:
+      - *monitor-worker
+      - <<: *gate
+        source: ${GENOVA_MONITOR_ROOT:?Set GENOVA_MONITOR_ROOT}/ipc/gates/workflow-worker
+  dispatcher:
+    environment:
+      GENOVA_MONITOR_SERVICE: dispatcher
+    volumes:
+      - *monitor-worker
+      - <<: *gate
+        source: ${GENOVA_MONITOR_ROOT:?Set GENOVA_MONITOR_ROOT}/ipc/gates/dispatcher
+  worker-surfgen:
+    environment:
+      GENOVA_MONITOR_SERVICE: worker-surfgen
+    volumes:
+      - *monitor-worker
+      - <<: *gate
+        source: ${GENOVA_MONITOR_ROOT:?Set GENOVA_MONITOR_ROOT}/ipc/gates/worker-surfgen
+  worker-ecloudgen:
+    environment:
+      GENOVA_MONITOR_SERVICE: worker-ecloudgen
+    volumes:
+      - *monitor-worker
+      - <<: *gate
+        source: ${GENOVA_MONITOR_ROOT:?Set GENOVA_MONITOR_ROOT}/ipc/gates/worker-ecloudgen
+  worker-delete:
+    environment:
+      GENOVA_MONITOR_SERVICE: worker-delete
+    volumes:
+      - *monitor-worker
+      - <<: *gate
+        source: ${GENOVA_MONITOR_ROOT:?Set GENOVA_MONITOR_ROOT}/ipc/gates/worker-delete
+  worker-epso:
+    environment:
+      GENOVA_MONITOR_SERVICE: worker-epso
+    volumes:
+      - *monitor-worker
+      - <<: *gate
+        source: ${GENOVA_MONITOR_ROOT:?Set GENOVA_MONITOR_ROOT}/ipc/gates/worker-epso
+  worker-tarpass:
+    environment:
+      GENOVA_MONITOR_SERVICE: worker-tarpass
+    volumes:
+      - *monitor-worker
+      - <<: *gate
+        source: ${GENOVA_MONITOR_ROOT:?Set GENOVA_MONITOR_ROOT}/ipc/gates/worker-tarpass
+  worker-protein-preparation:
+    environment:
+      GENOVA_MONITOR_SERVICE: worker-protein-preparation
+    volumes:
+      - *monitor-worker
+      - <<: *gate
+        source: ${GENOVA_MONITOR_ROOT:?Set GENOVA_MONITOR_ROOT}/ipc/gates/worker-protein-preparation

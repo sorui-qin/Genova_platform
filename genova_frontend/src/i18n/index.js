@@ -1,4 +1,5 @@
 import { watch } from 'vue'
+import { tutorialDocument } from '@/tutorial/document'
 import { createI18n } from 'vue-i18n'
 import enUS from './locales/en-US.js'
 import zhCN from './locales/zh-CN.js'
@@ -65,7 +66,7 @@ export const translate = i18n.global.t
 
 export function setLanguage(language) {
   if (!['zh-CN', 'en-US'].includes(language)) return
-  localStorage.setItem('language', language)
+  if (!tutorialDocument) localStorage.setItem('language', language)
   i18n.global.locale.value = language
 }
 
@@ -74,7 +75,7 @@ export default i18n
 const statusKeys = {
   pending: 'pending', queued: 'queued', running: 'running', blocked: 'blocked',
   succeeded: 'succeeded', partial_succeeded: 'partialSucceeded', failed: 'failed',
-  canceled: 'canceled', skipped: 'skipped', ready: 'ready', draft: 'draft',
+  cancel_requested: 'cancelRequested', canceled: 'canceled', skipped: 'skipped', ready: 'ready', draft: 'draft',
   preparing: 'preparing', finished: 'finished', aborted: 'aborted',
   prefiltered: 'prefiltered', invalid: 'invalid', partial: 'partialSucceeded',
 }

@@ -316,7 +316,6 @@ const combine_ligand_info = () => {
       }
     }
   }
-  console.log('ligand_content', ligand_content.value)
 }
 
 let shapeUpdate = Promise.resolve()
@@ -405,7 +404,6 @@ const calc_coords_info = (ligand_atoms_list) => {
 
 const calc_ligand_box = (ligand_dict, expand = 10) => {
   // Draw pocket view
-  console.log('ligand_dict', ligand_dict)
   if (!ligand_dict) {
     const centry = search_centry(pdb_string.value)
     return {
@@ -606,7 +604,6 @@ const mouse_event = (e) => {
         for (let i = 0; i < ligand_content.value.length; i++) {
           const pocket_coord_dict = change_pocket_to_xyz(ligand_content.value[i].max_min_coord)
           const iou = calc_iou(pocket_coord_dict, {'x': position[0], 'y': position[1], 'z': position[2], 'l1': props.l1, 'l2': props.l2, 'l3': props.l3})
-          console.log('iou: ', iou)
           if (iou > 0.5) {
             flag = true
             break
@@ -624,7 +621,6 @@ const mouse_event = (e) => {
         props.l2,
         props.l3
       )
-      console.log('click func flag: ', flag)
       if (!flag) {
         // Trigger parent callback
         emit('iou_func', true)

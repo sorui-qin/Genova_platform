@@ -1,9 +1,10 @@
 <template>
   <TooltipProvider>
-  <details ref="details" :open="open" @toggle="open = ($event.target as HTMLDetailsElement).open" class="rounded-lg border border-slate-200 p-3">
+  <details ref="details" :data-tour="guided ? 'sg-advanced' : undefined" :open="open" @toggle="open = ($event.target as HTMLDetailsElement).open" class="workbench-fold">
     <summary class="cursor-pointer text-sm font-semibold text-slate-700">{{ $t('platform.generationAdvanced') }}</summary>
     <div class="generation-fields mt-3 grid gap-3">
-      <label v-for="field in fields" :key="field.key" :for="`${engine}-${field.key}`" class="block text-sm text-slate-700">
+      <label v-for="field in fields" :key="field.key" :data-tour="guided ? 'sg-' + field.key : undefined"
+        :for="`${engine}-${field.key}`" class="block text-sm text-slate-700">
         {{ $t('platform.generation_' + field.key) }}
         <Tooltip v-if="['num_clouds', 'decodes_per_cloud'].includes(field.key)" :delay-duration="100">
           <TooltipTrigger as-child><button type="button" class="ml-1 inline-flex align-middle text-slate-500" :aria-label="$t('platform.generationSamplingWarning')"><CircleHelp class="h-4 w-4" /></button></TooltipTrigger>
@@ -23,12 +24,14 @@
 import { useWorkspaceState } from '@/composables/useWorkspace'
 import { useRoute } from 'vue-router'
 import { computed, ref } from 'vue'
+import { tutorialDocument } from '@/tutorial/document'
 import { CircleHelp } from 'lucide-vue-next'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 
 const props = defineProps<{ engine: 'surfgen' | 'delete' | 'ecloudgen'; planning?: boolean; platformSeeds?: boolean; cloudEstimate?: number }>()
 const route = useRoute()
 const { open } = useWorkspaceState('generation-advanced', () => `${route.path}:${props.engine}`, { open: false })
+const guided = computed(() => tutorialDocument && route.path === '/molgen' && props.engine === 'surfgen')
 const settings = defineModel<Record<string, number | string>>({ required: true })
 const details = ref<HTMLDetailsElement | null>(null)
 const fields = computed(() => [

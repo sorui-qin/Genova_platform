@@ -6,6 +6,7 @@ from backend.models import DesignDraft, WorkflowCommand, WorkflowEvent, AgentTur
 from backend.utils import utcnow
 from backend.agent.language import session_interface_language, turn_text
 from backend.agent.schemas import WorkflowPlan
+from backend.agent.plan_state import active_state, merge_parameters
 from backend.agent.session_schemas import SessionTurnRequest, SelectionSpec
 from backend.services.workflows import WorkflowError, owned_workflow, persist_workflow_preview
 
@@ -14,6 +15,15 @@ def emit(db, object_id, version, kind, key, payload=None):
     from sqlalchemy.dialects.postgresql import insert
     db.execute(insert(WorkflowEvent).values(id=uuid.uuid4(), object_id=object_id, version=version,
         kind=kind, event_key=key, payload=payload or {}).on_conflict_do_nothing(index_elements=["event_key"]))
+
+
+def emit_workflow_status(db, run, postprocessing_job_id=None):
+    key = f"workflow:{run.id}:{run.plan_version}:{run.status}"
+    payload = {"status": run.status}
+    if postprocessing_job_id:
+        key += f":postprocessing:{postprocessing_job_id}"
+        payload["postprocessing_job_id"] = str(postprocessing_job_id)
+    emit(db, run.id, run.plan_version, "workflow_" + run.status, key, payload)
 
 
 def design(db, session):
@@ -41,44 +51,29 @@ def diff(before, after, prefix=""):
     return changes
 
 
-def merge_patch(before, changes):
-    result = copy.deepcopy(before)
-    for key, value in changes.items():
-        result[key] = merge_patch(result[key], value) if isinstance(value, dict) and isinstance(result.get(key), dict) else value
-    return result
-
-
 def patch_plan(plan, changes):
     if changes.keys() - {"generation", "selection", "postprocessing", "generator", "template", "seed_source"}:
         raise WorkflowError("INVALID_INPUT", "Unsupported workflow field", 422)
-    result = copy.deepcopy(plan)
-    for key, value in changes.items():
-        if key in {"generation", "selection", "postprocessing"} and isinstance(value, dict):
-            if key == "generation" and value.get("engine", result[key]["engine"]) != result[key]["engine"]:
-                result[key] = value
-            else:
-                result[key] = merge_patch(result[key], value)
-        else:
-            result[key] = value
-    return WorkflowPlan.model_validate(result)
+    return WorkflowPlan.model_validate(merge_parameters(plan, changes))
 
 
-def save_plan(db, session, turn, plan, *, expected_plan_version=None, new=False, create_workflow_id=None):
+def save_plan(db, session, turn, plan, *, expected_plan_version=None, new=False, create_workflow_id=None, reuse_revision=False):
     from backend.services import agent_sessions as sessions
     from backend.agent.research_safety import require_task
     task = require_task(db, turn.research_task_id or session.research_task_id, session.owner_user_id)
-    from backend.services.jobs import validate_protein_context_for_generation
+    from backend.services.task_plans import require_no_pending_edit
+    require_no_pending_edit(task)
+    from backend.services.jobs import (DomainValidationError, optimization_seed_source,
+        validate_generation_context_support, validate_protein_context_for_generation)
     from backend.agent.catalog import CATALOG
     if plan.generator == "delete" and not plan.generation.edit.edit_spec_id:
         raise WorkflowError("DELETE_EDITOR_REQUIRED", "Confirm DELETE sites in the visual editor before creating a proposal", 422)
     context = validate_protein_context_for_generation(db, session.owner_user_id, uuid.UUID(plan.protein_context_id))
-    from genova_runtime.structure_inputs import validate_context_engine_support
+    seed = optimization_seed_source(plan, session.assets)
     try:
-        validate_context_engine_support(context, plan.generator)
-    except ValueError as exc:
-        raise WorkflowError('PREPARATION_REQUIRED', str(exc), 422) from exc
-    if plan.generator in {"delete", "epso"} and not context.get("reference_ligand_path") and not context.get("generation_reference"):
-        raise WorkflowError("REFERENCE_REQUIRED", "This engine requires a prepared reference ligand", 422)
+        validate_generation_context_support(context, plan.generator, has_seed_source=bool(seed and seed.get("dataset_id")))
+    except DomainValidationError as exc:
+        raise WorkflowError(exc.code, exc.message, exc.http_status) from exc
     if any(not CATALOG.validate_prefilter_metric(f.metric) for f in plan.postprocessing.prefilters):
         raise WorkflowError("INVALID_INPUT", "Invalid TarPass configuration", 422)
     if plan.selection.sort_by and plan.selection.sort_by != "molecule_id" and not CATALOG.validate_sort_field(plan.selection.sort_by):
@@ -97,15 +92,26 @@ def save_plan(db, session, turn, plan, *, expected_plan_version=None, new=False,
         expected_plan_version=expected_plan_version if old and old.status == "awaiting_approval" else None, domain_managed=True, create_workflow_id=create_workflow_id)
     run.research_task_id = task.id
     changes = diff(before, run.plan_json)
-    if not changes and old:
+    session.last_error = None
+    if not changes and old and old.id == run.id:
+        current = task.task_plan or {}
+        if (not turn.audit.get('task_plan_event') and current.get('state') == 'awaiting_approval'
+                and current['definition']['stage'] == 'generation'):
+            pending = db.get(ActionProposal, uuid.UUID(current['proposal_id']))
+            if (pending and pending.session_id == session.id and pending.kind == 'task_plan' and pending.status == 'pending'
+                    and active_state({'task_plan': current}).matches(pending)):
+                return {"workflow_id": str(run.id), "version": session.input_revision, "diff": [], "noop": True, "proposal_id": str(pending.id)}
         pending = db.scalar(select(ActionProposal).where(ActionProposal.workflow_id == old.id, ActionProposal.status == "pending"))
         if pending:
             return {"workflow_id": str(run.id), "version": session.input_revision, "diff": [], "noop": True, "proposal_id": str(pending.id)}
         proposal = sessions.workflow_proposal(db, session, turn, run)
         return {"workflow_id": str(run.id), "version": session.input_revision, "diff": [], "proposal_id": str(proposal.id), "message": turn_text(turn, "已刷新输入绑定，请批准当前提案。", "Input bindings have been refreshed. Approve the current proposal.")}
-    session.input_revision += 1
     draft = design(db, session)
-    draft.revision = session.input_revision
+    # Binding and generation approval already assigned a revision to their inputs.
+    # Materializing the corresponding workflow must not race the next user turn.
+    if not reuse_revision:
+        session.input_revision += 1
+        draft.revision = session.input_revision
     old_filters = before.get("postprocessing", {}).get("prefilters", [])
     previous_ids = (draft.condition_ids or {}).get(str(old.id), []) if old else []
     ids = []
@@ -115,20 +121,20 @@ def save_plan(db, session, turn, plan, *, expected_plan_version=None, new=False,
     draft.condition_ids = {**(draft.condition_ids or {}), str(run.id): ids}
     proposal = sessions.workflow_proposal(db, session, turn, run)
     from backend.services.task_plans import capture_workflow
-    capture_workflow(db, session, turn, run)
+    task_draft = capture_workflow(db, session, turn, run)
     emit(db, run.id, run.plan_version, "draft_updated", f"draft:{run.id}:{run.plan_version}", {"source_turn_id": str(turn.id)})
     return {"workflow_id": str(run.id), "version": session.input_revision, "plan_version": run.plan_version,
-            "proposal_id": str(proposal.id), "diff": changes, "message": turn_text(turn, "方案已保存，请批准当前版本。", "The plan has been saved. Approve the current version.")}
+            "proposal_id": task_draft["proposal_id"] if task_draft else str(proposal.id),
+            "diff": changes, "message": turn_text(turn, "方案已保存，请批准当前版本。", "The plan has been saved. Approve the current version.")}
 
 
 def execute(db, session, command, *, source, interaction_id=None, interface_language=None):
     from backend.services import agent_sessions as sessions
-    from backend.services.workflows import cancel_workflow
     if source not in {"chat", "card", "visual_editor"}:
         raise ValueError("Invalid server command source")
     if command.operation not in {"cancel", "stop_continuation", "archive"}:
         from backend.agent.research_safety import require_task
-        require_task(db, session.research_task_id, session.owner_user_id)
+        task = require_task(db, session.research_task_id, session.owner_user_id)
     body = command.model_dump(mode="json")
     if body.get("task_plan_version") is None:
         body.pop("task_plan_version", None)
@@ -140,6 +146,11 @@ def execute(db, session, command, *, source, interaction_id=None, interface_lang
         return prior.response
     if command.expected_version != session.input_revision:
         raise WorkflowError("INPUT_CHANGED", f"Draft version changed; current version is {session.input_revision}", 409)
+    if command.operation in {'approve_task_plan', 'create_task_plan', 'patch_task_plan', 'create_workflow',
+                             'patch_workflow', 'prepare', 'prepare_postprocessing', 'retry_postprocessing'} or (
+            command.approve_after_save and command.operation not in {'cancel', 'stop_continuation', 'archive'}):
+        from backend.services.task_plans import require_no_pending_edit
+        require_no_pending_edit(task)
     draft = design(db, session)
     before = {"assets": copy.deepcopy(draft.assets), "values": copy.deepcopy(draft.values)}
     session.last_user_activity_at = utcnow()
@@ -163,17 +174,18 @@ def execute(db, session, command, *, source, interaction_id=None, interface_lang
             if operation in {"approve_task_plan", "patch_task_plan"}:
                 from backend.models import ResearchTask
                 task = db.get(ResearchTask, session.research_task_id)
-                if command.task_plan_version != (task.task_plan or {}).get('version'):
+                current = active_state({'task_plan': task.task_plan}).plan
+                if not current or command.task_plan_version != current.get('version'):
                     raise WorkflowError('PLAN_CHANGED', 'Refresh the task plan before editing', 409)
             preparation = command.changes.get('preparation')
             if preparation and command.changes.get('stage') == 'preparation':
                 sessions.change_inputs(db, session, turn, SessionTurnRequest(client_request_id=turn.client_request_id,
                     intent='select_context', values={key: preparation[key] for key in ('name', 'prepared_spec') if key in preparation}))
             result = task_plans.save(db, session, turn, command.changes)
-            session.last_error = None
             if operation == 'approve_task_plan':
                 proposal = db.get(ActionProposal, uuid.UUID(result['proposal_id']))
                 sessions.approve_proposal(db, session, proposal.id, proposal.action_hash)
+                result['task_plan'] = copy.deepcopy(task.task_plan)
                 result['message'] = turn_text(turn, '已批准当前阶段，开始执行。', 'The current stage has been approved. Execution is starting.')
         elif operation == "pause_task":
             result = task_plans.pause(db, session)
@@ -212,7 +224,13 @@ def execute(db, session, command, *, source, interaction_id=None, interface_lang
             changes["postprocessing"] = {**changes.get("postprocessing", {}), "prefilters": list(conditions.values())}
         else:
             conditions = None
-        plan = patch_plan(old.plan_json, changes) if old else WorkflowPlan.model_validate(changes)
+        if old:
+            from backend.models import ResearchTask
+            task = db.get(ResearchTask, session.research_task_id)
+            active = active_state({'task_plan': task.task_plan, 'workflow': {'plan': old.plan_json}})
+            plan = patch_plan(active.workflow or old.plan_json, changes)
+        else:
+            plan = WorkflowPlan.model_validate(changes)
         result = save_plan(db, session, turn, plan, expected_plan_version=old.plan_version if old else None, new=old is None)
         if conditions is not None:
             draft.condition_ids = {**(draft.condition_ids or {}), result["workflow_id"]: list(conditions)}
@@ -222,13 +240,7 @@ def execute(db, session, command, *, source, interaction_id=None, interface_lang
         proposal = sessions.approve_proposal(db, session, command.proposal_id, command.action_hash)
         result = {"proposal": sessions.proposal_out(proposal), "message": turn_text(turn, "已批准当前提案。", "The current proposal has been approved.")}
     elif operation == "cancel":
-        from backend.services.task_plans import stop
-        stop(db, session, cancel=True)
-        if session.active_workflow_id:
-            run = owned_workflow(db, session.active_workflow_id, session.owner_user_id, lock=True)
-            if run.status in {"awaiting_approval", "approved", "running", "cancel_requested"}:
-                cancel_workflow(db, workflow_id=run.id, owner_user_id=session.owner_user_id)
-        session.phase = "cancel_requested"
+        sessions.cancel_session(db, session, initiating_turn_id=turn.id)
         result = {"message": turn_text(turn, "已请求停止后续执行；底层任务状态以执行器回报为准。", "A stop has been requested. Task status follows the executor’s reported state.")}
     elif operation in {"stop_continuation", "archive"}:
         from backend.services.task_plans import stop
@@ -249,16 +261,18 @@ def execute(db, session, command, *, source, interaction_id=None, interface_lang
     if command.approve_after_save:
         if operation not in {'create_workflow', 'patch_workflow', 'prepare_postprocessing', 'selection'}:
             raise WorkflowError('INVALID_INPUT', 'This command does not support saving and approving', 422)
-        from backend.models import ResearchTask
-        task = db.get(ResearchTask, session.research_task_id)
-        identity = result.get('proposal_id') if operation == 'selection' else (task.task_plan or {}).get('proposal_id') or result.get('proposal_id')
-        proposal = db.get(ActionProposal, uuid.UUID(identity))
-        sessions.approve_proposal(db, session, proposal.id, proposal.action_hash)
-        result['message'] = (turn_text(turn, '候选集合已保存。', 'The candidate set has been saved.') if operation == 'selection'
-            else turn_text(turn, '已批准当前阶段，开始执行。', 'The current stage has been approved. Execution is starting.'))
+        if result.get('proposal_id'):
+            proposal = db.get(ActionProposal, uuid.UUID(result['proposal_id']))
+            sessions.approve_proposal(db, session, proposal.id, proposal.action_hash)
+            if 'proposal' in result:
+                result['proposal'] = sessions.proposal_out(proposal)
+            result['message'] = (turn_text(turn, '候选集合已保存。', 'The candidate set has been saved.') if operation == 'selection'
+                else turn_text(turn, '已批准当前阶段，开始执行。', 'The current stage has been approved. Execution is starting.'))
     result = {**result, "version": session.input_revision, "command_id": str(command.command_id), "source": source}
     if "diff" not in result:
         result["diff"] = diff(before, {"assets": draft.assets, "values": draft.values})
+    if result.get('missing_requirements'):
+        turn.status = 'needs_input'
     turn.response = result
     row.response = result
     emit(db, session.id, session.input_revision, operation, f"command:{command.command_id}", {"command_id": str(command.command_id), "source": source})
@@ -289,15 +303,24 @@ def update_inputs(db, draft, operation, changes):
                     raise WorkflowError("PREPARATION_REQUIRED", "Select a completed prepared receptor", 422)
                 from backend.services.prepared_receptors import prepared_spec
                 try:
-                    prepared_spec(resource.meta)
+                    spec = prepared_spec(resource.meta)
                 except ValueError as exc:
                     raise WorkflowError('PREPARATION_REQUIRED', 'Select a current prepared receptor', 422) from exc
+                if assets.get(key) == str(resource.id) and not assets.get("protein_context_id"):
+                    continue
+                ligand = assets.get("ligand_dataset_id")
+                source_id = assets.get("protein_dataset_id")
+                same_source = source_id == str(spec.source.dataset_id) if source_id else not assets.get(key)
+                keep_ligand = same_source and not assets.get("protein_context_id")
                 assets = {key: str(resource.id)}
+                if ligand and keep_ligand:
+                    assets["ligand_dataset_id"] = ligand
             else:
                 old_context = assets.pop("protein_context_id", None)
                 if old_context and key == "ligand_dataset_id":
                     raise WorkflowError('INPUT_CHANGED', 'Create a new binding site to change its generation reference', 409)
-                if key == "protein_dataset_id" and assets.get(key) not in (None, str(resource.id)):
+                if key == "protein_dataset_id" and assets.get(key) != str(resource.id) and (
+                        assets.get(key) or assets.get("prepared_receptor_id")):
                     # The reference file and prepared result belonged to the replaced file, unless sent again with it.
                     for derived in ("ligand_dataset_id", "prepared_receptor_id"):
                         if derived not in changes:

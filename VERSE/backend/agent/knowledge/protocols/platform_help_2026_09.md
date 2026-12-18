@@ -4,6 +4,8 @@ Protocol version: generation-2026-09. This document describes verified platform 
 
 ## Modules and inputs
 
+SurfGen builds 3D conformers directly in the pocket and delivers SDF and SMILES CSV for inspecting fit. Generation is slower but predicted affinity can be better in some settings. TarPass can score the original poses or redock them. ECloudGen is faster for large-scale exploration and outputs 2D SMILES CSV. It balances predicted affinity and drug-likeness, often with better synthetic accessibility, though this varies by batch. TarPass can produce 3D conformers and docking poses during postprocessing. Lower SA scores generally suggest easier synthesis. These reviewed platform trends (generation capacity report, 2026-11-15) do not establish a particular run's results or a universal ranking.
+
 SurfGen and ECloudGen are used for de novo generation; DELETE and EPSO are used for lead optimization. Generation requires a prepared Protein Context. The reference chain, reference ligand, residues, and docking box determine the preparation and model inputs; a chat explanation alone cannot change them.
 
 Sources: backend/services/jobs.py::create_agent_source_job, genova_runtime/generation_settings.py, genova_runtime/epso_objectives.py.

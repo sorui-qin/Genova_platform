@@ -9,8 +9,10 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
-from genova_runtime.epso_objectives import AFFINITY_COUNT_LIMIT
-from genova_runtime.generation_settings import COUNT_LIMITS, DEFAULT_GENERATION_COUNT
+from backend.agent.knowledge.help_catalog import load_catalog
+from backend.agent.schemas import EPSOConfig
+from genova_runtime.epso_objectives import AFFINITY_COUNT_LIMIT, DEFAULT_OPTIMIZER, METRICS, MODE_FIELDS, OPTIMIZER_LIMITS
+from genova_runtime.generation_settings import COUNT_LIMITS, DEFAULT_GENERATION_COUNT, DEFAULTS
 
 
 # ---------------------------------------------------------------------------
@@ -27,11 +29,28 @@ class GeneratorSpec:
     allowed_params: dict[str, Any] = field(default_factory=dict)
 
 
+GENERATION_SCOPE = {entry['id']: entry['translations']['en-US']['summary']
+                    for entry in load_catalog()['entries'] if entry['id'] in {'surfgen', 'ecloudgen'}}
+
+
 GENERATORS: dict[str, GeneratorSpec] = {
-    "surfgen": GeneratorSpec("surfgen", True, "production", "SurfGen generation from a local protein surface. A reference ligand can locate the surface region; otherwise the selected site's anchor coordinates locate it. Outputs SMILES CSV and original three-dimensional SDF poses", ["protein_context_id", "prepared_protein", "docking_box"], {"num_molecules": {"type": "int", "min": 1, "max": COUNT_LIMITS["surfgen"], "default": DEFAULT_GENERATION_COUNT}}),
-    "ecloudgen": GeneratorSpec("ecloudgen", True, "production", "ECloudGen protein-pocket-conditioned generation; reference ligand optional, using the saved site center when absent; outputs SMILES CSV without original three-dimensional poses. TarPass can subsequently generate conformations and dock them", ["protein_context_id", "prepared_protein", "docking_box"], {"target_num_molecules": {"type": "int", "min": 1, "max": COUNT_LIMITS["ecloudgen"], "default": DEFAULT_GENERATION_COUNT}, "noise": {"type": "fixed", "value": 0.1}}),
+    "surfgen": GeneratorSpec(
+        "surfgen", True, "production",
+        "The reference ligand or selected site locates the local protein surface. " + GENERATION_SCOPE["surfgen"],
+        ["protein_context_id", "prepared_protein", "docking_box"],
+        {"num_molecules": {"type": "int", "min": 1, "max": COUNT_LIMITS["surfgen"], "default": DEFAULT_GENERATION_COUNT}},
+    ),
+    "ecloudgen": GeneratorSpec(
+        "ecloudgen", True, "production",
+        "Pocket-conditioned generation uses the saved site center when no reference ligand is supplied. " + GENERATION_SCOPE["ecloudgen"],
+        ["protein_context_id", "prepared_protein", "docking_box"],
+        {"target_num_molecules": {"type": "int", "min": 1, "max": COUNT_LIMITS["ecloudgen"], "default": DEFAULT_GENERATION_COUNT},
+         "noise": {"type": "number", "min": 0, "default": DEFAULTS["ecloudgen"]["noise"]}},
+    ),
     "delete": GeneratorSpec("delete", True, "production", "DELETE lead optimization from an explicit molecular edit; outputs SMILES CSV and original three-dimensional SDF poses", ["protein_context_id", "prepared_protein", "reference_ligand", "docking_box"], {"num_molecules": {"type": "int", "min": 1, "max": COUNT_LIMITS["delete"], "default": DEFAULT_GENERATION_COUNT}, "edit_modes": ["r_group", "side_chain", "linker", "scaffold_hopping", "custom", "derivation_site"]}),
-    "epso": GeneratorSpec("epso", True, "production", "EPSO latent-space optimization from a seed ligand, optionally guided by Gnina docking energy; outputs SMILES CSV, trajectory and metadata for two-dimensional molecule display, without original three-dimensional poses. TarPass can subsequently generate conformations and dock them", ["protein_context_id", "prepared_protein", "reference_ligand", "docking_box"], {"num_molecules": {"type": "int", "min": 1, "max": COUNT_LIMITS["epso"], "max_with_gnina_affinity": AFFINITY_COUNT_LIMIT, "default": 100}, "objective_metrics": ["qed", "sa", "mw", "logp", "lipinski", "hba", "hbd", "heavy_atom_count", "similarity", "gnina_affinity"], "objective_modes": ["lower_bound", "upper_bound", "range", "target", "maximize", "minimize", "seed_relative"], "default_optimizer": {"num_particles": 200, "num_swarms": 1, "num_steps": 20, "seed": 2024}, "optimizer_limits": {"num_particles": 1000, "num_steps": 1000, "evaluations": 20000}}),
+    "epso": GeneratorSpec("epso", True, "production", "EPSO latent-space optimization from a seed ligand, optionally guided by Gnina docking energy; outputs SMILES CSV, trajectory and metadata for two-dimensional molecule display, without original three-dimensional poses. TarPass can subsequently generate conformations and dock them", ["protein_context_id", "prepared_protein", "reference_ligand", "docking_box"], {"num_molecules": {"type": "int", "min": 1, "max": COUNT_LIMITS["epso"], "max_with_gnina_affinity": AFFINITY_COUNT_LIMIT, "default": EPSOConfig.model_fields["num_molecules"].default},
+        "objective_metrics": list(METRICS), "objective_modes": list(MODE_FIELDS),
+        "default_optimizer": DEFAULT_OPTIMIZER, "optimizer_limits": OPTIMIZER_LIMITS}),
 }
 
 
@@ -59,14 +78,50 @@ WORKFLOW_TEMPLATES: dict[str, WorkflowTemplate] = {
 # TarPass metrics (canonical runtime definitions)
 # ---------------------------------------------------------------------------
 
-from tarpass.filters import METRICS as _ALL_METRICS
+from tarpass.filters import FILTER_OPS as _FILTER_OPS
 from tarpass.filters import METRIC_INFO as _METRIC_INFO
 from tarpass.filters import PROPERTY_METRICS as _PROPERTY_METRICS
 
 TARPASS_PREFILTER_METRICS: set[str] = set(_PROPERTY_METRICS)
-TARPASS_SORT_FIELDS: set[str] = set(_ALL_METRICS)
-TARPASS_FILTER_OPS: set[str] = {"gt", "lt", "gte", "lte", "eq"}
+TARPASS_SORT_FIELDS: set[str] = set(_METRIC_INFO)
+TARPASS_FILTER_OPS: set[str] = set(_FILTER_OPS)
 TARPASS_METRIC_INFO: dict[str, Any] = dict(_METRIC_INFO)
+
+
+def _metric_aliases():
+    # Only these unqualified pose measurements have a defined docked interpretation.
+    docked = {'docked.affinity', 'docked.le_heavyatom', 'docked.le_mw'}
+    candidates = {}
+    for entry in load_catalog()['entries']:
+        if entry['model'] != 'tarpass':
+            continue
+        keys = TARPASS_SORT_FIELDS.intersection(entry['keys'])
+        if len(keys) > 1:
+            keys &= docked
+        for alias in [entry['id'], *entry['aliases']]:
+            candidates.setdefault(alias.strip().casefold(), set()).update(keys)
+    aliases = {alias: next(iter(keys)) for alias, keys in candidates.items() if len(keys) == 1}
+    if 'docked.affinity' in TARPASS_SORT_FIELDS:
+        for alias in ('binding_energy', 'docking_score', 'vina_affinity'):
+            aliases[alias] = 'docked.affinity'
+    if 'logp' in TARPASS_SORT_FIELDS:
+        aliases['clogp'] = 'logp'
+    # Canonical IDs always win, in particular explicitly scoped original poses.
+    aliases.update({key.casefold(): key for key in TARPASS_SORT_FIELDS})
+    return aliases
+
+
+_METRIC_ALIASES = _metric_aliases()
+_OP_ALIASES = {'>': 'gt', '>=': 'gte', '≥': 'gte', '<': 'lt', '<=': 'lte', '≤': 'lte', '=': 'eq', '==': 'eq'}
+
+
+def normalize_metric(metric: str) -> str:
+    return _METRIC_ALIASES.get(metric.strip().casefold(), metric)
+
+
+def normalize_filter_op(op: str) -> str:
+    key = op.strip().casefold()
+    return _OP_ALIASES.get(key, key)
 
 
 # ---------------------------------------------------------------------------
@@ -82,6 +137,10 @@ PROTOCOL_VERSION = "generation-2026-09"
 
 class CapabilityCatalog:
     """Read-only view of platform capabilities for the agent."""
+
+    @property
+    def protocol_version(self) -> str:
+        return PROTOCOL_VERSION
 
     def is_generator_enabled(self, name: str) -> bool:
         spec = GENERATORS.get(name)
@@ -101,18 +160,18 @@ class CapabilityCatalog:
         return tmpl is not None and tmpl.enabled
 
     def validate_prefilter_metric(self, metric: str) -> bool:
-        return metric in TARPASS_PREFILTER_METRICS
+        return isinstance(metric, str) and normalize_metric(metric) in TARPASS_PREFILTER_METRICS
 
     def validate_sort_field(self, field: str) -> bool:
-        return field in TARPASS_SORT_FIELDS
+        return isinstance(field, str) and normalize_metric(field) in TARPASS_SORT_FIELDS
 
     def validate_filter_op(self, op: str) -> bool:
-        return op in TARPASS_FILTER_OPS
+        return isinstance(op, str) and normalize_filter_op(op) in TARPASS_FILTER_OPS
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize catalog for the get_capabilities tool."""
         return {
-            "protocol_version": PROTOCOL_VERSION,
+            "protocol_version": self.protocol_version,
             "generators": {
                 name: {
                     "enabled": spec.enabled,

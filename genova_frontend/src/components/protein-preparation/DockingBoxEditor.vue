@@ -13,7 +13,7 @@
       </div>
     </div>
     <div class="flex gap-2">
-      <Button size="sm" variant="outline" @click="$emit('reset')">{{ $t('platform.resetTo20') }}</Button>
+      <Button size="sm" variant="outline" :data-tour="tutorialDocument ? 'protein-box' : undefined" @click="$emit('reset')">{{ $t('platform.resetTo20') }}</Button>
       <Button size="sm" variant="outline" :disabled="!canRecenter" @click="$emit('recenter')">{{ $t('platform.centerOnSelection') }}</Button>
     </div>
   </div>
@@ -22,6 +22,7 @@
 <script setup lang="ts">
 
 import { nextTick, ref } from 'vue'
+import { tutorialDocument } from '@/tutorial/document'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'

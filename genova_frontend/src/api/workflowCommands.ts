@@ -9,6 +9,7 @@ export interface EditSession {
   state: { assets: Record<string, string>; values: Record<string, any>; context?: any; draft?: Record<string, any> }
   result: Record<string, any>
 }
+export const getWorkflowCommand = (sessionId: string, commandId: string) => request.get(`/api/v1/agent/sessions/${sessionId}/commands/${commandId}`, { validateStatus: (status: number) => status === 200 || status === 404 })
 export const workflowCommand = (sessionId: string, command: Record<string, any>) => request.post(`/api/v1/agent/sessions/${sessionId}/commands`, command)
 export const openWorkflowEditor = (sessionId: string, kind: 'protein' | 'delete' | 'workflow' | 'selection', expected_version: number) => request.post<EditSession>(`/api/v1/agent/sessions/${sessionId}/edit-sessions`, { kind, expected_version })
 export const getWorkflowEditor = (id: string) => request.get<EditSession>(`/api/v1/workflow-edit-sessions/${id}`)

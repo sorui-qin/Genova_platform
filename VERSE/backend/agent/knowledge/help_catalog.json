@@ -1,6 +1,6 @@
 {
-  "version": "2026-11-03.1",
-  "updated_at": "2026-11-03",
+  "version": "2026-12-15.1",
+  "updated_at": "2026-12-15",
   "references": {
     "surfgen": {
       "title": "Learning on topological surface and geometric structure for 3D molecular generation",
@@ -146,15 +146,15 @@
       "translations": {
         "en-US": {
           "title": "SurfGen",
-          "summary": "SurfGen builds new molecules with 3D coordinates, guided by the shape and interactions of a protein pocket surface.",
-          "details": "Two graph neural networks capture complementary information: Geodesic-GNN learns topology between surface nodes, while Geoatom-GNN learns spatial relationships between ligand atoms and the surface. Equivariant predictions rotate with the input, capturing relative geometry.\n\nGeneration proceeds by selecting a frontier atom, predicting the new atom’s 3D position, element and bonds, and extending candidate branches. This connects the surface environment to atom-by-atom growth for pocket-guided de novo design.\n\nA prepared Protein Context and reference ligand define the pocket surface. Outputs include SMILES CSV and directly generated 3D SDF.",
+          "summary": "SurfGen builds 3D conformers directly in the pocket and delivers SDF and SMILES CSV for inspecting fit. Generation is slower but predicted affinity can be better in some settings. TarPass can score the original poses or redock them.",
+          "details": "Two graph neural networks capture complementary information: Geodesic-GNN learns topology between surface nodes, while Geoatom-GNN learns spatial relationships between ligand atoms and the surface. Equivariant predictions rotate with the input, capturing relative geometry.\n\nGeneration proceeds by selecting a frontier atom, predicting the new atom’s 3D position, element and bonds, and extending candidate branches. This connects the surface environment to atom-by-atom growth for pocket-guided de novo design.\n\nA reference ligand or the selected site in a prepared Protein Context defines the pocket surface. Outputs include SMILES CSV and directly generated 3D SDF.",
           "guidance": "",
           "range": ""
         },
         "zh-CN": {
           "title": "SurfGen",
-          "summary": "SurfGen 根据蛋白口袋表面的形状和相互作用，逐步生成具有三维坐标的新分子。",
-          "details": "模型采用两个图神经网络：Geodesic-GNN 学习口袋表面节点之间的拓扑联系，Geoatom-GNN 学习配体原子与表面的空间关系。等变设计使预测坐标随输入的整体旋转相应变化，从而学习相对几何。\n\n生成时，网络依次选择可生长的前沿原子，预测新原子的三维位置、元素类别和化学键，再继续扩展候选分支。模型将表面环境与原子生长联系起来，适合由口袋形状引导的从头设计。\n\n使用已准备的 Protein Context 和参考配体构建口袋表面，结果包含 SMILES CSV 和模型直接生成的三维 SDF。",
+          "summary": "SurfGen 直接在口袋中生成三维构象，输出 SDF 和 SMILES CSV，便于查看空间匹配。生成较慢，部分场景下预测亲和力较好。TarPass 可对原始姿态评分或重新对接。",
+          "details": "模型采用两个图神经网络：Geodesic-GNN 学习口袋表面节点之间的拓扑联系，Geoatom-GNN 学习配体原子与表面的空间关系。等变设计使预测坐标随输入的整体旋转相应变化，从而学习相对几何。\n\n生成时，网络依次选择可生长的前沿原子，预测新原子的三维位置、元素类别和化学键，再继续扩展候选分支。模型将表面环境与原子生长联系起来，适合由口袋形状引导的从头设计。\n\n根据已准备的 Protein Context 中的参考配体或选定位点构建口袋表面，结果包含 SMILES CSV 和模型直接生成的三维 SDF。",
           "guidance": "",
           "range": ""
         }
@@ -181,15 +181,15 @@
       "translations": {
         "en-US": {
           "title": "ECloudGen",
-          "summary": "ECloudGen uses electron clouds to connect 3D pocket environments with molecular chemical structure.",
-          "details": "It has two stages: ECloudDiff uses 3D convolutional encoders and pocket-conditioned latent diffusion to generate ligand electron clouds; ECloudDecipher converts those clouds into SMILES. Diffusion uses a 3D U-Net, while an autoregressive Transformer predicts SMILES tokens sequentially.\n\nContrastive learning aligns electron-cloud and SMILES representations of the same molecule, with an equivariant point encoder providing atomic spatial information. This links spatial distributions in a pocket to chemical-structure learning.\n\nUse a prepared Protein Context, with an optional reference ligand. Without one, generation uses the saved site center. After each round, the saved seed selects the target count from valid unique candidates. Output is SMILES CSV; TarPass prepares 3D conformers and performs docking.",
+          "summary": "ECloudGen is faster for large-scale exploration and outputs 2D SMILES CSV. It balances predicted affinity and drug-likeness, often with better synthetic accessibility, though this varies by batch. TarPass can produce 3D conformers and docking poses during postprocessing.",
+          "details": "Lower SA scores generally indicate easier synthesis, without establishing feasibility. It has two stages: ECloudDiff uses 3D convolutional encoders and pocket-conditioned latent diffusion to generate ligand electron clouds; ECloudDecipher converts those clouds into SMILES. Diffusion uses a 3D U-Net, while an autoregressive Transformer predicts SMILES tokens sequentially.\n\nContrastive learning aligns electron-cloud and SMILES representations of the same molecule, with an equivariant point encoder providing atomic spatial information. This links spatial distributions in a pocket to chemical-structure learning.\n\nUse a prepared Protein Context, with an optional reference ligand. Without one, generation uses the saved site center. After each round, the saved seed selects the target count from valid unique candidates. Output is SMILES CSV; TarPass prepares 3D conformers and performs docking.",
           "guidance": "",
           "range": ""
         },
         "zh-CN": {
           "title": "ECloudGen",
-          "summary": "ECloudGen 以电子云作为三维口袋环境与分子化学结构之间的中间表示。",
-          "details": "模型分为两个阶段：ECloudDiff 用三维卷积编码器和条件潜空间扩散模型，在蛋白口袋条件下生成配体电子云；ECloudDecipher 再把电子云转成 SMILES。扩散网络采用三维 U-Net，化学解码器采用自回归 Transformer，逐个预测 SMILES token。\n\n训练结合电子云与 SMILES 的对比学习，使同一分子的两种表示相互对应；等变点编码器补充原子空间信息。这种分工让口袋中的空间分布和大规模化学结构学习相连接。\n\n使用已准备的 Protein Context，参考配体可选；未选择配体时使用保存的位点中心。每轮完成后，按保存的 seed 从有效唯一候选池抽取目标数量，输出 SMILES CSV；三维构象和对接由 TarPass 完成。",
+          "summary": "ECloudGen 生成更快，适合大批探索，输出二维 SMILES CSV。它兼顾预测亲和力和类药性，合成可及性往往较好，但各批次表现有差异。TarPass 可在后处理中生成三维构象并对接。",
+          "details": "SA 分数越低通常越易合成，实际可行性仍需验证。模型分为两个阶段：ECloudDiff 用三维卷积编码器和条件潜空间扩散模型，在蛋白口袋条件下生成配体电子云；ECloudDecipher 再把电子云转成 SMILES。扩散网络采用三维 U-Net，化学解码器采用自回归 Transformer，逐个预测 SMILES token。\n\n训练结合电子云与 SMILES 的对比学习，使同一分子的两种表示相互对应；等变点编码器补充原子空间信息。这种分工让口袋中的空间分布和大规模化学结构学习相连接。\n\n使用已准备的 Protein Context，参考配体可选；未选择配体时使用保存的位点中心。每轮完成后，按保存的 seed 从有效唯一候选池抽取目标数量，输出 SMILES CSV；三维构象和对接由 TarPass 完成。",
           "guidance": "",
           "range": ""
         }
@@ -2503,7 +2503,7 @@
         "亲和力"
       ],
       "unit": "kcal/mol",
-      "source": "tarpass/poses.py",
+      "source": "tarpass/pipeline.py",
       "references": [
         "gnina"
       ],
@@ -2537,7 +2537,7 @@
         "cnn score"
       ],
       "unit": "",
-      "source": "tarpass/poses.py",
+      "source": "tarpass/pipeline.py",
       "references": [
         "gnina"
       ],
@@ -2570,7 +2570,7 @@
         "CNNaffinity"
       ],
       "unit": "",
-      "source": "tarpass/poses.py",
+      "source": "tarpass/pipeline.py",
       "references": [
         "gnina"
       ],
@@ -2771,7 +2771,7 @@
         "每重原子配体效率"
       ],
       "unit": "kcal/mol/heavy atom",
-      "source": "tarpass/poses.py",
+      "source": "tarpass/pipeline.py",
       "references": [
         "gnina"
       ],
@@ -2804,7 +2804,7 @@
         "按质量归一化配体效率"
       ],
       "unit": "kcal/mol/Da",
-      "source": "tarpass/poses.py",
+      "source": "tarpass/pipeline.py",
       "references": [
         "gnina"
       ],
@@ -2812,7 +2812,7 @@
         "en-US": {
           "title": "Ligand efficiency per mass",
           "summary": "Normalizes a favorable docking score by exact molecular weight.",
-          "details": "For affinity < 0, calculated as abs(affinity) / exact molecular weight; higher means a more favorable score per mass.",
+          "details": "For affinity < 0, calculated as abs(affinity) / exact_molecular_weight; higher means a more favorable score per mass.",
           "guidance": "",
           "range": "> 0; unavailable when affinity ≥ 0"
         },

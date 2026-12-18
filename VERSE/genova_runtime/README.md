@@ -1,4 +1,6 @@
-# 平台 Runtime
+# 平台 Runtime 实现参考
+
+本文件面向源码维护者，记录内部运行实现与协议，不是普通使用者的操作指南。
 
 文中的回归测试和 benchmark 命令在 `test` 分支执行。
 
@@ -28,11 +30,6 @@
 Context 的 `preparation.validation` 包含 `version: 1`、`status: passed|not_checked|failed`、`pdb2pqr_version: 3.6.2` 和通过时的 `prepared_sha256`。新任务与 Context 复用要求当前验收通过且文件摘要匹配；改变链、区域或 Docking Grid 后重新准备。关闭补氢的清理结果可以下载，Context 保持 `draft`。旧 Context 需重新准备；TarPass 新任务同样校验源任务保存的蛋白快照，旧源任务需用通过验收的 Context 重新生成。
 
 SurfGen 表面环境通过 `/opt/pdb2pqr/bin/python -m genova_runtime.pdb2pqr_compat` 调用同一实现，运行时挂载由平台 Compose 提供。裁剪造成的单残基片段保留一个原有成键邻居，避免 PARSE 的单残基双末端参数缺失；原始孤立片段不通过参数验收。APBS 输出固定为 `temp1-PE0.dx`，检查 APBS、multivalue 返回码以及势能数量和有限值。
-
-```bash
-docker compose -f VERSE/docker-compose.yml exec -T backend-api \
-  python -m unittest backend.tests.test_protein_context backend.tests.test_protein_context_jobs -q
-```
 
 准备和后台源码修改后重启 `worker-protein-preparation backend-api backend-worker`；SurfGen 模型更新后拉取新镜像并重新创建 `worker-surfgen`。GPU 验收采用 `VERSE/builtin_datasets/3cl.pdb`、配套 SDF，以及包含空链/断点的 2VT4。
 
@@ -75,6 +72,7 @@ docker compose -f VERSE/docker-compose.yml exec -T worker-ecloudgen \
 消费者通过 `BLMOVE` 将消息移入对应的 `:processing` 列表，处理成功后才删除；结果消息在数据库提交后确认。
 每个队列使用共享 `DATA_ROOT` 文件锁保持单个活跃消费者，重启先按原顺序恢复未确认消息。
 后台重启会重新投递未完成任务的 Outbox；模型回执和结果事务锁保证重复投递不会重复推理或插入结果。
+取消请求先持久化到 JobTask 的 `cancel_requested` 状态，并通过共享执行目录传给 Worker，不依赖 Redis 状态键的过期时间。Worker 在执行锁内停止整个任务进程组；后台确认锁已释放后标记 `canceled`，保留无内容取消回执，防止延迟消息重复执行。
 Redis 使用 `redisdata` 持久卷及 AOF。更新队列实现时须同时更新 Dispatcher、后台进程和所有模型 Worker。
 
 成功结果格式：
@@ -115,7 +113,7 @@ Redis 连接由 `VERSE/.env` 的 `REDIS_URL` 提供，必须包含密码。挂�
 EPSO 镜像包含 ECloudGen 模型组件和 TarPass 对接环境，两个 Worker 通过 GPU 文件锁轮流使用同一张显卡。
 EPSO 输出 SMILES CSV、轨迹和 metadata。启用亲和力目标时，逐轮对接临时构象并记录分数。需要对接姿态时使用 TarPass。
 ObjectiveSpec、默认参数来源、部署与验证命令见 [EPSO 接入说明](../../deploy/EPSO.md)。
-容器报告 NVML 或 CUDA 初始化错误时，见 [GPU 排障](../../README.zh-CN.md#gpu-排障系统升级后容器无法使用-cuda)。
+容器报告 NVML 或 CUDA 初始化错误时，见 [GPU 排障](../../deploy/MAINTENANCE.md#gpu-排障系统升级后容器无法使用-cuda)。
 
 
 ## 生成数量与停止信息

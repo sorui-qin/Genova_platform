@@ -4,6 +4,8 @@ Protocol version: generation-2026-09. This document describes inputs, parameter 
 
 ## ECloudGen inputs and protein preparation
 
+SurfGen builds 3D conformers directly in the pocket and delivers SDF and SMILES CSV for inspecting fit. Generation is slower but predicted affinity can be better in some settings. TarPass can score the original poses or redock them. ECloudGen is faster for large-scale exploration and outputs 2D SMILES CSV. It balances predicted affinity and drug-likeness, often with better synthetic accessibility, though this varies by batch. TarPass can produce 3D conformers and docking poses during postprocessing. Lower SA scores generally suggest easier synthesis. These reviewed platform trends (generation capacity report, 2026-11-15) do not establish a particular run's results or a universal ranking.
+
 ECloudGen requires a prepared Protein Context with validated model inputs. The reference ligand is optional. The model uses protein pocket channels as generation conditions and does not calculate an xTB electron cloud for the reference ligand. When a reference ligand is present, its heavy-atom center is used to extract the pocket; otherwise, the saved site center is used. The actual protein chain, site, and docking box must be verified during preparation. Missing or ambiguous information requires clarification in conversation. Preparation and generation both require approval.
 
 Protein structure upload, structure selection, and protein preparation are separate stages. Converting an uploaded CIF/mmCIF to PDB does not mean that protein preparation is complete. The reference ligand can be a valid candidate from the structure or a separately uploaded ligand. Model inputs are created through the existing Context preparation process.

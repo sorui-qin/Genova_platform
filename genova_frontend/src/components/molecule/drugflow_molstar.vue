@@ -218,14 +218,15 @@
             :class="cn(
               'h-8 px-2 shadow-none text-xs disabled:cursor-not-allowed disabled:opacity-50'
             )"
-            @click="show_interaction_dialog" 
+            :data-tour-drawing-toggle="$slots['structure-drawings'] ? '' : undefined"
+            @click="show_interaction_dialog"
             :disabled="!props.interaction_2d"
             :aria-pressed="show_prolif"
           >
             {{ show_prolif ? '3D' : '2D' }}
           </Button>
           <div class="absolute left-1/2 -translate-x-1/2 top-full mt-2 px-2 py-1 bg-popover text-popover-foreground text-xs rounded-md shadow-md opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-opacity duration-200 whitespace-nowrap z-50 pointer-events-none">
-            {{ t('molstar.toolbar.interaction') }}
+            {{ $slots['structure-drawings'] ? '2D / 3D' : t('molstar.toolbar.interaction') }}
           </div>
         </div>
         
@@ -252,11 +253,13 @@
     </div>
 
     <div v-if="show_prolif" class="absolute inset-0 z-40 bg-white pt-12">
-      <interaction_2d_viewer :diagram="props.interaction_2d?.diagram" :status="props.interaction_2d?.status" :error="props.interaction_2d?.error" @retry="emit('request-2d', true)" @residue-select="select_2d_residue" />
+      <div v-if="$slots['structure-drawings']" class="h-full overflow-auto"><slot name="structure-drawings" /></div>
+      <interaction_2d_viewer v-else :diagram="props.interaction_2d?.diagram" :status="props.interaction_2d?.status" :error="props.interaction_2d?.error" @retry="emit('request-2d', true)" @residue-select="select_2d_residue" />
     </div>
 
     <!-- WebGL Error Dialog -->
-    <AlertDialog v-model:open="webgl_error_dialog">
+    <p v-if="tutorialDocument && webgl_error_dialog" role="status" class="absolute inset-0 grid place-items-center bg-card p-4 text-sm text-muted-foreground">{{ t('molstar.webglError.title') }}</p>
+    <AlertDialog v-if="!tutorialDocument" v-model:open="webgl_error_dialog">
       <AlertDialogContent class="max-w-2xl">
         <AlertDialogHeader>
           <AlertDialogTitle class="text-xl text-destructive flex items-center gap-2">
@@ -649,6 +652,7 @@
 </template>
 
 <script setup>
+  import { tutorialDocument } from '@/tutorial/document'
   import { ref, onMounted, onBeforeUnmount, nextTick, computed, watch } from 'vue'
   import { useI18n } from 'vue-i18n'
   import interaction_2d_viewer from '@/components/molecule/interaction_2d_viewer.vue'
@@ -936,7 +940,7 @@
       if (input_params.format === 'sdf') {
         await add_or_update_sdf_repr()
       } else {
-        await add_or_update_default_repr(1, true, false)
+        await add_or_update_default_repr(input_params.backboneAlpha ?? 1, true, false)
       }
     } else if (input_params.render_type === 'peptide_background') {
       await add_or_update_peptide_background_repr(input_params.carbon_color)
@@ -1062,11 +1066,11 @@
           nullIfEmpty: true, label: 'Pocket (5 Å)',
         }, `binding-pocket-${id}`)
         if (pocketComponent) await plugin.builders.structure.representation.addRepresentation(pocketComponent, {
-          type: 'ball-and-stick', color: 'element-symbol', typeParams: { ignoreHydrogens: true, sizeFactor: 0.15 },
+          type: 'ball-and-stick', color: 'element-symbol', typeParams: { ignoreHydrogens: true, sizeFactor: tutorialDocument ? 0.1 : 0.15, alpha: tutorialDocument ? 0.4 : 1 },
         })
       }
       overlays.set(id, { data, structure, pocket: pocketComponent })
-      if (focus) plugin.managers.camera.focusLoci(StructureElement.Loci.all(structure.obj.data), { extraRadius: 5 })
+      if (focus) plugin.managers.camera.focusLoci(StructureElement.Loci.all(structure.obj.data), { extraRadius: tutorialDocument ? 3 : 5 })
       refresh_structure_tree()
       const coordinates = []
       const position = Vec3()

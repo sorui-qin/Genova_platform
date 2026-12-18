@@ -1,4 +1,5 @@
 import asyncio
+import logging
 import time
 from uuid import UUID
 
@@ -15,7 +16,7 @@ from backend.agent.chatgpt_oauth import router as chatgpt_oauth_router
 from backend.agent.knowledge import models as knowledge_models  # register tables before create_all
 from backend.db import Base, SessionLocal, engine, get_db
 from backend.deps import _resolve_guest_user, get_current_user
-from backend.routers import agent_sessions, admin, agent, auth, datasets, jobs, prepared_receptors, protein_contexts, results, postprocessing, structures, help
+from backend.routers import examples, agent_sessions, admin, agent, auth, datasets, jobs, prepared_receptors, protein_contexts, results, postprocessing, structures, help
 from backend.models import User
 from backend.planning_schema import validate_planning_schema
 from backend.realtime import get_async_redis_client, get_user_channel
@@ -24,6 +25,36 @@ from backend.utils import utcnow
 
 
 app = FastAPI(title=settings.app_name)
+
+from backend.monitoring import RequestMetrics, ENABLED as MONITORING_ENABLED, flush_loop
+app.add_middleware(RequestMetrics)
+
+@app.on_event("startup")
+async def start_monitoring():
+    if MONITORING_ENABLED:
+        app.state.monitoring_task = asyncio.create_task(flush_loop())
+
+@app.on_event("shutdown")
+async def stop_monitoring():
+    task = getattr(app.state, "monitoring_task", None)
+    if task:
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+
+
+class HealthAccessFilter(logging.Filter):
+    def filter(self, record):
+        args = record.args
+        return not (isinstance(args, tuple) and len(args) == 5 and
+                    (args[1], str(args[2]).split('?', 1)[0], args[4]) in {
+                        ('GET', '/healthz', 200),
+                        ('GET', '/api/v1/telemetry/enabled', 200),
+                        ('POST', '/api/v1/telemetry/page-view', 204),
+                        ('GET', '/internal/genova-monitor/tasks', 200),
+                    })
+
+
+logging.getLogger('uvicorn.access').addFilter(HealthAccessFilter())
 
 
 from backend.services.jobs import DomainValidationError
@@ -38,6 +69,8 @@ async def domain_error(request, exc):
 async def validation_error(request, exc):
     if request.url.path == settings.api_prefix + "/auth/password":
         return JSONResponse(status_code=422, content={"detail": "PASSWORD_INVALID_INPUT"})
+    if request.url.path in {settings.api_prefix + "/auth/recovery_code", settings.api_prefix + "/auth/recover_password", settings.api_prefix + "/auth/reset_password"}:
+        return JSONResponse(status_code=422, content={"detail": "RECOVERY_INVALID_INPUT"})
     if request.url.path == settings.api_prefix + "/agent/settings/proxy":
         return JSONResponse(status_code=422, content={"detail": {
             "error_code": "AGENT_PROXY_INVALID", "error_source": "configuration", "recovery_action": "reconfigure_agent",
@@ -89,13 +122,22 @@ def _ensure_workflow_refinement_schema() -> None:
             "ALTER TABLE workflow_runs ADD COLUMN IF NOT EXISTS "
             "refinement_state VARCHAR(32) NOT NULL DEFAULT 'awaiting_feedback'"
         ))
+        if conn.dialect.name == "postgresql":
+            checks = inspect(conn).get_check_constraints("workflow_runs")
+            if not any(check["name"] == "ck_workflow_refinement_state"
+                       and "'reconciliation_failed'" in check["sqltext"] for check in checks):
+                conn.execute(text("ALTER TABLE workflow_runs DROP CONSTRAINT IF EXISTS ck_workflow_refinement_state"))
+                conn.execute(text(
+                    "ALTER TABLE workflow_runs ADD CONSTRAINT ck_workflow_refinement_state "
+                    "CHECK (refinement_state IN ('awaiting_feedback', 'approved', 'running', 'closed', 'reconciliation_failed'))"
+                ))
         conn.execute(text(
             "UPDATE workflow_runs SET refinement_state = CASE "
             "WHEN status = 'approved' THEN 'approved' "
             "WHEN status = 'running' THEN 'running' "
             "WHEN status IN ('succeeded', 'failed', 'canceled', 'superseded') THEN 'closed' "
             "ELSE refinement_state END "
-            "WHERE status <> 'awaiting_approval'"
+            "WHERE status <> 'awaiting_approval' AND refinement_state <> 'reconciliation_failed'"
         ))
 
 
@@ -151,6 +193,7 @@ async def startup_event() -> None:
             conn.execute(text((Path(__file__).parent / 'migrations/20261104_task_plans.sql').read_text()))
     if inspect(engine).has_table("users"):
         with engine.begin() as conn:
+            conn.execute(text((Path(__file__).parent / "migrations/20261130_account_recovery.sql").read_text()))
             conn.execute(text((Path(__file__).parent / "migrations/20261125_job_submissions.sql").read_text()))
             conn.execute(text((Path(__file__).parent / "migrations/20261125_dataset_upload_attempts.sql").read_text()))
             for statement in (Path(__file__).parent / 'migrations/20261125_agent_work_preferences.sql').read_text().split(';'):
@@ -220,7 +263,8 @@ def data_retention_policy(db=Depends(get_db), user=Depends(get_current_user)):
 
 async def _wait_for_disconnect(websocket: WebSocket) -> None:
     while True:
-        await websocket.receive()
+        if (await websocket.receive())['type'] == 'websocket.disconnect':
+            return
 
 
 BEARER_WS_PROTOCOL = "genova.bearer"
@@ -331,6 +375,7 @@ async def subscribe_ws(websocket: WebSocket) -> None:
         pass
     finally:
         disconnect_task.cancel()
+        await asyncio.gather(disconnect_task, return_exceptions=True)
         try:
             await pubsub.unsubscribe(channel)
         except Exception:
@@ -340,13 +385,15 @@ async def subscribe_ws(websocket: WebSocket) -> None:
 
 
 app.include_router(auth.router, prefix=settings.api_prefix)
-app.include_router(admin.router, prefix=settings.api_prefix)
+app.include_router(admin.router)
+app.include_router(admin.telemetry_router, prefix=settings.api_prefix)
 app.include_router(datasets.router, prefix=settings.api_prefix)
 app.include_router(protein_contexts.router, prefix=settings.api_prefix)
 app.include_router(prepared_receptors.router, prefix=settings.api_prefix)
 app.include_router(jobs.router, prefix=settings.api_prefix)
 app.include_router(results.router, prefix=settings.api_prefix)
 app.include_router(postprocessing.router, prefix=settings.api_prefix)
+app.include_router(examples.router, prefix=settings.api_prefix)
 app.include_router(agent.router, prefix=settings.api_prefix)
 app.include_router(agent_sessions.router, prefix=settings.api_prefix)
 app.include_router(agent_settings_router, prefix=settings.api_prefix)

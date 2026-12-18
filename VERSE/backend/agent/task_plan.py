@@ -1,12 +1,15 @@
+import logging
 from typing import Literal, Annotated
 
-from pydantic import BaseModel, Field, model_validator, field_validator, field_serializer, TypeAdapter
+from pydantic import BaseModel, Field, PrivateAttr, model_validator, field_validator, field_serializer, TypeAdapter
 from typing_extensions import TypedDict, NotRequired
 from backend.structure_contracts import PreparedReceptorSpec, Identifier
 
 from backend.agent.schemas import WorkflowPlan, EPSOConfig, MetricFilter
 from genova_runtime.epso_objectives import validate_requested_count
 from genova_runtime.generation_settings import COUNT_LIMITS, DEFAULT_GENERATION_COUNT
+
+logger = logging.getLogger(__name__)
 
 
 class PlannedWorkflow(WorkflowPlan):
@@ -55,6 +58,7 @@ PreparationPlan.__pydantic_config__={'extra':'forbid'}
 
 class TaskPlan(BaseModel):
     model_config = {"extra": "forbid"}
+    _validation_warnings: list[str] = PrivateAttr(default_factory=list)
     stage: Literal["preparation", "generation", "postprocessing"] | None = None
     goal: str = Field(min_length=1, max_length=4000)
     completion: str = Field(min_length=1, max_length=4000)
@@ -81,9 +85,17 @@ class TaskPlan(BaseModel):
 
     @model_validator(mode="after")
     def validate_stages(self):
-        self.iteration.enabled = False
-        self.success_filters = []
-        self.max_recoveries = 0
+        if self.iteration.enabled:
+            self._validation_warnings.append('iteration.enabled is unsupported and was reset to false.')
+            self.iteration.enabled = False
+        if self.success_filters:
+            self._validation_warnings.append('success_filters is unsupported and was cleared.')
+            self.success_filters = []
+        if self.max_recoveries:
+            self._validation_warnings.append('max_recoveries is unsupported and was reset to 0.')
+            self.max_recoveries = 0
+        if self._validation_warnings:
+            logger.warning('TaskPlan validation: %s', ' '.join(self._validation_warnings))
         if self.stage is None:
             self.stage = 'generation' if self.workflow and self.workflow.protein_context_id else 'preparation'
         if self.stage == 'preparation':

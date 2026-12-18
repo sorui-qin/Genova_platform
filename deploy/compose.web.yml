@@ -1,0 +1,42 @@
+# Standalone web tier for the existing VERSE stack behind a single HTTP(S) gateway.
+# In deploy/.env.web, set PLATFORM_VERSION to the local frontend tag suffix
+# and TRUSTED_PROXY_IP to the gateway address seen by Nginx.
+# From deploy/: docker compose --env-file .env.web -f compose.web.yml up -d --wait
+# Use Compose for creation and startup so it installs the gateway configuration.
+name: genova-web
+services:
+  frontend:
+    image: ${IMAGE_REPOSITORY:-genova}:frontend-${PLATFORM_VERSION:?Set PLATFORM_VERSION}
+    pull_policy: never
+    ports:
+      - "${WEB_BIND:-0.0.0.0}:${WEB_PORT:-18001}:80"
+    configs:
+      - source: gateway
+        target: /etc/nginx/conf.d/00-gateway.conf
+    healthcheck:
+      test: ["CMD-SHELL", "test -s /etc/nginx/conf.d/00-gateway.conf && wget -q -O /dev/null http://127.0.0.1/genova/"]
+      interval: 30s
+      timeout: 5s
+      start_period: 5s
+      start_interval: 2s
+      retries: 3
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+configs:
+  gateway:
+    content: |
+      set_real_ip_from ${TRUSTED_PROXY_IP:?Set the immediate reverse proxy IP};
+      real_ip_header X-Forwarded-For;
+      # The gateway sets Via. API and WebSocket routes disable gzip separately.
+      gzip_proxied any;
+      gzip_comp_level 5;
+
+networks:
+  default:
+    external: true
+    name: ${BACKEND_NETWORK:-verse_default}

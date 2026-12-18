@@ -1,0 +1,5 @@
+# Local deployment configuration and generated packages
+/.env
+/dist/
+
+/.env.web

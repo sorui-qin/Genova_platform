@@ -51,11 +51,11 @@
 </template>
 
 <script setup lang="ts">
-import { ref, watch, onMounted, onBeforeUnmount } from 'vue'
+import { inject, ref, watch, onMounted, onBeforeUnmount } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { AlertCircle, Beaker } from 'lucide-vue-next'
 import { Skeleton } from '@/components/ui/skeleton'
-import { renderMolecule } from '@/utils/moleculeRenderer'
+import { moleculePreviews, renderMolecule } from '@/utils/moleculeRenderer'
 
 interface Props {
   smiles?: string; width?: string; height?: string; smarts?: string
@@ -68,6 +68,7 @@ const props = withDefaults(defineProps<Props>(), {
   bondWidth: 2, rotation: 0, removeHs: false, highlightAtoms: () => [], highlightAtomColors: () => ({}),
 })
 const { t } = useI18n()
+const previews = inject(moleculePreviews, undefined)
 const root = ref<HTMLElement>()
 const visible = ref(false)
 const svgContent = ref('')
@@ -108,7 +109,7 @@ watch(() => [visible.value, props.smiles, props.smarts, drawingSize.value.width,
     removeHs: props.removeHs,
     maxFontSize: props.maxFontSize,
     rotation: props.rotation,
-  })
+  }, previews)
   onCleanup(() => { active = false; work.cancel() })
   try { const svg = await work.promise; if (active) svgContent.value = svg }
   catch { if (active) { svgContent.value = ''; error.value = true } }

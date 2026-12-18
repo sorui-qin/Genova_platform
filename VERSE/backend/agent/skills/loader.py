@@ -13,6 +13,7 @@ Safety:
 from __future__ import annotations
 
 import hashlib
+import json
 import logging
 import re
 from pathlib import Path
@@ -22,7 +23,29 @@ from backend.agent.skills.schemas import SkillMetadata, SkillRecord, SkillStatus
 
 logger = logging.getLogger("backend-skills")
 
-_FRONTMATTER_RE = re.compile(r"^---\s*\n(.*?)\n---\s*\n(.*)", re.DOTALL)
+_FRONTMATTER_RE = re.compile(r"^---[ \t]*\r?\n(.*?)\n---[ \t]*\r?\n(.*)", re.DOTALL)
+
+
+def _parse_scalar(value: str) -> str | None:
+    """Read a single string, with no YAML directives, collections or references."""
+    if value.startswith('"'):
+        try:
+            return json.loads(value)
+        except ValueError:
+            return None
+    if value.startswith("'"):
+        if not re.fullmatch(r"'(?:[^']|'')*'", value):
+            return None
+        return value[1:-1].replace("''", "'")
+    if not value or value.startswith(("&", "*", "!", "|", ">")):
+        return None
+    if re.search(r"[{}\[\]]|(?:^|\s)[&*!]\S|:(?:\s|$)|^[-?](?:\s|$)", value):
+        return None
+    # Apostrophes inside words and possessives are ordinary punctuation.
+    unquoted = re.sub(r'''(?<!\w)'[^']*'|"[^"]*"''', "", value)
+    if '"' in unquoted or re.search(r"(?<!\w)'", unquoted):
+        return None
+    return value
 
 
 def _parse_frontmatter(text: str) -> tuple[dict[str, str | list[str]], str] | None:
@@ -34,38 +57,38 @@ def _parse_frontmatter(text: str) -> tuple[dict[str, str | list[str]], str] | No
     if not match:
         return None
     metadata: dict[str, str | list[str]] = {}
-    current_key: str | None = None
+    items: list[str] | None = None
+    indent = 0
     for line in match.group(1).splitlines():
         stripped = line.strip()
         if not stripped or stripped.startswith("#"):
             continue
-        if line[:1].isspace():
-            if not stripped.startswith("- ") or current_key != "applies_to":
+        if stripped.startswith("- "):
+            width = len(line) - len(line.lstrip(" "))
+            if items is None or line[width] != "-":
                 return None
-            values = metadata[current_key]
-            if not isinstance(values, list):
+            value = _parse_scalar(stripped[2:].strip())
+            if value is None or (items and width != indent):
                 return None
-            value = stripped[2:].strip()
-        else:
-            pair = re.fullmatch(r"([a-z_]+):[ \t]*(.*)", line)
-            if not pair or pair[1] in metadata:
-                return None
-            current_key, value = pair[1], pair[2].strip()
-            if not value:
-                if current_key != "applies_to":
-                    return None
-                metadata[current_key] = []
-                continue
-        if value.startswith(("'", '"')):
-            if len(value) < 2 or value[-1] != value[0] or value[0] in value[1:-1]:
-                return None
-            value = value[1:-1]
-        elif any(char in value for char in "{}[]&*!|>'\""):
+            indent = width
+            items.append(value)
+            continue
+
+        pair = re.fullmatch(r"([A-Za-z_][\w-]*):[ \t]*(.*)", line)
+        if not pair or pair[1] in metadata or items == []:
             return None
-        if line[:1].isspace():
-            values.append(value)
-        else:
-            metadata[current_key] = value
+        key, raw = pair[1], pair[2].strip()
+        if not raw:
+            items = []
+            metadata[key] = items
+            continue
+        items = None
+        value = _parse_scalar(raw)
+        if value is None:
+            return None
+        metadata[key] = value
+    if items == []:
+        return None
     return metadata, match.group(2).strip()
 
 
@@ -74,8 +97,7 @@ def _validate_path(file_path: Path, root: Path) -> bool:
     try:
         resolved = file_path.resolve()
         root_resolved = root.resolve()
-        # Check both Unix and Windows path separators
-        return resolved == root_resolved or str(resolved).startswith(str(root_resolved) + "/") or str(resolved).startswith(str(root_resolved) + "\\")
+        return resolved.is_relative_to(root_resolved)
     except (OSError, ValueError, RuntimeError):
         return False
 
@@ -87,10 +109,6 @@ def load_skill(file_path: Path, root: Path) -> SkillRecord | None:
     """
     if file_path.name != "SKILL.md" or not _validate_path(file_path, root):
         logger.warning("Skill path rejected (not SKILL.md or outside root): %s", file_path)
-        return None
-
-    if not file_path.exists():
-        logger.warning("SKILL_UNAVAILABLE: Skill file not found: %s", file_path)
         return None
 
     try:
@@ -109,9 +127,7 @@ def load_skill(file_path: Path, root: Path) -> SkillRecord | None:
     # applies_to may be a YAML list or a single string
     applies_to = raw_meta.get("applies_to")
     if isinstance(applies_to, str):
-        applies_to = [applies_to]
-    if isinstance(applies_to, list):
-        raw_meta["applies_to"] = applies_to
+        raw_meta["applies_to"] = [applies_to]
 
     try:
         metadata = SkillMetadata.model_validate(raw_meta)
@@ -123,10 +139,14 @@ def load_skill(file_path: Path, root: Path) -> SkillRecord | None:
         logger.warning("Empty skill body in %s", file_path)
         return None
 
+    canonical = json.dumps(
+        {"metadata": metadata.model_dump(mode="json"), "content": body},
+        sort_keys=True, separators=(",", ":"), ensure_ascii=False,
+    )
     return SkillRecord(
         metadata=metadata,
         content=body,
-        content_hash=hashlib.sha256(body.encode()).hexdigest(),
+        content_hash=hashlib.sha256(canonical.encode("utf-8")).hexdigest(),
         source_path=str(file_path),
     )
 
@@ -135,38 +155,44 @@ def load_all_skills(
     skills_root: Path,
     *,
     allowed_statuses: Sequence[SkillStatus] = ("validated",),
+    warnings: list[str] | None = None,
 ) -> list[SkillRecord]:
     """Load all valid skills from the skills root directory.
 
     Only loads SKILL.md files from immediate subdirectories of skills_root.
     Only loads skills whose status is in allowed_statuses.
+    Pass a warnings list to collect failures and status exclusions.
     """
+    if warnings is None:
+        warnings = []
     try:
         skills_root = skills_root.resolve()
         subdirectories = sorted(skills_root.iterdir())
     except (OSError, ValueError, RuntimeError) as exc:
         logger.warning("SKILL_UNAVAILABLE: Cannot enumerate skills root %s: %s", skills_root, exc)
+        warnings.append("SKILL_UNAVAILABLE: Cannot enumerate skills root")
         return []
 
     records: list[SkillRecord] = []
     for sub in subdirectories:
-        if not sub.is_dir():
-            continue
         skill_file = sub / "SKILL.md"
         # Ignore auxiliary directories (for example tests) that do not provide a skill.
         # They are not registry candidates and should not generate production warnings.
-        if not skill_file.exists():
+        try:
+            if not sub.is_dir() or not (skill_file.exists() or skill_file.is_symlink()):
+                continue
+        except OSError as exc:
+            logger.warning("Cannot inspect %s: %s", sub, exc)
+            warnings.append(f"SKILL_UNAVAILABLE: Cannot inspect {sub.name}")
             continue
         record = load_skill(skill_file, skills_root)
         if record is None:
+            warnings.append(f"SKILL_UNAVAILABLE: Failed to load {sub.name}/SKILL.md")
             continue
         if record.metadata.status not in allowed_statuses:
-            logger.debug(
-                "Skipping skill %s (status=%s not in %s)",
-                record.metadata.name,
-                record.metadata.status,
-                allowed_statuses,
-            )
+            warning = f"SKILL_UNAVAILABLE: Skipping {record.metadata.name} (status={record.metadata.status})"
+            warnings.append(warning)
+            logger.warning("%s", warning)
             continue
         records.append(record)
 

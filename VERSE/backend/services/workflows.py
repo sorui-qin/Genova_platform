@@ -34,7 +34,7 @@ from backend.utils import utcnow
 from backend.workflows.contracts import digest
 
 
-ACTIVE_JOB_STATUSES = {"pending", "queued", "running", "blocked"}
+ACTIVE_JOB_STATUSES = {"pending", "queued", "running", "blocked", "cancel_requested"}
 MAX_WORKFLOW_INTERACTIONS = 12
 RECENT_CONTEXT_INTERACTIONS = 6
 PLANNING_STALE_AFTER = timedelta(minutes=10)
@@ -422,8 +422,8 @@ def workflow_step_error(step: WorkflowStep) -> dict[str, Any]:
             "message": "Generation failed" if step.step_key == "generation" else "Postprocessing failed"}
 
 
-def workflow_status_dict(db: Session, run: WorkflowRun) -> dict[str, Any]:
-    """Agent-facing workflow status payload — DB truth only, no paths or secrets."""
+def workflow_status_dict(db: Session, run: WorkflowRun, *, session_preferences=None) -> dict[str, Any]:
+    """Return persisted status, with the active session's approval state when requested."""
     steps = {step.step_key: step for step in workflow_steps(db, run.id)}
 
     def step_out(key: str) -> dict[str, Any]:
@@ -441,6 +441,13 @@ def workflow_status_dict(db: Session, run: WorkflowRun) -> dict[str, Any]:
         if failed is not None:
             error = workflow_step_error(failed)
 
+    generation = step_out("generation")
+    postprocessing = step_out("postprocessing")
+    # A generation-only run can finish before the user chooses what to do with its results.
+    if (session_preferences is not None and generation["status"] == "succeeded"
+            and postprocessing["status"] in {"skipped", "pending"} and not postprocessing["job_id"]
+            and (session_preferences.get("postprocessing") or {}).get("choice") != "skip"):
+        postprocessing["status"] = "awaiting_approval"
     return {
         "workflow_id": str(run.id),
         "template": run.template_key,
@@ -448,8 +455,8 @@ def workflow_status_dict(db: Session, run: WorkflowRun) -> dict[str, Any]:
         "plan_version": run.plan_version,
         "plan_hash": run.plan_hash,
         "refinement_state": getattr(run, "refinement_state", None) or "awaiting_feedback",
-        "generation": step_out("generation"),
-        "postprocessing": step_out("postprocessing"),
+        "generation": generation,
+        "postprocessing": postprocessing,
         "error": error,
         "created_at": run.created_at.isoformat() if run.created_at else None,
         "updated_at": run.updated_at.isoformat() if run.updated_at else None,
@@ -536,7 +543,7 @@ def approve_workflow(
 ) -> WorkflowRun:
     run = owned_workflow(db, workflow_id, owner_user_id)
     from backend.agent.research_safety import require_task
-    require_task(db, run.research_task_id, owner_user_id)
+    task = require_task(db, run.research_task_id, owner_user_id)
     run = owned_workflow(db, workflow_id, owner_user_id, lock=True)
     if getattr(run, "execution_binding", None) or getattr(run, "action_proposal_id", None):
         from backend.workflows.bindings import workflow_binding
@@ -556,6 +563,8 @@ def approve_workflow(
     if run.status != "awaiting_approval":
         raise WorkflowError("INVALID_WORKFLOW_STATE", f"Workflow cannot be approved from state '{run.status}'", 409)
 
+    from backend.services.task_plans import require_no_pending_edit
+    require_no_pending_edit(task)
     run.approved_version = run.plan_version
     run.approved_hash = run.plan_hash
     run.approved_at = utcnow()
@@ -575,7 +584,12 @@ def cancel_workflow(db: Session, *, workflow_id: uuid.UUID, owner_user_id: uuid.
 
     now = utcnow()
     steps = workflow_steps(db, run.id)
-    active = any(step.job_id and db.get(Job, step.job_id).status in ACTIVE_JOB_STATUSES for step in steps)
+    from backend.services.jobs import cancel_owned_job
+    active = False
+    for step in steps:
+        if step.job_id and db.get(Job, step.job_id).status in ACTIVE_JOB_STATUSES:
+            cancel_owned_job(db, owner_user_id, step.job_id)
+            active = active or db.get(Job, step.job_id).status in ACTIVE_JOB_STATUSES
     run.status = "cancel_requested" if active else "canceled"
     run.refinement_state = "closed"
     run.updated_at = now
@@ -612,27 +626,28 @@ def _postprocessing_proposal(db: Session, run: WorkflowRun) -> ActionProposal | 
 
 
 def _agent_generation_binding_is_current(db: Session, run: WorkflowRun) -> bool:
-    if not run.action_proposal_id:
+    binding = run.execution_binding or {}
+    # Older approvals can retain the signed binding but have a missing proposal link.
+    if not run.action_proposal_id and not binding.get("proposal_id"):
         return True
     session = db.scalar(select(AgentSession).where(
         AgentSession.owner_user_id == run.owner_user_id,
         AgentSession.research_task_id == run.research_task_id,
         AgentSession.active_workflow_id == run.id,
     ).order_by(AgentSession.updated_at.desc()).limit(1))
-    binding = run.execution_binding or {}
     if session is None or not binding.get("inputs") or not binding.get("payload"):
         return False
     try:
         from backend.workflows.commands import design
-        from backend.workflows.bindings import snapshot_inputs
+        from backend.workflows.bindings import compact_fingerprint, snapshot_inputs
         draft = design(db, session)
         current = snapshot_inputs(
             db, session.owner_user_id, draft.assets, draft.values,
             session.input_revision, binding["payload"],
         )
+        return current == compact_fingerprint(binding["inputs"])
     except (DomainValidationError, WorkflowError, KeyError, TypeError, ValueError):
         return False
-    return current == binding["inputs"]
 
 
 def _supersede_unbound_workflow(run: WorkflowRun, generation: WorkflowStep, postprocessing: WorkflowStep) -> None:
@@ -676,10 +691,10 @@ def dispatch_postprocessing_proposal(db: Session, run: WorkflowRun, proposal: Ac
         proposal.status = "stale"
         raise WorkflowError("ACTION_STALE", "The postprocessing session is no longer active", 409)
     from backend.workflows.commands import design
-    from backend.workflows.bindings import snapshot_inputs
+    from backend.workflows.bindings import compact_fingerprint, snapshot_inputs
     draft = design(db, session)
     current_inputs = snapshot_inputs(db, session.owner_user_id, draft.assets, draft.values, session.input_revision, payload)
-    if current_inputs != proposal.input_fingerprint:
+    if current_inputs != compact_fingerprint(proposal.input_fingerprint):
         proposal.status = "stale"
         raise WorkflowError("INPUT_CHANGED", "Inputs changed; create and approve a new postprocessing proposal", 409)
     config = dict(payload.get("postprocessing") or {})
@@ -704,8 +719,16 @@ def dispatch_postprocessing_proposal(db: Session, run: WorkflowRun, proposal: Ac
 def _advance_locked_workflow(db: Session, run: WorkflowRun) -> None:
     """Advance one already row-locked workflow by at most one submission."""
     if run.status == "cancel_requested":
-        if all(not step.job_id or db.get(Job, step.job_id).status not in ACTIVE_JOB_STATUSES for step in workflow_steps(db, run.id)):
+        from backend.services.jobs import cancel_owned_job
+        steps = workflow_steps(db, run.id)
+        for step in steps:
+            if step.job_id and db.get(Job, step.job_id).status in ACTIVE_JOB_STATUSES - {'cancel_requested'}:
+                cancel_owned_job(db, run.owner_user_id, step.job_id)
+        if all(not step.job_id or db.get(Job, step.job_id).status not in ACTIVE_JOB_STATUSES for step in steps):
             run.status = "canceled"
+            for step in steps:
+                if step.job_id and db.get(Job, step.job_id).status == 'canceled':
+                    step.status = 'canceled'
         return
     if run.status not in {"approved", "running"}:
         return
@@ -788,7 +811,9 @@ def _advance_locked_workflow(db: Session, run: WorkflowRun) -> None:
     generation.updated_at = utcnow()
     task = db.get(ResearchTask, run.research_task_id) if run.research_task_id else None
     choice = ((task.workflow_preferences or {}).get("postprocessing") or {}).get("choice") if task else None
-    if postprocessing.job_id is None and (postprocessing.status == "skipped" or choice == "skip"):
+    if postprocessing.job_id is None and (
+        not plan.postprocessing.enabled or postprocessing.status == "skipped" or choice == "skip"
+    ):
         postprocessing.status = "skipped"
         postprocessing.updated_at = generation.updated_at
         run.status = "succeeded"
@@ -862,15 +887,15 @@ def lock_workflow_for_tick(db: Session, workflow_id: uuid.UUID) -> WorkflowRun |
     current = _workflow(db, workflow_id)
     if current and current.research_task_id:
         task = db.scalar(select(ResearchTask).where(ResearchTask.id == current.research_task_id).with_for_update(skip_locked=True).execution_options(populate_existing=True))
-        if task is None or task.pending_turn_id or (task.state != "allowed" and current.status != "cancel_requested"):
+        if current.status != "cancel_requested" and (task is None or task.pending_turn_id or task.state != "allowed"):
             return None
     return _workflow(db, workflow_id, lock=True, skip_locked=True)
 
 
 def advance_locked_workflow(db: Session, run: WorkflowRun) -> None:
-    from backend.workflows.commands import emit
+    from backend.workflows.commands import emit_workflow_status
     before = run.status
     _advance_locked_workflow(db, run)
     if run.status != before:
-        emit(db, run.id, run.plan_version, "workflow_" + run.status,
-             f"workflow:{run.id}:{run.plan_version}:{run.status}", {"status": run.status})
+        post = next((step for step in workflow_steps(db, run.id) if step.step_key == "postprocessing"), None)
+        emit_workflow_status(db, run, post.job_id if post else None)

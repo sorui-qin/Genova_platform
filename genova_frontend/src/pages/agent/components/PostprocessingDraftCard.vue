@@ -5,11 +5,11 @@
     <section class="space-y-2"><h4 class="text-sm font-medium">{{ L('性质预筛', 'Property prefilters') }}</h4><p v-if="JSON.stringify(prefilters) === JSON.stringify(defaultPrefilters())" class="text-xs text-slate-600">{{ L('默认保留 QED > 0.4、SA Score < 5 的分子，并排除含三个及以上相连稠环的分子。', 'Keep QED > 0.4 and SA Score < 5; exclude highly fused ring systems.') }}</p><TarPassFilterEditor v-model="prefilters" :metrics="propertyMetrics" :disabled="busy" /></section>
     <ReferenceDatasetPicker v-model="referenceDatasetId" :disabled="busy" @busy="uploading = $event" />
     <details :open="Boolean(interactionDraft)" class="rounded border bg-white px-2 py-1">
-      <summary class="cursor-pointer text-sm font-medium">{{ L('关键相互作用', 'Key interactions') }} · {{ interactions.length }}</summary>
+      <summary class="cursor-pointer text-sm font-medium">{{ L('关键相互作用', 'Key interactions') }} / {{ interactions.length }}</summary>
       <section class="mt-2 space-y-2">
       <p class="text-xs text-slate-600">{{ L('指定希望与哪些残基形成作用；这里记录匹配情况，需要时可在结果中据此筛选。', 'Specify interactions with receptor residues. Match results can be used to filter completed results.') }}</p>
       <article v-for="(rule, index) in interactions" :key="index" class="space-y-2 rounded border p-2">
-        <div class="flex flex-wrap justify-between gap-2 text-sm"><span>{{ interactionLabel(rule.interaction_type) }} · {{ rule.match_mode === 'all' ? L('全部残基', 'All residues') : L('任一残基', 'Any residue') }}</span><div class="flex gap-3"><button type="button" :disabled="Boolean(interactionDraft)" class="text-blue-700" @click="editInteraction(index)">{{ L('编辑', 'Edit') }}</button><button type="button" @click="interactions.splice(index, 1)">{{ L('移除', 'Remove') }}</button></div></div>
+        <div class="flex flex-wrap justify-between gap-2 text-sm"><span>{{ interactionLabel(rule.interaction_type) }} / {{ rule.match_mode === 'all' ? L('全部残基', 'All residues') : L('任一残基', 'Any residue') }}</span><div class="flex gap-3"><button type="button" :disabled="Boolean(interactionDraft)" class="text-blue-700" @click="editInteraction(index)">{{ L('编辑', 'Edit') }}</button><button type="button" @click="interactions.splice(index, 1)">{{ L('移除', 'Remove') }}</button></div></div>
         <div class="flex flex-wrap gap-2"><span v-for="residue in rule.residues" :key="residueKey(residue)" class="rounded bg-blue-50 px-2 py-1 text-sm">{{ residueLabel(residue) }}</span></div>
       </article>
       <div v-if="interactionDraft" class="space-y-2 rounded border border-blue-200 bg-white p-2">
@@ -47,16 +47,19 @@ const prefilters = ref<MetricFilterDraft[]>(defaultPrefilters()), referenceDatas
 const interactionDraft = ref<Interaction | null>(null), editingInteraction = ref<number | null>(null)
 const uploading = ref(false), remoteChanged = ref(false), initialSnapshot = ref('')
 const clone = <T,>(value: T): T => JSON.parse(JSON.stringify(value))
+function controlSnapshot() {
+  return JSON.stringify([expandFilters(prefilters.value), referenceDatasetId.value, interactions.value])
+}
 function payload() { return { enabled: true, ...(props.sourceJobId ? { source_job_id: props.sourceJobId } : {}), prefilters: expandFilters(prefilters.value), reference_dataset_id: referenceDatasetId.value || null, key_interactions: clone(interactions.value), selection: clone(source.value.selection || {sort_by:'molecule_id',descending:false,top_k:null}) } }
 function loadLatest() {
   prefilters.value = filterDrafts(source.value.prefilters ?? defaultPrefilters())
   referenceDatasetId.value = source.value.reference_dataset_id || ''
   interactions.value = clone(source.value.key_interactions || [])
   interactionDraft.value = null; remoteChanged.value = false
-  initialSnapshot.value = JSON.stringify(payload())
+  initialSnapshot.value = controlSnapshot()
 }
 loadLatest()
-const dirty = computed(() => Boolean(interactionDraft.value) || JSON.stringify(payload()) !== initialSnapshot.value)
+const dirty = computed(() => Boolean(interactionDraft.value) || controlSnapshot() !== initialSnapshot.value)
 watch(() => JSON.stringify(source.value), () => { if (dirty.value) remoteChanged.value = true; else loadLatest() })
 const valid = computed(() => !interactionDraft.value && !uploading.value && !remoteChanged.value && validFilters(prefilters.value, propertyMetrics.value) && prefilters.value.every(rule => (!['reference_similarity','scaffold_similarity'].includes(rule.metric) || referenceDatasetId.value)) && interactions.value.every(rule => props.interactionTypes.includes(rule.interaction_type) && rule.residues.length))
 watch(valid, value => emit('valid', Boolean(value)), { immediate: true })

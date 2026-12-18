@@ -25,26 +25,32 @@ from pathlib import Path
 from backend.agent.knowledge.base import KnowledgeProvider
 from backend.agent.knowledge.schemas import DocumentMetadata, IngestionResult
 
+PROTOCOL_DIR = Path(__file__).resolve().parent / "protocols"
+BUNDLED_PROTOCOLS = {
+    "bundled-platform-help-2026-09": ("platform_help_2026_09.md", "common", "overview"),
+    "bundled-protein-preparation-2026-09": ("protein_preparation_2026_09.md", "protein_preparation", "inputs"),
+    "bundled-ecloudgen-generation-2026-09": ("ecloudgen_generation_2026_09.md", "ecloudgen", "generation_protocol"),
+    "bundled-epso-2026-09": ("epso_2026_09.md", "epso", "parameters"),
+    "bundled-surfgen-generation-2026-09": ("surfgen_generation_2026_09.md", "surfgen", "generation_protocol"),
+    "bundled-tarpass-interpretation-2026-09": ("tarpass_interpretation_2026_09.md", "tarpass", "result_interpretation"),
+}
+
 
 def ingest_bundled_protocols(provider: KnowledgeProvider) -> None:
     """Install the versioned platform protocols shipped with this backend."""
     from backend.agent.catalog import PROTOCOL_VERSION
+    from backend.agent.knowledge.help_catalog import current_help_hashes, knowledge_documents, load_catalog
 
     bundled_version = "generation-2026-09"
     if PROTOCOL_VERSION != bundled_version:
         raise RuntimeError("BUNDLED_PROTOCOL_VERSION_MISMATCH: update the bundled documents with the catalog version")
-    protocol_dir = Path(__file__).resolve().parent / "protocols"
-    for filename, source_id, model, document_type in (
-        ("platform_help_2026_09.md", "bundled-platform-help-2026-09", "common", "overview"),
-        ("protein_preparation_2026_09.md", "bundled-protein-preparation-2026-09", "protein_preparation", "inputs"),
-        ("ecloudgen_generation_2026_09.md", "bundled-ecloudgen-generation-2026-09", "ecloudgen", "generation_protocol"),
-        ("epso_2026_09.md", "bundled-epso-2026-09", "epso", "parameters"),
-        ("surfgen_generation_2026_09.md", "bundled-surfgen-generation-2026-09", "surfgen", "generation_protocol"),
-        ("tarpass_interpretation_2026_09.md", "bundled-tarpass-interpretation-2026-09", "tarpass", "result_interpretation"),
-    ):
+    # Re-importing in the same process can restore an earlier release's files.
+    load_catalog.cache_clear()
+    current_help_hashes.cache_clear()
+    for source_id, (filename, model, document_type) in BUNDLED_PROTOCOLS.items():
         ingest_protocol(
             provider,
-            protocol_dir / filename,
+            PROTOCOL_DIR / filename,
             DocumentMetadata(
                 source_id=source_id,
                 source_path=f"backend/agent/knowledge/protocols/{filename}",
@@ -54,8 +60,6 @@ def ingest_bundled_protocols(provider: KnowledgeProvider) -> None:
                 status="validated",
             ),
         )
-
-    from backend.agent.knowledge.help_catalog import knowledge_documents
 
     for entry, language, content in knowledge_documents():
         asyncio.run(provider.ingest(content, DocumentMetadata(

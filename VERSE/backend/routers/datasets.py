@@ -204,7 +204,8 @@ def _datasets_for_output(db: Session, datasets, *, selectable: bool = False) -> 
         if selectable:
             item = schemas.DatasetOut(id=dataset.id, owner_user_id=dataset.owner_user_id,
                 name=dataset.name, kind=dataset.kind, description=dataset.description,
-                status=dataset.status, meta={}, created_at=dataset.created_at, updated_at=dataset.updated_at)
+                status=dataset.status, meta={"builtin": True} if is_builtin(dataset) else {},
+                created_at=dataset.created_at, updated_at=dataset.updated_at)
         else:
             item = schemas.DatasetOut.model_validate(dataset)
         item.files = [schemas.DatasetFileOut.model_validate(row) for row in _files_for_output(dataset, files[dataset.id])]
@@ -339,11 +340,15 @@ def list_datasets(
     selectable: bool = False,
     search: Annotated[str | None, Query(max_length=200)] = None,
     attachment: bool = False,
+    include_builtin: bool = False,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    owners = [current_user.id]
+    if include_builtin:
+        owners.append(BUILTIN_OWNER_ID)
     query = _dataset_list_query(summary=summary, selectable=selectable).where(
-        Dataset.owner_user_id == current_user.id, Dataset.status != "archived"
+        Dataset.owner_user_id.in_(owners), Dataset.status != "archived"
     )
     files = select(DatasetFile.id).where(DatasetFile.dataset_id == Dataset.id)
     if attachment:

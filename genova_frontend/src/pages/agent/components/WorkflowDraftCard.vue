@@ -1,29 +1,29 @@
 <template>
   <section class="space-y-3 rounded-lg border bg-white p-3" data-testid="workflow-draft-card">
-    <header class="flex items-center justify-between gap-2"><h3 class="font-semibold">{{ t('agent.ui.newDraft') }}</h3><span class="text-xs text-slate-500">{{ engine }}</span></header>
+    <header class="flex items-center justify-between gap-2"><h3 class="font-semibold">{{ t('agent.ui.newDraft') }}</h3><span class="text-xs text-slate-500">{{ generators[engine] ? engineDisplayName(engine) : t('agent.ui.choose') }}</span></header>
     <div v-if="!contextId" role="status" class="space-y-2 rounded border border-amber-200 bg-amber-50 p-2 text-sm text-amber-900">
-      <p>{{ L('请先选择并准备蛋白，生成 Protein Context 后再提交方案。','Select and prepare a protein to create a Protein Context before submitting this plan.') }}</p>
+      <p>{{ L('请先选择并准备蛋白，生成蛋白环境后再提交方案。','Select and prepare a protein to create a Protein Context before submitting this plan.') }}</p>
       <Button size="sm" variant="outline" :disabled="busy" @click="emit('openContext')">{{ L('选择或准备蛋白','Select or prepare protein') }}</Button>
     </div>
     <div class="grid grid-cols-2 gap-2">
       <label class="min-w-0 space-y-1 text-sm">{{ t('agent.session.model') }}
         <select v-model="engine" class="h-9 w-full rounded border px-2" data-testid="draft-engine">
-          <option v-for="(capability, key) in generators" :key="key" :value="key" :disabled="!capability.enabled">{{ key }}{{ !capability.enabled ? ' · ' + t('agent.ui.enabledReason') : '' }}</option>
+          <option disabled value="">{{ t('agent.ui.choose') }}</option><option v-for="(capability, key) in generators" :key="key" :value="key" :disabled="!engineEnabled(capability)">{{ [key, engineHint(capability, locale)].filter(Boolean).join(' / ') }}</option>
         </select>
       </label>
       <label class="min-w-0 space-y-1 text-sm">{{ t('agent.session.generationCount') }}
-        <input v-model.number="quantity" type="number" min="1" :max="moleculeLimit" class="h-9 w-full rounded border px-2" />
-        <span v-if="moleculeLimit === 500 && Number(quantity) > moleculeLimit" role="alert" class="block text-xs text-rose-700">{{ t('platform.epsoAffinityCountLimit') }}</span>
-        <span v-if="engine === 'surfgen' && quantity > SURFGEN_ROUND_TARGET" class="block text-xs text-slate-500">{{ t('platform.generationPlatformSeeds') }}</span>
+        <input v-model.number="quantity" type="number" :min="range.min" :max="range.max" :aria-invalid="!quantityValid" class="h-9 w-full rounded border px-2" />
+        <span aria-live="polite" class="block text-xs" :class="quantityValid ? 'text-slate-500' : 'text-rose-700'">{{ countHint(range, locale) }}</span>
+        <span v-if="enabled && engine === 'surfgen' && quantity > SURFGEN_ROUND_TARGET" class="block text-xs text-slate-500">{{ t('platform.generationPlatformSeeds') }}</span>
       </label>
     </div>
-    <p v-if="engine === 'delete' && !editSpec" role="status" class="text-sm text-amber-800">{{ contextPreparing ? L('正在准备模型输入，完成后可编辑片段。','Model inputs are being prepared. Fragment editing will be available when ready.') : L('请先在结构编辑器中选择需要保留和生成的片段。','Choose the fragment to retain and regenerate in the structure editor first.') }}</p>
-    <Button v-if="engine === 'delete' && !editSpec" size="sm" variant="outline" :disabled="busy || contextPreparing || !contextId" @click="emit('editDelete')">{{ L('编辑片段','Edit fragments') }}</Button>
-    <details v-if="['surfgen','ecloudgen'].includes(engine) || engine === 'epso'" class="rounded border px-2 py-1">
+    <p v-if="enabled && engine === 'delete' && !editSpec" role="status" class="text-sm text-amber-800">{{ contextPreparing ? L('正在准备模型输入，完成后可编辑片段。','Model inputs are being prepared. Fragment editing will be available when ready.') : L('请先在结构编辑器中选择需要保留和生成的片段。','Choose the fragment to retain and regenerate in the structure editor first.') }}</p>
+    <Button v-if="enabled && engine === 'delete' && !editSpec" size="sm" variant="outline" :disabled="busy || contextPreparing || !contextId" @click="emit('editDelete')">{{ L('编辑片段','Edit fragments') }}</Button>
+    <GenerationAdvanced v-if="enabled && ['surfgen','ecloudgen'].includes(engine)" ref="advanced" v-model="sampling[engine]" :engine="engine as 'surfgen' | 'ecloudgen'" :planning="samplingLoading" :platform-seeds="engine === 'surfgen' && quantity > SURFGEN_ROUND_TARGET" :cloud-estimate="cloudEstimate" />
+    <details v-if="enabled && engine === 'epso'" class="rounded border px-2 py-1">
       <summary class="cursor-pointer text-sm">{{ L('高级参数','Advanced parameters') }}</summary>
       <div class="mt-2 space-y-3">
-        <GenerationAdvanced v-if="['surfgen','ecloudgen'].includes(engine)" ref="advanced" v-model="sampling[engine]" :engine="engine as 'surfgen' | 'ecloudgen'" :planning="samplingLoading" :platform-seeds="engine === 'surfgen' && quantity > SURFGEN_ROUND_TARGET" :cloud-estimate="cloudEstimate" />
-        <template v-if="engine === 'epso'">
+        <template v-if="enabled && engine === 'epso'">
           <div class="grid grid-cols-2 gap-2">
             <label v-for="key in ['num_particles', 'num_steps', 'seed']" :key="key" class="space-y-1 text-sm">{{ t(optimizerLabels[key]) }}<input v-model.number="optimizer[key]" type="number" min="0" class="h-9 w-full rounded border px-2" /></label>
           </div>
@@ -44,11 +44,13 @@
 </template>
 
 <script setup lang="ts">
+import { engineDisplayName } from '@/utils/taskPresentation'
 import { displayErrorMessage } from '@/utils/requestError'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Button } from '@/components/ui/button'
-import { effectiveGenerationSampling, generationCountLimit, SURFGEN_ROUND_TARGET } from '@/utils/generationForm'
+import { countHint, editorRange, defaultGenerator, engineEnabled, engineHint, validCount } from './sessionPresentation'
+import { effectiveGenerationSampling, SURFGEN_ROUND_TARGET } from '@/utils/generationForm'
 import GenerationAdvanced from '@/components/common/GenerationAdvanced.vue'
 import { getEcloudSamplingPlan } from '@/api/genovaBackend'
 import { defaultPrefilters } from '@/utils/tarpassDefaults'
@@ -126,12 +128,14 @@ const restored = props.initialDraft || {}
 const sourcePlan = props.plan || restored.plan || {}
 const sourceGeneration = sourcePlan.generation || {}
 const baseVersion = ref(Number(restored.input_revision ?? restored.version ?? props.version))
-const defaultEngine = Object.keys(props.generators).find(key => props.generators[key].enabled && key !== 'delete') || ''
-const engine = ref(String(restored.engine || restored.generator || restored.generation?.engine || sourceGeneration.engine || defaultEngine))
+const defaultEngine = defaultGenerator(props.generators)
+const engine = ref(String(restored.engine || restored.generator || restored.generation?.engine || sourceGeneration.engine || sourcePlan.generator || defaultEngine))
 const quantity = ref(restored.quantity ?? restored.generation?.[engine.value === 'ecloudgen' ? 'target_num_molecules' : 'num_molecules'] ?? sourceGeneration[engine.value === 'ecloudgen' ? 'target_num_molecules' : 'num_molecules'] ?? (engine.value === 'epso' ? 100 : 1000))
 const optimizer = ref<Record<string, any>>(clone(restored.optimizer ?? restored.generation?.optimizer ?? sourceGeneration.optimizer ?? (engine.value === 'epso' ? defaultOptimizer : {})))
 const objectives = ref<Objective[]>(clone(restored.objectives ?? restored.generation?.objectives ?? sourceGeneration.objectives ?? (engine.value === 'epso' ? defaultObjectives : [])))
-const moleculeLimit = computed(() => generationCountLimit(engine.value, objectives.value))
+const enabled = computed(() => engineEnabled(props.generators[engine.value]))
+const range = computed(() => editorRange(engine.value, props.generators, objectives.value))
+const quantityValid = computed(() => validCount(quantity.value, range.value))
 const advanced = ref<InstanceType<typeof GenerationAdvanced> | null>(null)
 const samplingLoading = ref(false), samplingError = ref('')
 let samplingRequest = 0
@@ -147,7 +151,7 @@ const cloudEstimate = ref<number>()
 async function refreshSampling() {
   const requestId = ++samplingRequest
   samplingError.value = ''
-  if (engine.value !== 'ecloudgen' || sampling.value.ecloudgen.num_clouds !== '' || !Number.isInteger(Number(quantity.value)) || Number(quantity.value) < 1) { samplingLoading.value = false; return }
+  if (!enabled.value || engine.value !== 'ecloudgen' || sampling.value.ecloudgen.num_clouds !== '' || !quantityValid.value) { samplingLoading.value = false; return }
   samplingLoading.value = true
   try {
     const { data } = await getEcloudSamplingPlan(Number(quantity.value), sampling.value.ecloudgen)
@@ -157,7 +161,7 @@ async function refreshSampling() {
     if (requestId === samplingRequest) samplingError.value = displayErrorMessage(error)
   } finally { if (requestId === samplingRequest) samplingLoading.value = false }
 }
-watch(() => [engine.value, quantity.value, sampling.value.ecloudgen.num_clouds,
+watch(() => [engine.value, quantity.value, quantityValid.value, enabled.value, sampling.value.ecloudgen.num_clouds,
   sampling.value.ecloudgen.decodes_per_cloud, sampling.value.ecloudgen.noise, sampling.value.ecloudgen.inv_temp],
   () => { void refreshSampling() })
 if (engine.value === 'ecloudgen' && !restoredSettings.num_clouds) void refreshSampling()
@@ -250,10 +254,9 @@ function objectiveValid(objective: Objective) {
 }
 
 const valid = computed(() => {
-  if (!props.contextId || props.contextPreparing || samplingLoading.value || samplingError.value || !props.generators[engine.value]?.enabled) return false
+  if (!props.contextId || props.contextPreparing || samplingLoading.value || samplingError.value || !enabled.value) return false
   if (engine.value === 'delete' && !props.editSpec) return false
-  const count = Number(quantity.value)
-  if (!engine.value || !Number.isInteger(count) || count < 1 || count > moleculeLimit.value) return false
+  if (!engine.value || !quantityValid.value) return false
   if (engine.value !== 'epso') return true
   return Number.isInteger(Number(optimizer.value.num_particles)) && Number(optimizer.value.num_particles) > 0 && Number(optimizer.value.num_particles) <= 1000
     && Number.isInteger(Number(optimizer.value.num_steps)) && Number(optimizer.value.num_steps) > 0 && Number(optimizer.value.num_steps) <= 1000

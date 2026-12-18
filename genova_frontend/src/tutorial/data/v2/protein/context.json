@@ -1,0 +1,67 @@
+{
+  "created_at": "2026-12-18T10:59:21.604954+00:00",
+  "updated_at": "2026-12-18T10:59:40.871081+00:00",
+  "input_parameters": {
+    "ph": 7.4,
+    "version": 1,
+    "condition_seed": 42
+  },
+  "input_preparation": "context_features_v1",
+  "engine_support": {
+    "epso": {
+      "reason": "",
+      "status": "full",
+      "model_scope": {}
+    },
+    "delete": {
+      "reason": "",
+      "status": "full",
+      "model_scope": {
+        "policy": "standard_protein_v1",
+        "condition_missing": false,
+        "ignored_components": [],
+        "used_component_ids": [
+          "0a9c697bb80fe46089d83889e077d65b342314aff1330cd562e0396e1ddf8c06:1:chain:0_"
+        ]
+      }
+    },
+    "surfgen": {
+      "reason": "",
+      "status": "full",
+      "model_scope": {
+        "policy": "standard_protein_v1",
+        "condition_missing": false,
+        "ignored_components": [],
+        "used_component_ids": [
+          "0a9c697bb80fe46089d83889e077d65b342314aff1330cd562e0396e1ddf8c06:1:chain:0_"
+        ]
+      }
+    },
+    "tarpass": {
+      "reason": "Docking preparation runs only when postprocessing is requested",
+      "status": "unchecked",
+      "model_scope": {}
+    },
+    "ecloudgen": {
+      "reason": "",
+      "status": "full",
+      "model_scope": {
+        "policy": "standard_protein_v1",
+        "condition_missing": false,
+        "ignored_components": [],
+        "used_component_ids": [
+          "0a9c697bb80fe46089d83889e077d65b342314aff1330cd562e0396e1ddf8c06:1:chain:0_"
+        ]
+      }
+    }
+  },
+  "anchor_sha256": "5d8b4e50b7775300f62c53760611cfbe9355ea6b19b9e94a661c658db114249c",
+  "prepared_sha256": {
+    "prepared_complex": "0a9c697bb80fe46089d83889e077d65b342314aff1330cd562e0396e1ddf8c06",
+    "atom_map": "bad3fbca7c1cb5becb5c1eddbf7baa00a176be676a0b91f949b84ab675975f38",
+    "component_manifest": "038ce66fb175203bdefbe3bed8fe4cbe62a561f13d66a81ce483388c6e59c93b",
+    "report": "af427f079ccd778962719c6e96ce7f09b725a4448908dc69aa2471abd94a6455",
+    "context_receptor": "0a9c697bb80fe46089d83889e077d65b342314aff1330cd562e0396e1ddf8c06",
+    "context_receptor_map": "86062b3225adac1a73497ba8bc8624a659c682896bb23aaf7f17b0cb97e1f3bf"
+  }
+}

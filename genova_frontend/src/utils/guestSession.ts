@@ -5,6 +5,7 @@ export interface StoredUserInfo {
   is_active?: boolean
   is_admin?: boolean
   is_guest?: boolean
+  has_recovery_code?: boolean
   created_at?: string
   claim_pending_signin?: boolean
   [key: string]: any
@@ -39,9 +40,9 @@ export function safeAuthRedirect(raw: unknown): string {
     if (checkedPath.startsWith('//') || /^\/login(?:\/|$)/i.test(checkedPath)) return '/dashboard'
     let path = url.pathname
     if (base && (path === base || path.startsWith(`${base}/`))) path = path.slice(base.length) || '/'
-    const secretKey = /^(gc|guest_code|redirect|authorization|api[_-]?key|.*token.*|.*password.*|.*secret.*|.*credential.*)$/i
+    const secretKey = /^(gc|guest_code|recovery[_-]?code|redirect|authorization|api[_-]?key|.*token.*|.*password.*|.*secret.*|.*credential.*)$/i
     for (const key of [...url.searchParams.keys()]) if (secretKey.test(decode(key))) url.searchParams.delete(key)
-    const hash = /(?:^|[?&#])(?:gc|guest_code|redirect|authorization|api[_-]?key|[^=&#]*(?:token|password|secret|credential)[^=&#]*)=/i.test(decode(url.hash)) ? '' : url.hash
+    const hash = /(?:^|[?&#])(?:gc|guest_code|recovery[_-]?code|redirect|authorization|api[_-]?key|[^=&#]*(?:token|password|secret|credential)[^=&#]*)=/i.test(decode(url.hash)) ? '' : url.hash
     const query = url.searchParams.toString()
     return `${path}${query ? `?${query}` : ''}${hash}`
   } catch { return '/dashboard' }
@@ -82,6 +83,7 @@ export function persistUserInfo(user: {
   is_active: boolean
   is_admin: boolean
   is_guest: boolean
+  has_recovery_code?: boolean
   created_at: string
 }, claimPendingSignIn = false): void {
   const existing = readStoredUserInfo() || {}
@@ -95,6 +97,7 @@ export function persistUserInfo(user: {
       is_active: user.is_active,
       is_admin: user.is_admin,
       is_guest: user.is_guest,
+      has_recovery_code: user.has_recovery_code,
       created_at: user.created_at,
       claim_pending_signin: claimPendingSignIn,
     }),

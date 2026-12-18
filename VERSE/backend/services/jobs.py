@@ -138,6 +138,29 @@ def validate_protein_context_for_generation(db, user_id, protein_context_id):
         raise ProteinNotReady(str(exc.detail)) from exc
 
 
+def optimization_seed_source(plan, assets):
+    seed = assets.get("optimization_seed") or plan.seed_source
+    if not seed and plan.generator == "epso" and assets.get("ligand_dataset_id"):
+        return {"dataset_id": assets["ligand_dataset_id"]}
+    return seed
+
+
+def validate_generation_context_support(context, engine, *, has_seed_source=False):
+    from genova_runtime.structure_inputs import validate_context_engine_support, validate_context_snapshot
+    try:
+        if engine == "epso" and has_seed_source:
+            # An independent seed replaces the Context's prepared EPSO ligand.
+            validate_context_snapshot(context, context["protein_pdb"])
+            return
+        validate_context_engine_support(context, engine)
+    except ValueError as exc:
+        raise DomainValidationError(str(exc), code="PREPARATION_REQUIRED", http_status=422) from exc
+    reference = context.get("reference_ligand_path")
+    if engine in {"delete", "epso"} and not context.get("generation_reference") and not (reference and Path(reference).is_file()):
+        raise DomainValidationError(f"{engine} requires a prepared reference ligand in Protein Context",
+                                    code="REFERENCE_REQUIRED", http_status=422)
+
+
 # ---------------------------------------------------------------------------
 # SurfGen parameter validation
 # ---------------------------------------------------------------------------
@@ -230,10 +253,9 @@ def build_molecule_generation_payload(
     structure_context: dict[str, Any],
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     validate_generation_engine(mol_gen_params.get("engine"))
-    from genova_runtime.structure_inputs import validate_context_engine_support
     try:
-        validate_context_engine_support(structure_context, 'surfgen')
-    except ValueError as exc:
+        validate_generation_context_support(structure_context, 'surfgen')
+    except DomainValidationError as exc:
         raise InvalidParameter(str(exc)) from exc
     num_molecules = validate_surfgen_num_molecules(mol_gen_params.get("num_molecules"))
     try:
@@ -384,19 +406,11 @@ def create_agent_source_job(
         db, owner_user_id, protein_context_id
     )
     seed_dataset_id = (config.get('ligand_dataset_id') or (config.get('seed_source') or {}).get('dataset_id')) if engine == 'epso' else None
-    from genova_runtime.structure_inputs import validate_context_engine_support, validate_context_snapshot
     try:
-        if seed_dataset_id:
-            validate_context_snapshot(context, context['protein_pdb'])
-        else:
-            validate_context_engine_support(context, engine)
-    except ValueError as exc:
+        validate_generation_context_support(context, engine, has_seed_source=bool(seed_dataset_id))
+    except DomainValidationError as exc:
         raise InvalidParameter(str(exc)) from exc
     reference = context.get("reference_ligand_path")
-    if engine in {"delete", "epso"} and not seed_dataset_id and not context.get("generation_reference") and (not reference or not Path(reference).is_file()):
-        raise InvalidParameter(
-            f"{engine} requires a prepared reference ligand in Protein Context"
-        )
 
     job_id = uuid.uuid4()
     task_id = uuid.uuid4()
@@ -973,9 +987,11 @@ def create_protein_preparation_job(payload, db, user_id):
 
 
 def cancel_owned_job(db: Session, owner_user_id: uuid.UUID, job_id: uuid.UUID):
+    return cancel_authorized_job(db, get_owned_job(db, owner_user_id, job_id))
+
+
+def cancel_authorized_job(db: Session, job: Job):
     from backend.utils import utcnow
-    from backend.worker import _update_protein_preparation_context
-    job = get_owned_job(db, owner_user_id, job_id)
     if job.status in {"succeeded", "failed", "canceled", "partial_succeeded"}:
         return []
 
@@ -990,20 +1006,13 @@ def cancel_owned_job(db: Session, owner_user_id: uuid.UUID, job_id: uuid.UUID):
     canceled = []
     for task in tasks:
         if task.status not in {"succeeded", "failed", "skipped", "canceled"}:
-            task.status = "canceled"
-            task.finished_at = now
-            task.updated_at = now
+            if task.status != 'cancel_requested':
+                task.status = 'cancel_requested'
+                task.updated_at = now
             canceled.append(task.queue_job_id)
-            if task.task_code == "protein_preparation" or task.task_code.startswith("context_compatibility_"):
-                # The worker ignores results of canceled tasks, so release the Context here.
-                try:
-                    _update_protein_preparation_context(db, task, status_value="failed",
-                        error_message="Protein preparation was canceled")
-                except ValueError:
-                    pass  # The Context was edited or re-prepared since; it no longer waits on this Job.
 
-    job.status = "canceled"
-    job.finished_at = now
+    job.status = "cancel_requested" if canceled else "canceled"
+    job.finished_at = None if canceled else now
     job.updated_at = now
     return canceled
 

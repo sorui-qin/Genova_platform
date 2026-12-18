@@ -2,7 +2,7 @@
   <AppFrame>
     <WorkspaceLayout v-model:open="detailOpen" :title="$t('platform.resultDetails')" class="module-workbench workbench-results" resizable :initial-left="70">
     <div class="flex h-full min-h-0 flex-col overflow-hidden">
-      <PageHeader :title="jobName || $t('platform.leadOptimizationResults')" :help="{ path: '/help', query: { article: 'exports' } }" :help-label="$t('platform.operationGuide')"><Button variant="outline" @click="auxiliaryTab = 'assistant'; assistantOpened = true; detailOpen = true">{{ L('助手', 'Assistant') }}</Button><template #breadcrumb>
+      <PageHeader :title="jobName || $t('platform.leadOptimizationResults')" :help="{ path: '/help', query: { article: 'exports' } }" :help-label="$t('platform.operationGuide')"><Button variant="outline" @click="auxiliaryTab = 'assistant'; assistantOpened = true; detailOpen = true">{{ L('助手', 'Assistant') }}</Button><Button v-if="canPostprocess" as-child><router-link :to="{ path: '/postprocessing', query: { source_job_id: jobId } }">{{ $t('platform.openInPostprocessing') }}</router-link></Button><template #breadcrumb>
         <nav class="flex items-center space-x-1.5 text-xs">
           <router-link to="/molopt" class="font-medium text-blue-600 hover:underline">{{ $t('platform.leadOptimization') }}</router-link>
           <ChevronRight class="h-3 w-3 text-slate-400" />
@@ -17,7 +17,6 @@
           <span class="text-slate-500">{{ $t('platform.molecules') }}</span>
         </div>
         <div class="flex flex-wrap gap-2">
-          <Button v-if="canPostprocess" size="sm" variant="outline" as-child><router-link :to="{ path: '/postprocessing', query: { source_job_id: jobId } }">{{ $t('platform.openInPostprocessing') }}</router-link></Button>
           <Button size="sm" :disabled="loading || !hasCsv" @click="downloadArtifact('output_csv', 'results.csv')">
             {{ $t('platform.downloadCsv') }}
           </Button>
@@ -53,14 +52,14 @@
               <thead class="bg-slate-100 text-slate-600">
                 <tr>
                   <th class="w-10 px-2 py-2 text-left font-semibold">#</th>
-                  <th class="w-28 px-2 py-2 text-left font-semibold">{{ $t('platform.structure') }}</th>
+                  <th class="workbench-structure-col text-left font-semibold">{{ $t('platform.structure') }}</th>
                   <th class="px-2 py-2 text-left font-semibold">SMILES</th>
                   <template v-if="isEpso"><th class="px-2 py-2">Fitness</th><th class="px-2 py-2">{{ $t('platform.epsoGeneration') }}</th><th v-for="metric in metricColumns" :key="metric" class="px-2 py-2">{{ $t('platform.epsoMetric_' + metric) }}</th></template>
                   <th v-else class="px-2 py-2 text-left font-semibold">{{ $t('platform.3dStructure') }}</th>
                 </tr>
               </thead>
               <tbody>
-                <tr v-for="(row, idx) in pagedRows" :key="row.id" class="cursor-pointer border-t border-slate-100 hover:bg-slate-50" :class="{ 'bg-accent': detailOpen && selectedRow?.id === row.id }" tabindex="0" @click="selectedRow = row; auxiliaryTab = 'details'; detailOpen = true" @keydown.enter="selectedRow = row; auxiliaryTab = 'details'; detailOpen = true">
+                <tr v-for="(row, idx) in pagedRows" :key="row.id" class="cursor-pointer border-t border-slate-100 hover:bg-slate-50" :class="{ 'is-selected': detailOpen && selectedRow?.id === row.id }" tabindex="0" @click="selectedRow = row; auxiliaryTab = 'details'; detailOpen = true" @keydown.enter="selectedRow = row; auxiliaryTab = 'details'; detailOpen = true">
                   <td class="px-2 py-2 text-slate-500">{{ (currentPage - 1) * pageSize + idx + 1 }}</td>
                   <td class="px-2 py-1">
                     <MoleculeViewer :smiles="row.edit_preview?.molfile || row.smiles" width="180px" height="130px" :highlight-atom-colors="comparisonColors(row.edit_preview)" />
@@ -69,7 +68,11 @@
                   </td>
                   <td class="max-w-[640px] truncate px-2 py-2 font-mono" :title="row.smiles">{{ row.smiles }}</td>
                   <template v-if="isEpso"><td class="px-2 py-2">{{ row.extra.fitness?.toFixed(4) }}</td><td class="px-2 py-2">{{ row.extra.generation }}</td><td v-for="metric in metricColumns" :key="metric" class="px-2 py-2">{{ row.extra.metrics?.[metric]?.toFixed(3) ?? '—' }}</td></template>
-                  <td v-else class="px-2 py-2"><Button size="sm" variant="outline" :disabled="!hasSdf" @click="selectedRow = row; showViewer = true">{{ $t('platform.3dStructure') }}</Button></td>
+                  <td v-else class="px-2 py-2">
+                    <Button size="sm" variant="outline" :data-tour="tutorialDocument && idx === 0 ? 'delete-results' : undefined" :disabled="!hasSdf"
+                      @keydown.enter="tutorialDocument && $event.stopPropagation()"
+                      @click="tutorialDocument && $event.stopPropagation(); selectedRow = row; showViewer = true">{{ $t('platform.3dStructure') }}</Button>
+                  </td>
                 </tr>
               </tbody>
             </table>
@@ -78,7 +81,7 @@
           <div class="workbench-pagination">
             <div class="flex items-center gap-2 text-slate-600">
               {{ $t('platform.perPage') }}
-              <select v-model.number="pageSize" class="h-7 rounded border border-slate-300 px-1">
+              <select v-model.number="pageSize" class="h-9 rounded-md border bg-card px-2 text-sm">
                 <option :value="20">20</option>
                 <option :value="50">50</option>
                 <option :value="100">100</option>
@@ -96,7 +99,7 @@
     <template #panel-header><WorkspacePanelTabs v-model="auxiliaryTab" :label="$t('platform.resultDetails')" :tabs="[{ value: 'details', label: L('详情', 'Details') }, { value: 'assistant', label: L('助手', 'Assistant') }]" @update:model-value="value => { if (value === 'assistant') assistantOpened = true }" /></template>
     <template #auxiliary><ModuleAssistantPanel v-if="assistantOpened && assistantJob?.id === jobId" v-show="auxiliaryTab === 'assistant'" :key="jobId" module="property_optimization" :job-id="jobId" :context="assistantContext" :apply="applyAssistant" /><MoleculeDetails v-show="auxiliaryTab === 'details'" :row="selectedRow" :has3d="hasSdf" @view3d="showViewer = true" /></template>
     </WorkspaceLayout>
-    <Dialog v-model:open="showViewer"><DialogContent class="max-w-5xl"><DialogHeader><DialogTitle>{{ $t('platform.3dStructure') }}</DialogTitle><DialogDescription class="truncate">{{ selectedRow?.smiles }}</DialogDescription></DialogHeader>
+    <Dialog v-model:open="showViewer"><DialogContent class="max-w-5xl"><DialogHeader><DialogTitle>{{ L('模型生成构象', 'Generated pose') }} {{ $t('platform.3dStructure') }}</DialogTitle><DialogDescription class="truncate">{{ selectedRow?.smiles }}</DialogDescription></DialogHeader>
       <div ref="poseContainer" class="h-[70vh]" />
     </DialogContent></Dialog>
     <div class="hidden"><Teleport :to="poseContainer || 'body'" :disabled="!poseContainer">
@@ -107,6 +110,7 @@
 
 <script setup lang="ts">
 import { generationDeliverySummary, generationQuantityWarning } from '@/utils/taskPresentation'
+import { tutorialDocument } from '@/tutorial/document'
 import '@/assets/module-workbench.css'
 import WorkspacePanelTabs from '@/components/workbench/WorkspacePanelTabs.vue'
 import FeedbackState from '@/components/workbench/FeedbackState.vue'
@@ -264,10 +268,12 @@ async function downloadArtifact(key: string, fallbackName: string) {
       task_code: 'property_optimization',
       key,
     })
+    if (!response.data.size) throw new Error(L('下载文件为空，请重试。', 'Empty download. Please retry.'))
     downloadBlob(
       response.data,
       filenameFromDisposition(String(response.headers?.['content-disposition'] || '')) || fallbackName,
     )
+    toast({ title: L('已将文件交给浏览器下载', 'File sent to the browser for download'), description: String(response.data.size) + ' bytes' })
   } catch (error: any) {
     toast({
       variant: 'destructive',

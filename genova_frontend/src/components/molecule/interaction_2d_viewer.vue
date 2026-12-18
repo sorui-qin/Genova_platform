@@ -1,6 +1,6 @@
 <template>
   <div class="flex h-full min-h-0 flex-col gap-2 bg-white p-3 text-slate-800">
-    <p v-if="status === 'pending' || status === 'queued' || status === 'running'" role="status" class="p-4 text-sm">{{ t('platform.binding2dComputing') }}</p>
+    <p v-if="status === 'pending' || status === 'queued' || status === 'running' || status === 'cancel_requested'" role="status" class="p-4 text-sm">{{ t('platform.binding2dComputing') }}</p>
     <div v-else-if="error || renderError || status === 'failed'" role="alert" class="p-4 text-sm text-red-700">
       <p>{{ error || renderError }}</p>
       <button class="mt-2 rounded border px-3 py-1" @click="$emit('retry')">{{ t('common.retry') }}</button>
@@ -113,7 +113,7 @@ watch(() => props.diagram, async (diagram) => {
         stroke: style.color, 'stroke-width': 1, 'stroke-dasharray': style.dash })) line.setAttribute(key, String(value))
       const title = document.createElementNS(ns, 'title')
       const [chain, name, number, insertion] = interaction.residue_id.split('|')
-      title.textContent = `${interaction.type} · ${chain || '∅'}:${name}${number}${insertion} · ${interaction.distance.toFixed(2)} Å`
+      title.textContent = `${interaction.type} / ${chain || '∅'}:${name}${number}${insertion} / ${interaction.distance.toFixed(2)} Å`
       group.append(title, line)
       if (interaction.ligand_atom_ids.length > 1) {
         const circle = document.createElementNS(ns, 'circle')

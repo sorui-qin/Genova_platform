@@ -1,9 +1,10 @@
 import { execFile } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 
-const composeFile = fileURLToPath(new URL('../../VERSE/docker-compose.yml', import.meta.url))
+// Respect the project's local COMPOSE_FILE selection, including optional monitoring.
+const composeDir = fileURLToPath(new URL('../../VERSE/', import.meta.url))
 const compose = args => new Promise(resolve => {
-  execFile('docker', ['compose', '-f', composeFile, ...args], (error, stdout, stderr) => {
+  execFile('docker', ['compose', ...args], { cwd: composeDir }, (error, stdout, stderr) => {
     resolve({ status: error ? 1 : 0, stdout, stderr, error })
   })
 })

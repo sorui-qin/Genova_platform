@@ -5,13 +5,15 @@
     </div>
 
     <div v-show="activeView === 'ligand'" class="min-h-0 flex-1 bg-slate-50">
-      <div class="grid h-full min-h-0 grid-cols-[minmax(230px,300px)_minmax(0,1fr)] max-lg:grid-cols-1">
+      <div class="grid h-full min-h-0 max-lg:grid-cols-1"
+        :class="tutorial ? 'lg:grid-cols-[minmax(210px,32%)_minmax(0,1fr)] max-lg:grid-rows-[minmax(230px,1fr)_minmax(360px,1fr)] max-lg:overflow-y-auto' : 'lg:grid-cols-[minmax(230px,300px)_minmax(0,1fr)]'">
         <aside class="min-h-0 overflow-y-auto border-r border-slate-200 bg-white p-4">
           <div class="space-y-4">
             <div class="space-y-2">
               <label for="delete-edit-mode" class="text-sm font-semibold text-slate-900">{{ translate('platform.editStrategy') }}</label>
               <select
                 id="delete-edit-mode"
+                :data-tour="tutorial && editMode !== 'r_group' ? 'delete-site' : undefined"
                 v-model="editMode"
                 class="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
                 :disabled="readOnly || !referenceMolfile || previewLoading"
@@ -32,8 +34,8 @@
                 <span class="text-xs text-slate-500">{{ candidates.length }}</span>
               </div>
               <p v-if="previewLoading" role="status" class="text-xs text-slate-500">{{ translate('platform.generatingCandidates') }}</p>
-              <p v-else-if="!candidates.length" class="text-xs text-amber-700">{{ translate('platform.noValidCandidateWasFoundForThisStrategy') }}</p>
-              <template v-else>
+              <p v-else-if="!candidates.length && !tutorial" class="text-xs text-amber-700">{{ translate('platform.noValidCandidateWasFoundForThisStrategy') }}</p>
+              <template v-else-if="candidates.length">
                 <div class="flex gap-4 text-xs text-slate-600">
                   <span class="inline-flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-full bg-emerald-500" />{{ translate('platform.retained') }}</span>
                   <span class="inline-flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-full bg-rose-500" />{{ translate('platform.deletedRegenerated') }}</span>
@@ -42,6 +44,7 @@
                   <button
                     v-for="(candidate, index) in candidates"
                     :key="candidate.id"
+                    :data-tour="candidate.id === tutorial?.candidate.id ? 'delete-site' : undefined"
                     type="button"
                     class="w-full rounded-md border p-2 text-left text-xs transition-colors"
                     :class="candidate.id === selectedCandidateId ? 'border-blue-500 bg-blue-50' : 'border-slate-200 hover:bg-slate-50'"
@@ -84,7 +87,8 @@
           <p v-if="previewLoading" role="status" class="absolute left-1/2 top-4 z-10 -translate-x-1/2 rounded-full bg-white/90 px-3 py-1 text-xs text-slate-500 shadow-sm">{{ translate('platform.loading') }}</p>
           <iframe
             :id="editorId"
-            :src="ketcherUrl"
+            v-bind="tutorialDocument ? { srcdoc: tutorial?.srcdoc } : { src: ketcherUrl }"
+            :data-tour="tutorialMatch ? 'delete-fragment' : undefined"
             class="h-full min-h-[360px] w-full border-0"
             :class="referenceMolfile ? '' : 'invisible'"
             :title="translate('platform.customDeletion')"
@@ -130,6 +134,7 @@ import WorkspacePanelTabs from '@/components/workbench/WorkspacePanelTabs.vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useSlots, watch } from 'vue'
 import { translate } from '@/i18n'
 import { onBeforeRouteLeave } from 'vue-router'
+import { requestConfirmation } from '@/composables/useConfirmation'
 import { cancelWorkflowEditor, getWorkflowEditor, saveWorkflowEditor, saveWorkflowEditorDraft, type EditSession } from '@/api/workflowCommands'
 import { downloadBackendDataset, getBackendDataset, previewPropertyOptimizationEdits, type PropertyOptimizationEditCandidate } from '@/api/genovaBackend'
 import { getProteinContext } from '@/api/proteinContext'
@@ -139,6 +144,7 @@ import protein3d_molstar from '@/components/molecule/protein3d_molstar.vue'
 import { Button } from '@/components/ui/button'
 import { withAppBase } from '@/utils/appBase'
 import { displayErrorMessage } from '@/utils/requestError'
+import { tutorialDocument } from '@/tutorial/document'
 
 export type DeleteEditMode = 'r_group' | 'side_chain' | 'linker' | 'scaffold_hopping' | 'custom' | 'derivation_site'
 export type DeleteEditChanges = { mode: DeleteEditMode; candidate_id?: string; edited_molfile?: string; anchor_atom_index?: number }
@@ -158,9 +164,11 @@ export type DeleteEditState = {
   graphValid: boolean
   selectedNodes: Record<string, number>
   deletedNodeCount: number
+  tutorialMatch?: boolean
 }
 
 const props = withDefaults(defineProps<{
+  tutorial?: { candidate: PropertyOptimizationEditCandidate; srcdoc: string }
   contextId?: string
   context?: ProteinContext | null
   ligandDatasetId?: string
@@ -228,6 +236,9 @@ const resolvedInitialEdit = computed(() => props.initialEdit || editSessionValue
 const graphProblem = ref('')
 const customEdit = computed(() => editMode.value === 'custom' || (autoMode.value && editorDirty.value))
 const ready = computed(() => Boolean(referenceMolfile.value && !previewLoading.value && !editorLoading.value))
+const mapMatches = ref(false)
+const tutorialMatch = computed(() => Boolean(props.tutorial && ready.value && mapMatches.value && !editorDirty.value &&
+  editMode.value === 'r_group' && selectedCandidateId.value === props.tutorial.candidate.id))
 const canSubmit = computed(() => {
   if (!ready.value || props.readOnly) return false
   if (customEdit.value) return editorDirty.value && deletedNodes.value > 0 && !graphProblem.value
@@ -271,6 +282,7 @@ function state(): DeleteEditState {
     graphValid: !graphProblem.value,
     selectedNodes: selectedNodes.value,
     deletedNodeCount: deletedNodes.value,
+    ...(props.tutorial ? { tutorialMatch: tutorialMatch.value } : {}),
   }
 }
 
@@ -287,6 +299,10 @@ function readCanvasState(editor: any) {
   selectedNodes.value = counts
   const kept = new Set([...struct.atoms.values()].map((node: any) => node.aam).filter((number: number) => number >= 1 && number <= referenceAtomCount.value))
   deletedNodes.value = referenceAtomCount.value - kept.size
+  if (props.tutorial) {
+    const expected = props.tutorial.candidate.retained_atom_indices
+    mapMatches.value = expected.length === struct.atoms.size && expected.every(index => kept.has(index + 1))
+  }
 }
 
 // What is on the canvas: node count, connected parts, and a key of its topology (mapped nodes keep their number across edits).
@@ -525,6 +541,37 @@ function loadLanded(editor: any, molfile: string) {
   })
 }
 
+// Ketcher fits the graph before its toolbar has settled. Change the viewport only,
+// leaving the atom coordinates, mapping and edit history intact.
+let fitObserver: ResizeObserver | undefined
+let fitFrame = 0
+function fitExample(editor: any) {
+  const render = editor.render
+  if (!render?.clientArea || !render.setViewBox) return
+  const fit = () => {
+    cancelAnimationFrame(fitFrame)
+    fitFrame = requestAnimationFrame(() => {
+      if (!active || editorDirty.value || !editor.struct().atoms.size) return
+      const { width, height } = render.clientArea.getBoundingClientRect()
+      const scale = render.options.microModeScale
+      if (width < 80 || height < 80 || !scale) return
+      const { min, max } = editor.struct().getCoordBoundingBox()
+      const zoom = Math.min(1.4, (width - 44) / ((max.x - min.x) * scale), (height - 48) / ((max.y - min.y) * scale))
+      editor.zoom(Math.max(0.1, Math.floor(zoom * 100) / 100))
+      const box = render.viewBox
+      render.setViewBox({
+        ...box,
+        minX: (min.x + max.x) * scale / 2 - box.width / 2,
+        minY: (min.y + max.y) * scale / 2 - box.height / 2,
+      })
+    })
+  }
+  fitObserver?.disconnect()
+  fitObserver = new ResizeObserver(fit)
+  fitObserver.observe(render.clientArea)
+  fit()
+}
+
 function setEditorMolecule(molecule: CanvasMolecule): Promise<boolean> {
   currentMolecule = molecule
   editorLoading.value = true
@@ -549,6 +596,7 @@ function setEditorMolecule(molecule: CanvasMolecule): Promise<boolean> {
     graphNodes.value = graph.nodes
     graphParts.value = graph.parts
     readCanvasState(editor)
+    if (props.tutorial) fitExample(editor.editor)
     // Undo stops at the loaded graph instead of emptying the canvas. The editor has no public call to clear its history.
     if (Array.isArray(editor.editor.historyStack)) { editor.editor.historyStack.length = 0; editor.editor.historyPtr = 0 }
     return true
@@ -757,10 +805,14 @@ watch([draftDirty, editMode, selectedCandidateId, anchorAtomIndex, canvasGraph],
 
 // Changes not saved yet ask before the page is closed, reloaded or left; a forced sign-in redirect is not blocked.
 function confirmUnload(event: BeforeUnloadEvent) { if (draftDirty.value && !props.readOnly) { event.preventDefault(); event.returnValue = '' } }
-onBeforeRouteLeave(to => to.path === '/login' || !draftDirty.value || props.readOnly || window.confirm(translate('platform.unsavedChanges.leave')))
+onBeforeRouteLeave(to => tutorialDocument || to.path === '/login' || !draftDirty.value || props.readOnly || requestConfirmation({
+  title: translate('platform.unsavedChanges.title'),
+  message: translate('platform.unsavedChanges.leave'),
+  confirmLabel: translate('platform.unsavedChanges.leaveAction'),
+}))
 
 onMounted(async () => {
-  window.addEventListener('beforeunload', confirmUnload)
+  if (!tutorialDocument) window.addEventListener('beforeunload', confirmUnload)
   await loadEditSession()
   if (editSessionValue.value && (editSessionValue.value.kind !== 'delete' || editSessionValue.value.status !== 'open')) {
     reportError(new Error(translate('platform.editorMessages.closed')), translate('platform.editorMessages.closed'))
@@ -771,12 +823,24 @@ onMounted(async () => {
 })
 
 onBeforeUnmount(() => {
+  fitObserver?.disconnect()
+  cancelAnimationFrame(fitFrame)
   active = false
   window.removeEventListener('beforeunload', confirmUnload)
   if (draftTimer) clearTimeout(draftTimer)
 })
 
+async function restoreExample() {
+  if (!props.tutorial) return
+  if (editMode.value !== 'r_group') {
+    editMode.value = 'r_group'
+    if (!await refreshEditPreview(true)) return
+  }
+  await selectCandidate(props.tutorial.candidate)
+}
+
 defineExpose({
+  restoreExample,
   getChanges: () => getChanges(true),
   getDraftChanges: () => getChanges(false),
   refresh: () => refreshEditPreview(),

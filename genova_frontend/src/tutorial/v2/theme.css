@@ -1,0 +1,21 @@
+/* The workbench and tutorial share the application theme. */
+body:has([data-tour-header]) {
+  font-size: 14px;
+  accent-color: var(--action-primary);
+}
+body:has([data-tour-header]) :is([data-tour-summary], [data-tour-welcome], dialog:has([data-chapter]), [data-tour-summary] figure) {
+  border-width: 0.5px;
+}
+body:has([data-tour-header]) :is(h1, .text-xl, .text-lg, .text-2xl) { font-size: 16px; line-height: 1.5; }
+body:has([data-tour-header]) :is(.metric-input, .text-\[13px\]) { font-size: 14px; }
+body:has([data-tour-header]) :is(.text-\[10px\], .text-\[11px\], .status-badge) { font-size: 12px; }
+body:has([data-tour-header]) .msp-plugin [class*="msp-sequence"] span { font-size: 12px; }
+body:has([data-tour-header]) :is(.rounded-xl, .rounded-2xl, [role=dialog]) { border-radius: 8px; }
+body:has([data-tour-header]) :is(.shadow, .shadow-sm, .shadow-md, .shadow-lg, .shadow-xl) { box-shadow: none; }
+body:has([data-tour-header]) :is(button, input, select, .transition, .transition-colors, .transition-all) { transition: none; }
+body:has([data-tour-header]) :is(.metric-input, .input-section, .sort-arrow) { border-width: 0.5px; }
+body:has([data-tour-header]) :is(input, select, button, a, summary):focus-visible {
+  outline: 2px solid var(--action-primary);
+  outline-offset: 2px;
+}
+[data-tour-header] button:focus-visible { outline-color: var(--surface); }

@@ -22,20 +22,22 @@ def document_directory(chunks: list[ChunkRecord], language: str) -> list[Knowled
                     for entry in load_catalog()['entries']
                     for lang, text in entry['translations'].items()}
     preferred = 'zh-CN' if language == 'zh' else 'en-US'
-    first_chunks = {}
+    by_source: dict[str, list[ChunkRecord]] = {}
     for chunk in chunks:
-        first_chunks.setdefault(chunk.source_id, chunk)
+        by_source.setdefault(chunk.source_id, []).append(chunk)
     entries = []
-    for source_id, chunk in sorted(first_chunks.items()):
+    for source_id, parts in sorted(by_source.items()):
+        chunk = parts[0]
         help_entry = help_entries.get(source_id)
         if help_entry:
             entry, lang, text = help_entry
-            if lang != preferred and f"help-{entry['id']}-{preferred}" in first_chunks:
+            if lang != preferred and f"help-{entry['id']}-{preferred}" in by_source:
                 continue
             title, summary, fields = text['title'], text['summary'], entry['keys']
         else:
             title = chunk.heading_path[0] if chunk.heading_path else chunk.section
-            summary = next((line.strip() for line in chunk.content.splitlines()
+            # The first chunk of a long section can contain just the heading.
+            summary = next((line.strip() for part in parts for line in part.content.splitlines()
                             if line.strip() and not line.lstrip().startswith('#')), '')[:200]
             fields = []
         entries.append(KnowledgeEntry(source_id=source_id, model=chunk.model,
